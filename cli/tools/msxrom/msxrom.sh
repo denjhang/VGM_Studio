@@ -3,8 +3,14 @@
 #
 # Usage:
 #   ./msxrom.sh import <proj> <romPath> [baseAddrHex]
+#   ./msxrom.sh seed   <proj> <romPath> [baseAddrHex]
 #   ./msxrom.sh dec    <proj> <programFile> <outDir> <addr[:label]>...
 #   ./msxrom.sh script <proj> <programFile> <Script.java> [args...]
+#
+# `seed` is the one to use on a fresh ROM: it runs SeedCart.java as a PRE-script
+# so disassembly roots exist before auto-analysis, which is the difference
+# between 0 functions and a real call graph. `import` alone leaves the binary
+# with an empty listing because a headerless blob gives the analyzers nothing.
 #
 # Why this exists instead of ghidra.sh's plain import:
 #   A raw .rom has no header, so Ghidra reports
@@ -66,6 +72,18 @@ case "$cmd" in
       -processor "$LANGID" \
       -loader BinaryLoader \
       -loader-baseAddr "$base" \
+      -analysisTimeoutPerFile 3600 2>&1
+    ;;
+  seed)
+    proj=$1; bin=$2; base=${3:-0x4000}
+    if [ $# -ge 3 ]; then shift 3; else shift $#; fi
+    "$HEADLESS" "$PROJECT_DIR" "$proj" \
+      -import "$bin" \
+      -processor "$LANGID" \
+      -loader BinaryLoader \
+      -loader-baseAddr "$base" \
+      -scriptPath "$SCRIPTS_WIN" \
+      -preScript SeedCart.java "$@" \
       -analysisTimeoutPerFile 3600 2>&1
     ;;
   dec)

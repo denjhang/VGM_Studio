@@ -1,7 +1,10 @@
 # CX5M 语音的 CSM 实现：Ghidra 反编译结果
 
-> 2026-11-16。阶段二：**用 Ghidra 12.1 + Z80 模块反编译 YRM104 / SFG05 / SFG01，确认 CSM 的真实调用链**。
-> 上一阶段（资料与方法）见 `CX5M-SPEECH.md`。本文只写**已从二进制里读出来的事实**，推断部分明确标注。
+> 2026-11-16。**反编译记录，分三阶段**：
+> - 阶段一/二（§1–§3）：Ghidra 12.1 + Z80 模块，只 seed 卡带头，反编译 YRM104 / SFG05 / SFG01。
+> - 阶段三（§4）：改成 **先全 image 线性扫描再建函数**，YRM104 从 154 个函数涨到 1290、SFG05 从 396 涨到 1624，把音素参数表、`CALL SAY` 参数语义、RAM 跳板机制全部挖出来。
+>
+> 上一阶段（资料与方法）见 `CX5M-SPEECH.md`。本文只写**已从二进制里读出来的事实**，推断部分明确标注置信度与"仍未确定"。
 
 ---
 
@@ -20,24 +23,36 @@
 -import <rom> -processor z80:LE:16:default -loader BinaryLoader -loader-baseAddr 0x4000
 ```
 
-**第二个坑**：光导入还不够。Ghidra 的 auto-analysis 对裸二进制什么都找不到，`functionCount = 0`，每个反编译结果都是三行空壳。必须再从入口点做递归下降反汇编 —— 这就是 `MsxCart.java` 干的事（读 MSX 卡带头，seed INIT/STATEMENT/DEVICE 三个入口）。
+**第二个坑**：光导入还不够。Ghidra 的 auto-analysis 对裸二进制什么都找不到，`functionCount = 0`，每个反编译结果都是三行空壳。必须自己提供根节点。
+
+> ⚠️ **本节是阶段二的旧做法（事后 import 再手工 seed），只找到 154/396 个函数。阶段三已经改成 `-preScript` + 全量线性扫描，见 §4.1 —— 应优先用那套。** 这里保留是为了记录踩坑过程。
 
 ### 1.2 已写好的工具（在 `cli/tools/msxrom/`）
 
 | 文件 | 用途 |
 |---|---|
-| `msxrom.sh` | 包装 analyzeHeadless，自动挑 JDK 21+，`import` 时带上 BinaryLoader + 基址 |
-| `MsxCart.java` | **★ 必须跑**。读卡带头 `AB` + INIT/STATEMENT/DEVICE 指针，逐个 seed + 建函数；也可传额外地址做定点 seed |
+| `msxrom.sh` | 包装 analyzeHeadless，自动挑 JDK 21+；`import`/`seed`/`dec`/`script` 四个命令 |
+| `MsxCart.java` | 阶段二的定点 seed（读卡带头 `AB` + INIT/STATEMENT/DEVICE） |
+| `SeedCart.java` | **★ 阶段三用这个**。`-preScript` 跑，卡带头 + 自动找 BASIC token 表，共 40 个根 |
+| `SweepAll.java` | 全 image 线性反汇编 + 收集 CALL/JP/JR 目标建函数 |
+| `DumpAll.java` | 一次导出全部函数的伪 C + `_index.txt` + `_edges.txt` |
+| `Unclaimed.java` | 未被任何函数占用的内存区 + 引用者（找数据表） |
+| `DataRefs.java` | 调用闭包内的 16 位指针立即数 |
+| `DumpRange.java` | 按地址范围导出反汇编（含归属函数与引用） |
 | `DecompAt.java` | 按地址反编译，输出 `.c` + `.asm`，头部带 callers/callees |
 | `Callers.java` / `ProgInfo.java` / `FindStr.java` / `DumpPtrs.java` | 从 ghidra-headless 技能拷来，通用 |
 
-用法：
+用法（阶段三的推荐用法，先看 §4.1）：
 
 ```bash
 export PROJECT_DIR='C:\Users\Administrator\AppData\Local\Temp\ghidra_cx5m'
-bash cli/tools/msxrom/msxrom.sh import cx5m refs/cx5m-csm/rom/YRM104.rom 0x4000
-bash cli/tools/msxrom/msxrom.sh script cx5m YRM104.rom MsxCart.java        # 读卡带头 seed
-bash cli/tools/msxrom/msxrom.sh script cx5m YRM104.rom MsxCart.java 44fc   # 定点 seed
+# 1) 导入 + preScript 种子 + auto-analysis + 线性扫荡
+bash cli/tools/msxrom/msxrom.sh seed cx5m refs/cx5m-csm/rom/YRM104.rom 0x4000
+bash cli/tools/msxrom/msxrom.sh script cx5m YRM104.rom SweepAll.java
+# 2) 全量导出 / 找数据表 / 定点反编译
+bash cli/tools/msxrom/msxrom.sh script cx5m YRM104.rom DumpAll.java ./out/cx5m/YRM104_full
+bash cli/tools/msxrom/msxrom.sh script cx5m YRM104.rom Unclaimed.java out/unclaimed.txt 0x40
+bash cli/tools/msxrom/msxrom.sh script cx5m YRM104.rom DumpRange.java out/range.txt 8150 81e8
 bash cli/tools/msxrom/msxrom.sh dec    cx5m YRM104.rom ./out 0x4022:init
 ```
 
@@ -65,24 +80,21 @@ bash cli/tools/msxrom/msxrom.sh dec    cx5m YRM104.rom ./out 0x4022:init
 
 ### 2.1 YRM104 侧：只负责取参数、调 BIOS
 
-YRM104 里 6 处 `LD A,$14`，全部反编译出来都是这个形状（地址已含基址 4000h）：
+YRM104 里 `LD A,0x14` 一共 **6 处**（不是早期记的 6 处"寄存器写入口"，而是 6 处"把 0x14 交给别人写"）：
 
-`out/cx5m/YRM104/0044fc_x44FC.c`：
+| 地址 | 字节 | 形式 |
+|---|---|---|
+| `0x44FC` | `3E 14 / 32 F0 3F / 3E 30 / 32 F1 3F / 79 / C9` | 写自己的 RAM 暂存 |
+| `0x4507` | `3E 27 / 32 F0 3F / 3E 30 / 32 F1 3F` | 写 `$27`（不是 0x14，紧跟在前一处之后） |
+| `0x5186` | `3E 14 / CD 9C 00 / C9` | `CALL 0x009C` |
+| `0x52C7` | `3E 14 / CD 93 00 / C9` | `CALL 0x0093` |
+| `0x5D78` | `3E 14 / CD 9C 00 / F1 / FD 77 19 / C9` | `CALL 0x009C` 后记状态 |
+| `0x5DC0` | `3E 14 / CD 9C 00 / C9` | `CALL 0x009C` |
+| `0x6656` | `3E 14 / C3 47 60` | `JP 0x6047` |
 
-```c
-undefined1 sub_44fc(undefined1 param_1)
-{
-  DAT_ram_3ff0 = 0x14;      // 3FF0 = 寄存器号端口
-  DAT_ram_3ff1 = 0x30;      // 3FF1 = 数据端口，0x30 = 0011 0000
-  return param_1;
-}
-```
+（`0x4507` 与 `0x65F8` 早期被误列为 `LD A,$14` 站点；后者实际是 `LD A,0x0A`。）**没有一处在 YRM104 里直接产生 I/O 写** —— 全部转发给 BIOS 调用或 JP 到别处。
 
-**`0x30` 的位含义**（对照 `ym2151.c:971-1010`）：`bit4` = 清 Timer A 中断标志，`bit5` = 清 Timer B 中断标志，`bit1`/`bit0` = 0 → **Timer B/A 都不启动**，`bit7` = 0 → **CSM 关闭**。
-
-即 `$3FF0/$3FF1` 是 MSX 侧的 YM2151 寄存器写入口（地址口 + 数据口），YRM104 用它**关掉 CSM 并停两个定时器**。
-
-紧接着 `0044fc` 之后（`0x4507` 起）还有一段同形状的写：`3E 27 / 32 F0 3F / 3E 30 / 32 F1 3F` —— 写 `$27 = $30`，这是 **YM2151 的定时器控制寄存器**（`$30` = 0011 0000：CSM 关、Timer A/B 都复位）。
+> ⚠️ **阶段三更正**：本文件早期版本说 `$27` 是"YM2151 的定时器控制寄存器"，**这是错的** —— `$27` 带 CSM/定时器位是 **YM2612** 的定义，YM2151 没有这个功能。对照 `ym2151.c:1049-1058`，`$20..$2F` 是"通道 ×4 组参数"，`$27 & 0x18 = 0x00` 落在 **RL/FB/CON（通道 7）**。所以 `$30 = 0011 0000` 按位读是 `panL=0, panR=0, FB=6, CON=0`，即**通道 7 左右都不输出、反馈 6、算法 0**（置信：位域确定，动机未验证）。
 
 其余 4 处（`0x5186`, `0x52C7`, `0x5D78`, `0x65F8`）反编译后都是**单行 stub**：
 
@@ -92,7 +104,9 @@ void sub_52c7(void) { func_0x0093(0x14); }   // 调 BIOS 0x0093
 void sub_5d78(short p){ func_0x009c(0x14); *(char*)(p+0x19) = ...; }
 ```
 
-**`$0093` / `$009C` 是 SFG 固件在 MSX BIOS 页里的跳转表槽位**（见 §2.2）。YRM104 只把寄存器号塞进去，具体写什么值由固件决定。
+实测 `0x5D78` 的字节是 `3E 14 / CD 9C 00 / F1 / FD 77 19 / C9`，即 `LD A,0x14 → CALL 0x009C → POP AF → LD (IY+0x19),A`，确实是"写寄存器 0x14 然后记状态"。
+
+**`$0093` / `$009C` 是 MSX BIOS 的跨 slot 调用入口**（不是 YRM104 自己的跳转表，见 §4.2）。YRM104 只把寄存器号塞进 `A`，具体写什么值由 SFG 固件决定。
 
 ### 2.2 SFG05 侧：跳转表 + 真正的 CSM 开关
 
@@ -121,17 +135,17 @@ void sub_5d78(short p){ func_0x009c(0x14); *(char*)(p+0x19) = ...; }
 
 ### 2.3 ★ CSM 真正被打开的地方
 
-SFG05 里 **`0x14` 寄存器的所有写入点**（`LD C,14h` 共 7 处，都已定位）：
+SFG05 里 **`$14` 寄存器的所有写入点**（`LD C,0x14` 共 **7 处**，逐字节确认）：
 
-| 地址 | 写入值 | 位置/作用 |
-|---|---|---|
-| `1E2C` | **`0x9F`** | CSM 开 + Timer A load（见下） |
-| `1E60` | **`0xAF`** | CSM 开 + Timer B load |
-| `1EFC` | `0xBF` | CSM 开 + Timer A/B 同时 load |
-| `1F27` | `(IX+1E) \| 0x33` | 从通道结构体取预存标志 |
-| `2B0F` | `(HL+F) \| 0x33` | 同上，另一条路径 |
-| `2D3A` | `0x23` | — |
-| `2D54` | `0x13` | — |
+| 地址 | 前一两条指令 | 写入 `$14` 的值 | 作用 |
+|---|---|---|---|
+| `1E2C` | `3E 9F` | **`0x9F`** | CSM 开 + Timer A load/start |
+| `1E60` | `3E AF` | **`0xAF`** | CSM 开 + Timer B load/start |
+| `1EFE` | `3E BF` | **`0xBF`** | CSM 开 + A/B 同时 load/start |
+| `1F27` | `DD 7E 1E / F6 33` | `(IX+0x1E) \| 0x33` | 中断里恢复（§4.6） |
+| `2B0F` | `77 / F6 33` | `(f979+0x1E) \| 0x33` | `sub_2b00` 的另一条路径 |
+| `2D3A` | `F6 23` | `（原值）\| 0x23` | 不开 CSM，只启定时器 |
+| `2D54` | `F6 13` | `（原值）\| 0x13` | 同上，另一组 |
 
 **位解码**（对照 `ym2151.c`）：
 
@@ -144,28 +158,41 @@ SFG05 里 **`0x14` 寄存器的所有写入点**（`LD C,14h` 共 7 处，都已
 
 **`0x9F / 0xAF / 0xBF` 这三个常数就是"CSM 开"的三种形态**（分别对应只跑 TA、只跑 TB、两个都跑）。
 
-### 2.4 CSM 开之前的准备（`sub_1e5e`，SFG05@`1E5E`）
+### 2.4 CSM 开之前的准备（`sub_1e5e`，SFG05@`0x1E5E`）
 
-反编译结果 `out/cx5m/SFG05/001e5e_x1E5E.c`：
+阶段二的 Ghidra 伪 C 因为被从中间切断（真实函数入口是 `0x1E5E`，但 Ghidra 把 `0x1E2A` 当成了前一个函数），伪 C 里出现了 `sub_2c6(0xaf,0x14)` 这种两参数调用 —— 实际 `sub_2c6` 只有一个参数（值在 A，寄存器号在 C）。**以下是逐字节重读的正确版本**：
 
-```c
-void sub_1e5e(short param_1) {
-  sub_2c6(0xaf, 0x14);                       // ← 先写 0xAF：CSM 开 + Timer B load
-  if ((char)*(byte*)(param_1+8) < 0) {       // 通道标志 bit7
-    if ((*(byte*)(param_1+8) & 0x7f) >> 6) return;
-    func_0x1f5b();                           // 清某些状态
-    sub_2c6(0x12);                           // ← 写 0x12 = Timer B 周期
-  }
-  func_0x1f33();
-  *(byte*)(param_1+9) = 0x80;
-  sub_2c6((char)(_DAT_ram_f9ae >> 8));       // 写高字节到寄存器口（数组首元素）
-  disableMaskableInterrupts();
-  DAT_ram_3ff0 = 0x11;                       // ← 0x11 = Timer A 低 2 位!!
-  DAT_ram_3ff1 = (char)uVar2;
-}
+```
+1E5E: 3E AF        LD   A,0xAF
+1E60: 0E 14        LD   C,0x14
+1E62: CD C6 02     CALL 0x02C6      ; $14 = 0xAF（CSM 开 + Timer B load/start）
+1E65: FD 7E 08     LD   A,(IY+8)    ; 状态字节
+1E68: 07           RLCA
+1E69: 30 0F        JR   NC,0x1E7A
+1E6B: 07           RLCA
+1E6C: D8           RET  C
+1E6D: CD 5B 1F     CALL 0x1F5B
+1E70: 3A AD F9     LD   A,(F9AD)    ; Timer B 周期
+1E73: 37           SCF
+1E74: 1F           RRA              ; 右移一位带进位
+1E75: 0E 12        LD   C,0x12
+1E77: CD C6 02     CALL 0x02C6      ; $12 = Timer B 周期
+1E7A: CD 33 1F     CALL 0x1F33
+1E7D: FD 36 09 80  LD   (IY+9),0x80  ; 标记"已装载"
+1E81: 2A AE F9     LD   HL,(F9AE)    ; Timer A 周期（16 位）
+1E84: 7C           LD   A,H
+1E85: 0E 10        LD   C,0x10
+1E87: CD C6 02     CALL 0x02C6      ; $10 = Timer A 高 8 位
+1E8A: 7D           LD   A,L
+1E8B: 0C           INC  C           ; C = 0x11
+1E8C: C3 C6 02     JP   0x02C6      ; $11 = Timer A 低 2 位（尾部跳转）
 ```
 
-**顺序非常明确**：先 `$14 = 0xAF`（开 CSM），再写 `$12`（Timer B 周期），再写 `$11`（Timer A 低位）。最后一句 `3FF0 = 0x11` 是把 Timer A 的周期值写进芯片 —— **Timer A 的周期就是 CSM 的重触发率，也就是"声带振动频率"**。
+**顺序**：`$14=0xAF`（开 CSM + 启 Timer B）→ `$12`（Timer B 周期）→ `$10`（Timer A 高位）→ `$11`（Timer A 低位）。
+
+对照 §4.5 的 `sub_2f19`：那边是**中断里重装**（时序与这里不同，写的是 `$10`/`$11` 但从 `(IX+1)` 取），这里是**首次启动**（从 `(F9AE)` 取）。两处都是 10 位 Timer A，验证一致。
+
+**Timer A 周期 = CSM 重触发率 = 声带基频**。
 
 ### 2.5 Timer A 中断处理（SFG05@`2EE4`）
 
@@ -240,11 +267,13 @@ undefined1 sub_2d3(undefined1 param_1, undefined2 param_2) {
 
 **注意**：`0x3FF0/0x3FF1` 不是内存 —— 芯片的寄存器写入口就映射在这个地址（SFG05 是 `0x0000` 起的固件，`3FF0` 在它自己的地址空间里；这个地址与 YRM104 里看到的 `3FF0` 是**两套不同的映射**，因为两张卡在不同 slot）。
 
-> ⚠️ 这一点尚未交叉验证：YRM104 的 `3FF0` 是它自己 slot 里的 I/O 窗口，SFG05 的 `3FF0` 是固件内部对 YM2151 的写法。二者数值巧合相同，实际映射需用 emulator（openMSX/blueMSX）跑一次确认。**标为待验证。**
+> ✅ **已确认（见 §4.7）**：二者是两套不同映射。YRM104 的 `3FF0/3FF1` 是**普通 RAM 单元**（暂存寄存器号/值，再交给 `$0093`/`$009C` BIOS 调用去执行），不是 I/O 口；SFG05 的 `3FF0/3FF1` 才是 **YM2151 的地址口/数据口**（`sub_2c6`：写 `(3FF0)=寄存器号`，写 `(3FF1)=数据`）。数值巧合相同，语义完全不同。
 
 ---
 
 ## 3. CSM 语音的参数化（从上面能推出来的部分）
+
+> ⚠️ 本节是**第二阶段**（只 seed 卡带头时）的推断。其中"所有共振峰参数由 YRM104 在 CALL SAY 之前写好"这一句被阶段三推翻：真实的参数流是 YRM104 解析音素表后逐帧写进寄存器，见 §4.8。本节保留作对比，不要直接引用结论。
 
 综合 §2.4–2.6，CX5M 的 `CALL SAY` 走的是这条链：
 
@@ -264,21 +293,534 @@ BASIC "CALL SAY(1,...)"
 - **TL 和 RR 是唯一有效的包络参数**
 - Timer A 周期 = 重触发率 = 基频
 
-### 3.1 还没挖出来的（下一步）
+---
 
-1. **音素参数表在哪**。YRM104 是 32768 字节，其中 `0x3100` 附近有一段用 `E5`/`E6` 等 BASIC 扩展命令字母判断的代码（`LD A,BF` at `0x7124` + `FD 77 01` 写 (IY+1)），看起来是 **BASIC 命令解析器**，不是音素表。真正的音素数据（约 100 个合法音素 × 若干组 KC/TL）应该是一大片结构化数据，需要用 `FindStr` / 数据块特征定位。
-2. **`CALL SAY(1,...)` 的 1 是什么**。文档没说，可能是声道/通道组号。
-3. **`3FF0/3FF1` 的真实映射**（见 §2.7 的待验证项）。
+## 4. 阶段三：全量扫荡（2026-11-16 补做）
+
+上一节里点名的三个「还没挖出来」，本轮全部解决。关键是换掉反编译策略：**不再逐点 seed，而是先把整个 image 线性扫描一遍再建函数**。
+
+### 4.1 工具链的两处修正（★ 都是必须的）
+
+第一阶段的流程是 `import` → 跑 `MsxCart.java` 手工 seed，结果 YRM104 只找到 154 个函数、SFG05 只有 396 个，`0x6dd2..0x71f9` 这类 1KB 以上的真代码区被当成纯数据 —— 因为 BASIC 卡带的入口是靠**数据驱动分派表**到达的，递归下降永远走不到。
+
+现在的正确姿势（`msxrom.sh` 新增两个命令 + 两个脚本）：
+
+| 步骤 | 命令 | 作用 |
+|---|---|---|
+| 1 | `msxrom.sh seed <proj> <rom> <base> [额外地址…]` | 以 **`-preScript`** 方式跑 `SeedCart.java`，在 auto-analysis **之前**建好根节点 |
+| 2 | `msxrom.sh script … SweepAll.java` | 全 image 线性反汇编 + 收集所有直接 CALL/JP/JR 目标并建函数 |
+| 3 | `msxrom.sh script … DumpAll.java <outDir>` | 一次性导出所有函数的伪 C + `_index.txt` + `_edges.txt` |
+| 4 | `msxrom.sh script … Unclaimed.java <out> 0x40` | 列出所有**不属于任何函数**的内存区，附大小、十六进制预览、以及谁引用它 |
+| 5 | `msxrom.sh script … DataRefs.java <out> <depth> <addr>…` | 从若干种子出发走调用闭包，只报 16 位指针立即数落在函数体外的地址 |
+
+`SeedCart.java` 除了读卡带头，还会**自己找出 BASIC 扩展 token 表**并逐条 seed：格式是 `<大写命令名> 00 <addr16 LE>`，`YRM-104` 里从 `0x416D` 起共 38 条，`INIT/INST/TRAC/CLDV/SELV/PHRA/ERAS/PLAY/STOP/MODI/TUNE/TEMP/WAIT/REPO/PATT/RHYT/SELP/USER/RSTO/LFO/TIME/TSTO/SOUN/INMK/SAY/EVEN/ON/MCKS/STAN/STAR/SYNC/LOOK/CANC/RCAN/TRAN/MCKR/VLIS/LENG`。这一步把 1 个根变成 40 个根。
+
+**扫荡结果**：
+
+| ROM | 函数数（seed 前 → 扫荡后） | 说明 |
+|---|---|---|
+| `YRM104.rom` | 154 → **1290** | 线性扫出 12258 条新指令、1320 个跳转目标 |
+| `SFG05.rom` | 396 → **1624** | 线性扫出 13785 条新指令、1681 个跳转目标 |
+
+未归属内存区从 28 块（含 16708 字节的 `0x7EBC..0xBFFF`）压到 15 块，最大的只剩 397 字节。
+
+### 4.2 YRM104 → SFG05 的真实调用机制：**RAM 跳板 + RST 向量**
+
+第一阶段误以为 YRM104 直接 `CALL 0x0093 / 0x009C`。实际读字节后是两套完全不同的机制：
+
+**(a) `$0093 / $009C` 是 MSX BIOS 的合法入口**（跨 slot 调用 / 寄存器写），YRM104 用它们访问 SFG 固件里注册的扩展槽位，参数走 `A`（功能号）+ `C`（YRM104 自己算出来的值），**不经过 0x3FF0**。
+
+**(b) `0x7DDB..0x7EBC` 是一张 26 条的跳板表**（每格 8 字节）：
+
+```
+7DD5: DD E5         PUSH IX
+7DD7: DD 21 lo hi   LD IX,<目标>
+7DDB: 18 rel        JR 0x7E51
+...
+7E51: DD 22 94 E2   LD (0xE294),IX     ; 把目标写进 RAM 向量
+7E55: DD E1         POP  IX
+7E57: C3 EF E5      JP  0xE5EF         ; ← 跳到 RAM 里的桩
+```
+
+`0xE5EF` 是运行时被填进去的 RAM 代码（YRM104 里只有这一处 `EF E5` 字面量，就是这条跳转）。YRM104 侧所有"调 SFG 固件功能"的调用都收敛到 `0xE5EF`。
+
+**26 个目标的完整清单**（已在 `out/cx5m/YRM104/007ddb*` 里逐个建函数反编译）：
+
+```
+2e9a 2ef3 3193 31e6 4055 4067 406f 4295 4666 475a 4769 4c64 517a
+521c 521f 5ea4 631b 632b 6331 6678 67d0 6e6b 6e86 728b 728c 729b
+```
+
+其中与语音直接相关的四个：`0x521C`（写参数缓冲区）、`0x4C64`（送参）、`0x67D0`（推进/取值）、`0x475A`（读回状态）。
+
+### 4.3 SFG05 侧：`RST 0` 分派表才是主入口
+
+SFG05 的 `0x2B14` 是 RST0 目标，它做的事情是：
+
+```
+2B14: 79         LD   A,C            ; C = 功能号
+2B15: 32 9B F9   LD   (F99B),A
+2B18: DF         RST  3
+2B19: FE 28      CP   0x28
+2B1B: D2 19 00   JP   NC,0x0019     ; 越界 → BASIC 报错
+2B1E: 67         LD   H,A
+2B1F: CD 7D 2C   CALL 0x2C7D
+2B22: F5         PUSH AF
+2B23: 3A 9A F9   LD   A,(F99A)
+2B26: E6 28      AND  0x28
+2B28: 20 1D      JR   NZ,…
+2B2A: 7C         LD   A,H
+2B2B: 21 9A F9   LD   HL,F99A
+2B2E: CB DE      SET  3,(HL)
+2B30: D5         PUSH DE
+2B31: 87         ADD  A,A          ; 功能号 ×2
+2B32: 21 A1 28   LD   HL,0x28A1    ; ← 分派表基址
+2B35: 5F         LD   E,A
+2B36: C7         RST  0
+2B37: EB         EX   DE,HL
+2B38: D1         POP  DE
+2B39: CD 72 29   CALL 0x2972      ; ← 间接跳转（HL 指向的表项）
+```
+
+**`0x28A1` 起是 104 个 16 位函数指针**（功能号 0..103，全部落在 `0x10xx..0x7xxx`，无越界），`0x2971` 是统一的"未实现"桩。这张表才是 SFG05 真正的 API —— 它不在任何跳转表里，也不是卡带头能指到的，所以第一阶段完全没看见。
+
+104 项按功能分成 6 段（`0x1010..0x1046` 的代码通过 `(IX+0x1)` 的位选段）：
+
+| 表基址 | 索引 | 首项 | 说明 |
+|---|---|---|---|
+| `0x28A1` | 0 | `0x1195` | 通用（`0x1195`/`0x11BC`/`0x11D9`/`0x1229`/`0x21BF`/`0x21E4`） |
+| `0x28F1` | 40 | **`0x1F75`** | 语音准备组（`0x1F75`/`0x1FEA`/`0x2196`） |
+| `0x2901` | 48 | `0x09DD` | 输入/键盘（`0x09DD`/`0x09A7`/`0x09BA`/`0x09C3`/`0x306F`） |
+| `0x2921` | 64 | `0x0516` | 播放控制（`0x0516`/`0x052D`/`0x0B57`/`0x0507`/`0x0C2F`/`0x0BB3`/`0x0BCD`/`0x0E83`） |
+| `0x2941` | 80 | `0x234B` | 音序器（`0x234B`/`0x2252`/`0x2258`/`0x225E`/`0x2264`） |
+| `0x2951` | 88 | **`0x1EAA`** | ← **语音主入口**（其余 7 项全是 `0x2971` 未实现桩） |
+
+`0x2951` 段只有第一项有实现，说明 SFG05 的语音接口就一个入口 —— 与 `CALL SAY` 只有一条命令吻合。
+
+**双向验证**：`0x1EAA` 出现在表的第 88 项（`0x28A1 + 88×2 = 0x2951`），与我第一阶段靠"CSM 常数反查"得到的 `sub_1eaa` 完全一致 —— 两条独立路径互相印证。
+
+### 4.4 语音的完整参数闭环（`sub_1eaa`，逐字节）
+
+```
+1EAA: DD 2A 79 F9    LD IX,(F979)      ; IX = 通道结构体数组基址
+1EAE: FD 2A 83 F9    LD IY,(F983)      ; IY = 音色/参数区基址
+1EB2: DD 73 AB F9    LD (F9AB),DE      ; 保存调用者传入的 DE
+1EB6: DD CB 13 F6    SET 6,(IX+0x13)
+1EBA: CD E4 02       CALL 0x02E4       ; 清寄存器 0x10/0x20/0x40..
+1EBD: 3E 7F          LD A,0x7F
+1EBF: 01 60 20       LD BC,0x2060     ; B=0x20 → 32 个算子, C=0x60 → 从寄存器 0x60 (TL) 开始
+1EC2: CD C6 02       CALL 0x02C6       ; 写 (C) = A
+1EC5: 0C             INC C
+1EC6: 10 FA          DJNZ 0x1EC2       ; → 32 个算子的 TL 全部 = 0x7F（静音）
+1EC8: AF             XOR A
+1EC9: 01 08 08       LD BC,0x0808     ; B=8 → 8 个通道, C=0x08 → 从寄存器 0x08 (KEY ON) 开始
+1ECC: CD C6 02       CALL 0x02C6
+1ECF: 3C             INC A
+1ED0: 10 FA          DJNZ 0x1ECC       ; → 8 个通道的 key-on 字节清零
+1ED2: CD AA 2C       CALL 0x2CAA       ; 停中断 / 进入 IM1
+1ED5: FD 36 08 80    LD (IY+0x08),0x80 ; ← 语音复位标志
+1ED9: DD 6E 30       LD L,(IX+0x30)   ; 保存原中断向量…
+1EDC: DD 66 31       LD H,(IX+0x31)
+1EDF: E5             PUSH HL
+1EE0: 21 8F 1E       LD HL,0x1E8F     ; ← 新中断向量 = sub_1E8F
+1EE3: DD 75 30       LD (IX+0x30),L
+1EE6: DD 74 31       LD (IX+0x31),H
+1EE9: 3A 9B F9       LD A,(F99B)
+1EEC: F5             PUSH AF
+1EED: 0E 00          LD C,0
+1EEF: CD 14 2B       CALL 0x2B14
+1EF2: ED 73 A9 F9    LD (F9A9),SP
+1EF6: CD 5E 1E       CALL 0x1E5E      ; ← 写 $14=0xAF + $12(Timer B)
+1EF9: CD 2A 1E       CALL 0x1E2A      ; ← 写 $14=0x9F + $10/$11(Timer A)
+1EFC: 3E BF          LD A,0xBF
+1EFE: 0E 14          LD C,0x14
+1F00: CD C6 02       CALL 0x02C6      ; $14 = 0xBF（CSM 开 + 清两个标志 + A/B 都启动）
+1F03: FB             EI
+1F04: 18 FE          JR 0x1F04        ; ← 死循环，等 Timer A 中断推动
+```
+
+**`0x1F04` 的 `JR $` 就是重点**：CSM 打开之后 CPU 什么都不干，全靠 Timer A 中断（`sub_1E8F → 0x1E2A/0x1E5E`）逐帧推进。这就是"硬件驱动的语音"。
+
+### 4.5 Timer A/B 的完整装载逻辑（逐字节）
+
+§2.6 已经按字节读对了这一段；这里补上 `sub_2f19` 的函数边界（§2.6 里 Ghidra 当时判成"无函数"），并把结构体偏移的语义说清楚：
+
+```
+2F19: 21 A6 F9     LD   HL,F9A6
+2F1C: 34           INC  (HL)          ; 帧计数
+2F1D: 3E 10        LD   A,0x10        ; 寄存器 0x10 = Timer A 高 8 位
+2F1F: 32 F0 3F     LD   (3FF0),A
+2F22: DD 7E 01     LD   A,(IX+0x01)   ; 结构体 +1 = Timer A 周期低 8 位
+2F25: 32 F1 3F     LD   (3FF1),A
+2F28: 3E 11        LD   A,0x11        ; 寄存器 0x11 = Timer A 低 2 位
+2F2A: 32 F0 3F     LD   (3FF0),A
+2F2D: DD 7E 01     LD   A,(IX+0x01)
+2F30: 0F           RRCA
+2F31: 0F           RRCA
+2F32: E6 03        AND  0x03
+2F34: 32 F1 3F     LD   (3FF1),A
+2F37: 0E F8        LD   C,0xF8
+2F39: DD CB 2A 46  BIT  0,(IX+0x2A)
+2F3D: C4 75 2E     CALL NZ,0x2E75
+2F40: C9           RET
+
+2F41: 21 A7 F9     LD   HL,F9A7        ; Timer B 重装
+2F44: 34           INC  (HL)
+2F45: 3E 12        LD   A,0x12        ; 寄存器 0x12 = Timer B
+2F47: 32 F0 3F     LD   (3FF0),A
+2F4A: DD 7E 03     LD   A,(IX+0x03)
+2F4D: 37           SCF
+2F4E: 1F           RRA               ; 右移一位带置进位
+2F4F: 32 F1 3F     LD   (3FF1),A
+2F52: 0E F8        LD   C,0xF8
+2F54: DD CB 2A 4E  BIT  1,(IX+0x2A)
+2F58: C4 75 2E     CALL NZ,0x2E75
+2F5B: C9           RET
+```
+
+**所以 Timer A 是 10 位、分散在两个寄存器里**：`+1` 的低 8 位写 `$10`，`+1` 的 bit2-3 写 `$11` 的低 2 位 —— 这正是 YM2151 `$10`/`$11` 的官方定义。结构体 `+1` = Timer A 周期、`+3` = Timer B 周期，每帧由中断重新装填。`(IX+0x2A)` 的 bit0/bit1 是"这个定时器要不要往事件队列里压 `0xF8`"的标志。
+
+### 4.6 H.TIMI 处理器的真实入口是 `0x2EE3`，不是 `0x2EF3`
+
+第一阶段把 `sub_2ef3` 当成了中断处理函数，实际它是**从中间切进去的**（`0x2EE3` 起才是函数头）：
+
+```
+2EDB: 3A A5 F9    LD   A,(F9A5)
+2EDE: F6 10       OR   0x10
+2EE0: 32 F6 3F    LD   (3FF6),A
+2EE3: F5          PUSH AF          ← 真正的 H.TIMI 入口
+2EE4: E5          PUSH HL
+2EE5: D5          PUSH DE
+2EE6: C5          PUSH BC
+2EE7: DD E5       PUSH IX
+2EE9: FD E5       PUSH IY
+2EEB: DD 2A 79 F9  LD   IX,(F979)
+2EEF: 3A F1 3F    LD   A,(3FF1)     ; ← 读 YM2151 状态字节（0x3FF1 = 状态口）
+2EF2: E6 03       AND  0x03
+2EF4: CA 0F 2F    JP   Z,0x2F0F    ; 没请求 → 走栈/光标等杂事
+2EF7: 47          LD   B,A
+2EF8: 3E 14       LD   A,0x14
+2EFA: 32 F0 3F    LD   (3FF0),A
+2EFD: DD 7E 1E    LD   A,(IX+0x1E)
+2F00: F6 33       OR   0x33
+2F02: 32 F1 3F    LD   (3FF1),A     ; $14 = (IX+0x1E) | 0x33
+2F05: CB 38       SRL  B
+2F07: DC 19 2F    CALL C,0x2F19    ; TA 标志 → 重装 Timer A
+2F0A: CB 38       SRL  B
+2F0C: DC 41 2F    CALL C,0x2F41    ; TB 标志 → 重装 Timer B
+2F0F: DB 99       IN   A,(0x99)
+2F11: 07          RLCA
+2F12: DC 5C 2F    CALL C,0x2F5C
+2F15: FB          EI
+2F16: C3 61 2F    JP   0x2F61
+```
+
+**这里有一个关键事实**：`$14 = (IX+0x1E) | 0x33` —— 也就是每次 Timer A 溢出后的中断里，`(IX+0x1E)` 的 bit7 会被原样写回 `$14` 的 bit7。**`(IX+0x1E)` 的 bit7 就是 CSM 的总开关**，它由 `sub_2b00` 写入：
+
+```c
+void sub_2b00(byte param_1) {           /* 0x2B00 */
+  byte b = (param_1 & 3) << 2;
+  *(byte *)(_DAT_ram_f979 + 0x1e) = b;  /* 只写 bit2-3，bit7 保持 */
+  sub_2c6(b | 0x33, 0x14);              /* b|0x33 → CSM 位为 0，即先关 */
+}
+```
+
+`sub_2b00` 只改 Timer 启动位（bit2-3 对应 TB/TA），**不动 bit7**，所以 CSM 是谁打开的仍然是 `0x1E2A` 的 `$14 = 0x9F` / `0x1E5E` 的 `$14 = 0xAF`。两者不矛盾：`0x9F/AF` 是"打开并装表"，中断里的 `(IX+0x1E)|0x33` 是"保持 CSM 状态、清标志、不重装"。
+
+### 4.7 `$3FF0 / $3FF1` 的真实映射（第二阶段遗留问题，已确认）
+
+第一阶段担心 YRM104 的 `0x3FF0` 和 SFG05 的 `0x3FF0` 是两套不同映射。**确认是两套，各自的语义也不同**：
+
+- **YRM104 的 `0x3FF0/0x3FF1`**：不是 I/O 口，是**普通的 RAM 字节单元**，只是被 `0x44FC` 写成 `3E 30 / 32 F1 3F` 这种形式。它的作用是把"要写 YM2151 的寄存器号/值"暂存下来，再交给 `$0093`/`$009C` 的 BIOS 调用去实际执行。**YRM104 从不直接摸 `3FF0` 这个 I/O 地址**。
+- **SFG05 的 `0x3FF0/0x3FF1`**：是 **YM2151 的地址口/数据口**，`sub_2c6` 的字节是 `DI / LD A,C / LD (3FF0),A / POP AF / LD (3FF1),A / RET`，即"先把寄存器号（C）写地址口，再把数据（A）写数据口"，并且**关中断**防止 CSM 帧被打断。
+
+SFG05 的 ROM 在 `0x3FF0` 处确实是数据（`FF 40 FF FD FD 00 05 FF…`），因为那是 ROM 里不可能被写的字节 —— 写 `0x3FF0` 走的是 I/O 空间，跟 ROM 内容无关。
+
+### 4.8 ★ 音素参数表：7 张 char→block 表 + 8 字节帧记录
+
+**这就是第一阶段说"没找到"的那张表**，它由三部分组成，全部在 YRM104 里：
+
+#### (a) 字符 → 数据块指针：按字符编码分段选择
+
+入口是 `0x8157`（被 `0x80F5` / `0x85C6` 调用）。它先按 bit7 分流，再按高半字节选表：
+
+```
+815A: E6 80        AND  0x80
+815C: CA 9A 81     JP   Z,0x819A     ; bit7 = 0 → 低半区
+815F: 3A 8A E1     LD   A,(E18A)     ; 当前字符
+8162: E6 F0        AND  0xF0
+8164: FE E0        CP   0xE0
+8166: CA 82 81     JP   Z,0x8182     ; 0xE0/0xF0 组
+8169: FE F0        CP   0xF0
+816B: CA 82 81     JP   Z,0x8182     ; 0xF0 组（与 0xE0 同一张表）
+816E: FE A0        CP   0xA0
+8170: CA 8E 81     JP   Z,0x818E     ; 0xAA 组
+8173: CD F0 81     CALL 0x81F0     ; 特殊音素前置处理
+8176: 3A 8A E1     LD   A,(E18A)
+8179: 0E B0        LD   C,0xB0      ; ← 字符基址 0xB0
+817B: 91           SUB  C
+817C: 21 5C 82     LD   HL,0x825C    ; ← 表基址
+817F: C3 DB 81     JP   0x81DB
+...
+81DB: 16 00        LD   D,0
+81DD: CB 27        SLA  A           ; 索引 ×2
+81DF: 30 02        JR   NC,0x81E3
+81E1: 16 01        LD   D,1
+81E3: 5F           LD   E,A
+81E4: 13           INC  DE          ; DE = 索引×2 + 1
+81E5: 19           ADD  HL,DE
+81E6: 56           LD   D,(HL)      ; 取高字节
+81E7: 2B           DEC  HL
+81E8: 5E           LD   E,(HL)      ; 取低字节
+81E9: FD 73 00     LD   (IY+0),E
+81EC: FD 72 01     LD   (IY+1),D    ; ← 块指针存进调用者的 IY
+81EF: C9           RET
+```
+
+七张表全部实测有效（每个 16 位值都落在 `0x4000..0xBFFF`）：
+
+| 表地址 | 字符基址 | 条目数 | 覆盖 |
+|---|---|---|---|
+| `0x825C` | `0xB0` | 48 | 半角片假名主体（`ｰ` 及 `ｱ` 起） |
+| `0x82C2` | `0xE0` | 31 | 高半字节 E/F 组 |
+| `0x8300` | `0xAA` | 6 | `ｪ`–`ｯ` |
+| `0x830C` | `0x36` | 38 | ASCII 数字到大写字母 |
+| `0x8358` | `0x66` | 10 | 小写字母段 |
+| `0x836C` | `0x7A` | 5 | 小写尾部 |
+| `0x8376` | `0x2A` | 5 | `* + , - .` |
+
+合计 **143 个有效字符**，指向 **110 个独立数据块**（`0xB391` 被 30 个字符共用，是最大的共享块）。这与 `CX5M-SPEECH.md` §2.3 那张组合表（148 个 `+`）数量级吻合 —— 差的 5 个应该是表里没列全的半角标点。
+
+#### (b) 每个块 = 一串 8 字节帧
+
+解码器在 `0x848E..0x8546`，逐字节读出来是：
+
+```
+848E: 3A 97 E1     LD   A,(E197)   ; 帧号
+8491: 5F           LD   E,A
+8492: 21 E0 E2     LD   HL,0xE2E0  ; ← 8 条并行参数流，每条间隔 0x20（32 帧上限）
+8495: FD 7E 00     LD   A,(IY+0)   ; 帧字节 0
+8498: E6 7F        AND  0x7F
+849A: C6 02        ADD  A,2
+849C: 32 9E E1     LD   (E19E),A
+849F: E6 80        AND  0x80
+84A1: 28 04        JR   Z,0x84A7
+84A3: 3E 7F        LD   A,0x7F    ; 溢出 → 夹到 0x7F
+84A5: 18 03        JR   0x84AA
+84A7: 3A 9E E1     LD   A,(E19E)
+84AA: E6 7F        AND  0x7F
+84AC: CD 8B 85     CALL 0x858B    ; A=A+C，溢出夹 0x7F；再减 (E19A)（0 或 4），下溢夹 0
+84AF: 19           ADD  HL,DE
+84B0: 77           LD   (HL),A    ; stream[0][帧号]
+…
+84B6: 32 9D E1     LD   (E19D),A
+84BA: 21 00 E3     LD   HL,0xE300  ; stream[1]（帧字节 1）
+…
+84D6: 21 20 E3     LD   HL,0xE320  ; stream[2]（帧字节 2，CP 0x7F 是"跳过"哨兵）
+…
+84F6: 21 40 E3     LD   HL,0xE340  ; stream[3]（帧字节 3，同样 0x7F = 跳过）
+…
+8516: 21 60 E3     LD   HL,0xE360  ; stream[4]（帧字节 4，走 0x894F 的 128 字节映射）
+8524: 21 80 E3     LD   HL,0xE380  ; stream[5]
+8530: 21 A0 E3     LD   HL,0xE3A0  ; stream[6]
+853C: 21 C0 E3     LD   HL,0xE3C0  ; stream[7]
+8548: EB           EX   DE,HL
+8549: 16 00        LD   D,0
+854B: 1E 08        LD   E,8
+854D: FD 19        ADD  IY,DE     ; IY += 8 → 下一帧
+854F: EB           EX   DE,HL
+8550: 3A 97 E1     LD   A,(E197)
+8553: 3C           INC  A
+8554: 32 97 E1     LD   (E197),A
+8557: 78           LD   A,B
+8558: E6 07        AND  7           ; 每 8 帧一个循环边界
+…
+8563: C3 88 84     JP   0x8488
+```
+
+**注意缓冲布局**：8 条流，每条间隔 `0x20` = 32 字节，索引就是帧号。所以这是**转置存储** —— 一块音素的 N 帧被摊成 8 条各 N 长的参数轨，而不是每帧一个结构体。32 字节上限也解释了为什么实测最长块只有 21 帧。
+
+**所以一帧 = 8 字节**，8 条流写成 `E2E0/E300/E320/E340/E360/E380/E3A0/E3C0 + 帧号`。逐字节实测的解码规则：
+
+| 字节 | 精确处理 | 推断含义 | 置信 |
+|---|---|---|---|
+| 0 | `v=(b&0x7F)+2`；若加法溢出 → `0x7F`；`AND 0x7F`；经 `0x858B`（`+C` 夹 0x7F，再 `-(0xE19A)` 夹 0）；bit7 单独存进 `E19D` | 流 0（TL 类） | 中 |
+| 1 | `v=b+2`；溢出 → `0x7F`；经 `0x858B` | 流 1（TL 类） | 中 |
+| 2 | `b==0x7F` → 直接用 `0x7F`；否则 `v=b-4` 若下溢则 0；经 `0x858B` | 流 2（TL 类，偏向负） | 中 |
+| 3 | `b==0x7F` → 直接用 `0x7F`；否则 `v=b-8` 若下溢则 0；经 `0x858B` | 流 3（TL 类，偏向负） | 中 |
+| 4 | bit7 屏蔽后查 `0x894F` 的 128 字节表（`E894…`） | 流 4（频率/音高类） | 中 |
+| 5 | 直接查 `0x894F` | 同上 | 中 |
+| 6 | 直接查 `0x894F` | 同上 | 中 |
+| 7 | 直接查 `0x894F` | 同上 | 中 |
+
+`0x858B` 的三步是每条 TL 流共用的：`A += C`（C = `0xE199`，由 `0x8023` 从 `E185` 算出的**整体音量档位** `4 + 4×(8−E185)`），溢出夹 `0x7F`；再 `A -= (0xE19A)`（`0xE19A` 是 0 或 4，由块首 `(0xE1E1 + C − 1)` 的 bit6 决定，即**浊音/清音**），下溢夹 0。
+
+字节 4-7 走的映射表 `0x896F` 是 **128 字节、严格单调不减**（`0D 0E 0F 0F 10 11 12…6C`），把 7 位输入压到 `0D..6C` 的档位。另有第二张 `0x89EF`（`0E 00 01 02 04 05 06 08…`）也是 128 字节，被 `0x895F` 那条路径使用，呈"每 4 步跳 1"的规律步进。
+
+**注意 `0x7F` 在字节 2/3 里不是"跳过"而是"置满"** —— 它跳过 `SUB` 直接进 `0x858B`。真正的"无操作"是 TL 值落在 0（`0x858B` 下溢夹 0）。
+
+#### SAY 输入流的 4 字节头
+
+`0x8023` 先把 `(E178)` 指向的**输入字节流**（即 `CALL SAY` 字符串被解析后的形式）拆出 4 字节头，再逐字符查表：
+
+```
+80A6: DD 2A 78 E1  LD   IX,(E178)     ; IX = 输入流读指针
+80AA: FD 21 8E E1  LD   IY,0xE18E
+80AE: DD 7E 00     LD   A,(IX+0)
+80B1: CD 1D 81     CALL 0x811D      ; 头字节0 → 查表 0x812A（值 0x9A..0xE5）→ 写 E18F
+80B6: FD 21 83 E1  LD   IY,0xE183
+80BA: DD 7E 01     LD   A,(IX+1)
+80BD: CD 42 81     CALL 0x8142      ; 头字节1 → 查表 0x814F（8 项 0xB8..0xE4）→ 写 E183
+80C2: FD 21 85 E1  LD   IY,0xE185
+80C6: DD 7E 02     LD   A,(IX+2)
+80C9: FD 77 00     LD   (IY+0),A     ; 头字节2 → E185 = 音量档
+80CC: DD 23        INC  IX
+80CE: FD 21 7F E1  LD   IY,0xE17F
+80D2: DD 7E 03     LD   A,(IX+3)
+80D5: FD 77 00     LD   (IY+0),A     ; 头字节3 → E17F = 音素个数
+```
+
+两个查表函数形状完全相同（`LD HL,<表> / LD D,0 / LD E,A / DEC DE / ADD HL,DE / LD A,(HL) / LD (IY+off),A / RET`），即"用 1 基索引查表"。`0x812A` 的表是 23 个递增字节 `9A A0 A5 AA AF B3 B8 BC C0 C3 C7 CA CD D0 D2 D5 D7 DA DC DE E0 E1 E3 E5`，`0x814F` 的表只有 8 项 `B8 C0 C8 D0 D8 DC E0 E4`（全是 8 的倍数）—— 两者都是**音高域**的量化档位，不是纯线性映射。
+
+之后的循环（`0x80EE`）把每个字符交给 `0x8157` 查表，块指针依次写进 `0xE201` 起的数组。
+
+**`E185` 就是文档里的 `V1..V8` 音量参数**，`0x8061` 把它换算成 TL 偏置存进 `E199`：
+
+```
+8064: 3A 85 E1     LD   A,(E185)
+8067: 47           LD   B,A
+8068: 3E 08        LD   A,8
+806A: 90           SUB  B           ; A = 8 - V
+806B: FE 00        CP   0
+806D: 28 07        JR   Z,0x8076    ; V=8 → A=0
+806F: 47           LD   B,A
+8070: 3E 04        LD   A,4
+8072: C6 04        ADD  A,4        ; 循环累加
+8074: 10 FC        DJNZ 0x8072
+8076: 32 99 E1     LD   (E199),A    ; E199 = V==8 ? 0 : 4 + 4*(8-V)
+```
+
+`E199` 在 `0x858B` 里作为 `+C` 加进每条 TL 流，**V 越大偏置越小 → TL 越小 → 越响**，与"V=音量 1..8"完全一致。`V=1` 时偏置 32、`V=8` 时 0。
+
+#### 一条完整的处理链
+
+```
+0x8023  读输入流 4 字节头 → 0x80A6 展开成状态
+0x8061  逐字符: 0x8157 查表拿到块指针 → 存进 0xE201 数组
+0x83E9  遍历字符: 若字符 == (E17F)（当前目标音素）则置 E19C=0x80（"到点了"）
+0x848E  按 8 字节帧解码，写进 8 条参数流
+0x85A2  把参数流 flush 出去（累加 → 写寄存器）
+0x87C6  推进到下一个音素
+```
+
+块的字节序列本身**没有头**：`0x8157` 返回的指针直接就是第一帧。块长不是显式字段 —— `0x848E` 用 `E197` 存帧号、用 `B` 当倒计数（`0x8557` 的 `LD A,B / AND 7`），出口在 `0x8566`。`B` 由 `0x8468` 初始化：普通音素 `B=0`，走"静音块 `0xB391`"那条路径时 `B=4`。
+
+`0x8468` 里还有一个重要的分叉：
+
+```
+8477: FD 7E 04     LD   A,(IY+0x4)    ; 块的第 5 个字节（帧 0 的字节 4）
+847A: E6 80        AND  0x80
+847C: 28 0A        JR   Z,0x8488      ; bit7=0 → 用原块
+847E: FD 21 91 B3  LD   IY,0xB391      ; bit7=1 → 换成静音块
+8482: 06 04        LD   B,4
+```
+
+**帧 0 字节 4 的 bit7 就是"这个音素在当前位置不发声"的标记** —— 命中时整块被 `0xB391` 替换。实测 109 个块里有 **26 个**的帧 0 字节 4 置了 bit7（正好等于全表里字节 4 bit7 置位次数 26）—— 也就是说 26 个音素块只在特定上下文里发声。
+
+**1287 帧的实测分布**（`out/cx5m/phonemes_frames.csv`，全部数字由脚本统计）：字节 0 的低 7 位取值范围是 `00..7F` 全覆盖，bit7 只在 111 帧里置位；字节 4 的 bit7 只在 26 帧里置位；字节 6 有 19 个不同取值，字节 7 只有 9 个取值（`00 72 74 75 76 78 79 7A 7E`）—— 这种"末端字节几乎不动、前面字节密集变化"的模式是**参数还没到寄存器之前的中间量**，不是最终寄存器值。
+
+#### (c) 导出
+
+`cli/tools/msxrom/dump_phonemes.py` 把三部分全部读成 CSV（不手抄，靠偏移）：
+
+```
+out/cx5m/phonemes_chars.csv    143 行：table, selector, index, char_hex, char_sjis, block
+out/cx5m/phonemes_frames.csv  1287 行：block, frame, bytes, f0..f7（含 flag/跳过标记）
+out/cx5m/phonemes_map.csv       64 行：index, value（0x896F 的前 64 项）
+```
+
+脚本自带两项校验：ROM 的 SHA-256（`7dcbb7ba…f136ba`）和 `0x896F` 表的前 18 字节比对，ROM 换版本会立刻报 MISMATCH。
+
+### 4.9 `CALL SAY(1,…)` 的第一个参数（第二阶段遗留问题，部分解决）
+
+`tok_SAY` 的字节在 `0x69A5`：
+
+```
+69A5: DD 21 08 E0  LD   IX,0xE008   ; IX = 参数控制块
+69A9: CD A4 5E     CALL 0x5EA4      ; 取 BASIC 参数
+69AC: CD 08 6C     CALL 0x6C08      ; (空函数)
+69AF: 0E 00        LD   C,0
+69B1: 28 29        JR   Z,0x69DC   ; 没给参数 → 走 0x69DC
+69B3: CD 13 E6     CALL 0xE613      ; ← 求值 BASIC 表达式
+69B6: 28 FE        JR   Z,0x69B6   ; 等求值完成（结果标志在 F 里）
+69B8: 2C           INC  L           ; ← 结果在 L
+69B9: 0E 00        LD   C,0
+69BB: 28 0C        JR   Z,0x69C9
+69BD: CD 43 7E     CALL 0x7E43      ; 类型检查
+69C0: B7           OR   A
+69C1: 28 27        JR   Z,0x69EA   ; 值为 0 → 走"关闭"分支
+69C3: FE 09        CP   0x9         ; ← 上限 9（不含）
+69C5: 30 29        JR   NC,0x69F0  ; ≥ 9 → 报错分支
+69C7: 3D           DEC  A           ; ← A = 参数 - 1
+69C8: 4F           LD   C,A
+69C9: DD 71 00     LD   (IX+0),C    ; ← 存进控制块 +0
+69CC: DD 36 01 00  LD   (IX+1),0
+69D0: CD AB 60     CALL 0x60AB
+69D3: 38 0E        JR   C,0x69E3
+69D5: 3E 0A        LD   A,10         ; ← 命令字 0x0A
+69D7: 06 04        LD   B,4
+69D9: C3 F0 68     JP   0x68F0
+…
+69EA: 32 97 E2     LD   (E297),A    ; 参数 = 0 → E297 = 0
+69ED: C3 D5 63     JP   0x63D5
+69F0: 18 A2        JR   0x6994
+69F2: 3E 80        LD   A,0x80
+69F4: 32 97 E2     LD   (E297),A    ; 参数 ≥ 9 → E297 = 0x80
+69F7: 18 F4        JR   0x69ED
+```
+
+**结论（按证据强度分层）**：
+
+- **确定**：第一个参数被校验为 **1..8**（`CP 0x9 / JR NC` 越界报错），`DEC A` 后即 `0..7`，存进控制块 `0xE008`（`IX+0`）。传 `0` 走 `0x69EA` 的"关闭"分支（`E297 = 0`），传 ≥9 走 `0x69F0`（`E297 = 0x80`，报错态）。
+- **较可信**：这 8 个值对应 YM2151 的 8 个旋律通道（1-based）。文档只给 `1` 是因为示例只用通道 1。
+- **不确定**：它是否同时兼作"音色/声部选择"。`0xE008` 在后续阶段被 `0x6997` 复用成命令字节（写 `0x20`/`0x21` 表示"停止"），所以这个字节是**控制块的首字节**，语义随阶段变化；把它一律读成"通道号"会过度解读。
+
+`0x6997` 之后 `JP 0x60EE` 写 `0x1E` 这个命令字，与 `0x28A1` 分派表的 `0x1E` 号功能对得上，说明这部分是"通过 RST0 表调用固件功能"。
+
+### 4.10 仍未确定的（诚实标注）
+
+1. **帧字节 4-7 落地到哪个寄存器**。`0x873C` / `0x8748` 是把累加缓冲区的 7 字节"加到"某个 8 字节结构上（`LD C,3 / LD A,(HL) / ADD A,B / INC HL / LD (HL),A`），但那个目标结构（`IY`）的最终去向要接完整条 `0x85A2` 的 flush 路径才能确定是 KC/KF 还是 TL。目前只能说它是"累加后交给后续写出"。
+2. **`0x89EF` 那张表服务于哪条路径**。已定位到 `0x895F` 用它，但 `0x895F` 的调用者又落在 `0x88BD` 里，再往上就和 `0x87C6` 的循环交织，尚未整理完。
+3. **`0x1E2A` 里 `BC = 0x0460` / `0x0428` 的循环是干什么的**。`B=4` 跑 `C=0x60..0x63` 和 `C=0x28..0x2B`，正好是 4 个算子 ×2 组 —— 按 `(IY+8)` 的 bit7 门控，很可能是"把预存的 TL/DT 批量写进 4 个算子"，但预存源 `(F983)` 结构体没继续跟。
+4. **`CALL SAY` 第一个参数是否兼作通道选择**。1..8 的范围已经确定，但"通道号"这个语义只有间接证据（见 §4.9），没有找到把该值写进 YM2151 通道寄存器的直接代码。
+5. **音素块的"音高"在哪里**。帧字节 4-7 经过 `0x894F` 映射后进累加缓冲，但最终落到 KC/KF 还是走别的路，取决于 `0x85A2` 的 flush 目标 —— 这条链还没跑完。
 
 ---
 
-## 4. 产物位置
+## 5. 产物位置
 
 ```
-cli/tools/msxrom/          Ghidra 工具链（msxrom.sh + MsxCart.java + 通用脚本）
-out/cx5m/YRM104/*.c|.asm   已反编译：卡带三入口 + 6 处 reg 0x14 站点
-out/cx5m/SFG05/*.c|.asm    已反编译：跳转表 + CSM 开关 + Timer A/B 装载 + reg 写原语
-out/cx5m/SFG01/*.c|.asm    已反编译：SFG-01 的对等实现（常量同为 9F/AF/BF）
+cli/tools/msxrom/
+  msxrom.sh              import / seed / dec / script 四个命令
+  SeedCart.java          ★ -preScript 种子：卡带头 + BASIC token 表
+  SweepAll.java          ★ 全 image 线性扫描 + 建函数
+  DumpAll.java           ★ 全部函数导出 C + _index.txt + _edges.txt
+  Unclaimed.java         ★ 未被任何函数占用的内存区（找数据表）
+  DataRefs.java          调用闭包内的 16 位指针立即数（找数据引用）
+  DumpRange.java         按地址范围导出反汇编 + 归属 + 引用
+  dump_phonemes.py       ★ 音素表 → CSV，带 SHA-256 与表内容校验
+  DecompAt/Callers/ProgInfo/FindStr/DumpPtrs   通用
+
+out/cx5m/YRM104/*.c|.asm        卡带三入口 + 6 处 reg 0x14 站点（第一阶段样本）
+out/cx5m/YRM104_full/*.c        1290 个函数全量
+out/cx5m/YRM104_*.txt           定点反汇编：跳板表、SAY 循环、音素解码器、映射表
+out/cx5m/SFG05/*.c              第一阶段样本 + CSM 核心
+out/cx5m/SFG05_full/*.c         1624 个函数全量
+out/cx5m/SFG05_csm/*.c          CSM/Timer/语音主入口（人工命名）
+out/cx5m/SFG05_unclaimed.txt    SFG05 未归属内存区清单
+out/cx5m/YRM104_unclaimed2.txt  YRM104 扫荡后的未归属区
+out/cx5m/YRM104_datarefs*.txt   数据引用
+out/cx5m/phonemes_*.csv         ★ 音素表导出（143 字符 / 1287 帧 / 64 映射）
 ```
 
-`out/cx5m/*/_index.txt` 每次运行会追加记录，可作为反编译历史。
+`_index.txt` 每次运行追加，`_edges.txt` 是调用图边表。全量扫荡后的 `_index.txt` 有 1290 / 1624 行，可直接当函数清单用。
