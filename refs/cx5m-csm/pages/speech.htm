@@ -1,0 +1,371 @@
+<!DOCTYPE html>
+<html>
+<head>
+
+  <style type="TEXT/CSS">
+  <!--
+  td {  font-family: Verdana, Arial, Helvetica, sans-serif; font-size: 9px}
+  .titel {  font-weight: bold; text-transform: uppercase}
+  .code {  font-family: "Courier New", Courier, mono; font-size: 10px; color: #1095A5}
+  .tdbr {  border-color: black #000000 #000000 black; border-style: solid; border-top-width: 0px; border-right-width: 1px; border-bottom-width: 1px; border-left-width: 0px}
+  .tblbr {  border: solid; border-width: 1px 0px 0px 1px; border-color: #000000 black black #000000}
+  .tbltop { border: solid; border-width: 1px 0px 0px; border-color: #000000 black black}
+  .tblr { border: solid; border-width: 0px 0px 0px 1px; border-color: black black black #000000}
+
+  -->
+  </style>
+  <title>FM Unit programming guide</title>
+</head>
+<body bgcolor="#FFFFFF" text="#000000" link="#30B5C5" vlink="#30B5C5" alink="#30B5C5">
+  <table width="500" border="0" cellspacing="0" cellpadding="0">
+    <tr valign="top">
+      <td colspan="2"><img src="gfx/bldot.gif" width="500" height="1" vspace="1"></td>
+    </tr>
+    <tr valign="top">
+      <td><img src="gfx/dot.gif" width="5" height="5" vspace="4" hspace="4"></td>
+      <td><b>YRM-104 FM Music macro speech synthesis (Japanese language)<br></b> Published by: <b>MSX Club Belgi&euml;/Nederland Nr. 39</b></td>
+    </tr>
+    <tr valign="top">
+      <td colspan="2"><img src="gfx/bldot.gif" width="500" height="1" vspace="1"></td>
+    </tr>
+    <tr valign="top">
+      <td><img src="gfx/tdot.gif" width="14" height="7"></td>
+      <td>&nbsp;</td>
+    </tr>
+    <tr valign="top">
+      <td class="titel"><img src="gfx/dot.gif" width="5" height="5" vspace="4" hspace="4"></td>
+      <td class="titel">FM-Basic Commands</td>
+    </tr>
+    <tr valign="top">
+      <td colspan="2"><img src="gfx/bldot.gif" width="500" height="1" vspace="1"></td>
+    </tr>
+    <tr valign="top">
+      <td>&nbsp;</td>
+      <td>
+        <span class="code">CALL INIT</span><br>
+        Initialises the speech synthesis. After this you can pass speech commands with the following command:<br>
+        <br>
+        <span class="code">CALL SAY(1,&lt;string&gt;)</span><br>
+        Apart from the phonemes below, the string can contain the following parameters to control the way the sentence is being pronounced:<br>
+        V - volume (1-8)<br>
+        P - Pitch (1-24)<br>
+        S - Speed (1-8)<br>
+        &gt; - Pitch up<br>
+        &lt; - Pitch down<br>
+        <br>
+        Th following table shows the phoneme combinations which you can make:<br>
+        <table width="135" border="0" cellspacing="0" cellpadding="0">
+          <tr align="center" valign="middle">
+            <td width="15" height="15">&nbsp;</td>
+            <td width="15" class="tblr"><b>A</b></td>
+            <td width="15"><b>E</b></td>
+            <td width="15"><b>I</b></td>
+            <td width="15"><b>O</b></td>
+            <td width="15"><b>U</b></td>
+            <td><b>N</b></td>
+            <td width="15"><b>Q</b></td>
+            <td width="15"><b>X</b></td>
+          </tr>
+          <tr align="center" valign="middle">
+            <td height="15" class="tbltop"><b>A</b></td>
+            <td class="tblbr">+</td>
+            <td class="tbltop">+</td>
+            <td class="tbltop">+</td>
+            <td class="tbltop">+</td>
+            <td class="tbltop">+</td>
+            <td class="tbltop">+</td>
+            <td class="tbltop">+</td>
+            <td class="tbltop">+</td>
+          </tr>
+          <tr align="center" valign="middle">
+            <td><b>B</b></td>
+            <td class="tblr">+</td>
+            <td>+</td>
+            <td>+</td>
+            <td>+</td>
+            <td>+</td>
+            <td>&nbsp;</td>
+            <td>&nbsp;</td>
+            <td>&nbsp;</td>
+          </tr>
+          <tr align="center" valign="middle">
+            <td><b>C</b></td>
+            <td class="tblr">&nbsp;</td>
+            <td>&nbsp;</td>
+            <td>+</td>
+            <td>&nbsp;</td>
+            <td>+</td>
+            <td>&nbsp;</td>
+            <td>&nbsp;</td>
+            <td>&nbsp;</td>
+          </tr>
+          <tr align="center" valign="middle">
+            <td><b>D</b></td>
+            <td class="tblr">+</td>
+            <td>+</td>
+            <td>+</td>
+            <td>+</td>
+            <td>+</td>
+            <td>&nbsp;</td>
+            <td>&nbsp;</td>
+            <td>&nbsp;</td>
+          </tr>
+          <tr align="center" valign="middle">
+            <td><b>E</b></td>
+            <td class="tblr">+</td>
+            <td>+</td>
+            <td>+</td>
+            <td>+</td>
+            <td>+</td>
+            <td>+</td>
+            <td>+</td>
+            <td>+</td>
+          </tr>
+          <tr align="center" valign="middle">
+            <td><b>F</b></td>
+            <td class="tblr">+</td>
+            <td>+</td>
+            <td>+</td>
+            <td>+</td>
+            <td>+</td>
+            <td>&nbsp;</td>
+            <td>&nbsp;</td>
+            <td>&nbsp;</td>
+          </tr>
+          <tr align="center" valign="middle">
+            <td><b>G</b></td>
+            <td class="tblr">+</td>
+            <td>+</td>
+            <td>+</td>
+            <td>+</td>
+            <td>+</td>
+            <td>&nbsp;</td>
+            <td>&nbsp;</td>
+            <td>&nbsp;</td>
+          </tr>
+          <tr align="center" valign="middle">
+            <td><b>H</b></td>
+            <td class="tblr">+</td>
+            <td>+</td>
+            <td>+</td>
+            <td>+</td>
+            <td>+</td>
+            <td>&nbsp;</td>
+            <td>&nbsp;</td>
+            <td>&nbsp;</td>
+          </tr>
+          <tr align="center" valign="middle">
+            <td><b>I</b></td>
+            <td class="tblr">+</td>
+            <td>+</td>
+            <td>+</td>
+            <td>+</td>
+            <td>+</td>
+            <td>+</td>
+            <td>+</td>
+            <td>+</td>
+          </tr>
+          <tr align="center" valign="middle">
+            <td><b>J</b></td>
+            <td class="tblr">+</td>
+            <td>+</td>
+            <td>+</td>
+            <td>+</td>
+            <td>+</td>
+            <td>&nbsp;</td>
+            <td>&nbsp;</td>
+            <td>&nbsp;</td>
+          </tr>
+          <tr align="center" valign="middle">
+            <td><b>K</b></td>
+            <td class="tblr">+</td>
+            <td>+</td>
+            <td>+</td>
+            <td>+</td>
+            <td>+</td>
+            <td>&nbsp;</td>
+            <td>&nbsp;</td>
+            <td>&nbsp;</td>
+          </tr>
+          <tr align="center" valign="middle">
+            <td><b>L</b></td>
+            <td class="tblr">+</td>
+            <td>+</td>
+            <td>+</td>
+            <td>+</td>
+            <td>+</td>
+            <td>&nbsp;</td>
+            <td>&nbsp;</td>
+            <td>&nbsp;</td>
+          </tr>
+          <tr align="center" valign="middle">
+            <td><b>M</b></td>
+            <td class="tblr">+</td>
+            <td>+</td>
+            <td>+</td>
+            <td>+</td>
+            <td>+</td>
+            <td>&nbsp;</td>
+            <td>&nbsp;</td>
+            <td>&nbsp;</td>
+          </tr>
+          <tr align="center" valign="middle">
+            <td><b>N</b></td>
+            <td class="tblr">+</td>
+            <td>+</td>
+            <td>+</td>
+            <td>+</td>
+            <td>+</td>
+            <td>+</td>
+            <td>+</td>
+            <td>+</td>
+          </tr>
+          <tr align="center" valign="middle">
+            <td><b>O</b></td>
+            <td class="tblr">+</td>
+            <td>+</td>
+            <td>+</td>
+            <td>+</td>
+            <td>+</td>
+            <td>+</td>
+            <td>+</td>
+            <td>+</td>
+          </tr>
+          <tr align="center" valign="middle">
+            <td><b>P</b></td>
+            <td class="tblr">+</td>
+            <td>+</td>
+            <td>+</td>
+            <td>+</td>
+            <td>+</td>
+            <td>&nbsp;</td>
+            <td>&nbsp;</td>
+            <td>&nbsp;</td>
+          </tr>
+          <tr align="center" valign="middle">
+            <td><b>Q</b></td>
+            <td class="tblr">+</td>
+            <td>+</td>
+            <td>+</td>
+            <td>+</td>
+            <td>+</td>
+            <td>&nbsp;</td>
+            <td>&nbsp;</td>
+            <td>&nbsp;</td>
+          </tr>
+          <tr align="center" valign="middle">
+            <td><b>R</b></td>
+            <td class="tblr">+</td>
+            <td>+</td>
+            <td>+</td>
+            <td>+</td>
+            <td>+</td>
+            <td>&nbsp;</td>
+            <td>&nbsp;</td>
+            <td>&nbsp;</td>
+          </tr>
+          <tr align="center" valign="middle">
+            <td><b>S</b></td>
+            <td class="tblr">+</td>
+            <td>+</td>
+            <td>+</td>
+            <td>+</td>
+            <td>+</td>
+            <td>&nbsp;</td>
+            <td>&nbsp;</td>
+            <td>&nbsp;</td>
+          </tr>
+          <tr align="center" valign="middle">
+            <td><b>T</b></td>
+            <td class="tblr">+</td>
+            <td>+</td>
+            <td>+</td>
+            <td>+</td>
+            <td>+</td>
+            <td>&nbsp;</td>
+            <td>&nbsp;</td>
+            <td>&nbsp;</td>
+          </tr>
+          <tr align="center" valign="middle">
+            <td><b>U</b></td>
+            <td class="tblr">+</td>
+            <td>+</td>
+            <td>+</td>
+            <td>+</td>
+            <td>+</td>
+            <td>+</td>
+            <td>+</td>
+            <td>+</td>
+          </tr>
+          <tr align="center" valign="middle">
+            <td><b>V</b></td>
+            <td class="tblr">+</td>
+            <td>+</td>
+            <td>+</td>
+            <td>+</td>
+            <td>+</td>
+            <td>&nbsp;</td>
+            <td>&nbsp;</td>
+            <td>&nbsp;</td>
+          </tr>
+          <tr align="center" valign="middle">
+            <td><b>W</b></td>
+            <td class="tblr">+</td>
+            <td>+</td>
+            <td>+</td>
+            <td>+</td>
+            <td>+</td>
+            <td>&nbsp;</td>
+            <td>&nbsp;</td>
+            <td>&nbsp;</td>
+          </tr>
+          <tr align="center" valign="middle">
+            <td><b>X</b></td>
+            <td class="tblr">+</td>
+            <td>+</td>
+            <td>+</td>
+            <td>+</td>
+            <td>+</td>
+            <td>+</td>
+            <td>+</td>
+            <td>+</td>
+          </tr>
+          <tr align="center" valign="middle">
+            <td><b>Y</b></td>
+            <td class="tblr">+</td>
+            <td>+</td>
+            <td>+</td>
+            <td>+</td>
+            <td>+</td>
+            <td>&nbsp;</td>
+            <td>&nbsp;</td>
+            <td>&nbsp;</td>
+          </tr>
+          <tr align="center" valign="middle">
+            <td><b>Z</b></td>
+            <td class="tblr">+</td>
+            <td>+</td>
+            <td>+</td>
+            <td>+</td>
+            <td>+</td>
+            <td>&nbsp;</td>
+            <td>&nbsp;</td>
+            <td>&nbsp;</td>
+          </tr>
+        </table><br>
+        <b>Example:</b><br>
+        <span class="code">CALL SAY(1,&quot;V8P3S8,&lt;HAS8&gt;ROO&quot;)</span><br>
+        Since the speech synthesis is aimed at the Japanese language it can be difficult getting the right pronouncation. In addition to these combinations above it's also possible to combine the following three letters: CHA CHI CHO CHU<br>
+        <br>
+      </td>
+    </tr>
+    <tr valign="top">
+      <td colspan="2"><img src="gfx/bldot.gif" width="500" height="1" vspace="1"></td>
+    </tr>
+    <tr valign="top">
+      <td>&nbsp;</td>
+      <td>&nbsp;</td>
+    </tr>
+  </table>
+</body>
+</html>

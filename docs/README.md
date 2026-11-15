@@ -20,6 +20,10 @@
 | 12 | [`VOICE-FUI.md`](VOICE-FUI.md) | **★ 音色文件与宏**：`.fui` 命名规则、FM/MA 块布局、22 条宏、**宏速率不在 fui 里**、宏展开实测 |
 | 13 | [`INSTRUMENT-LIBRARY.md`](INSTRUMENT-LIBRARY.md) | **★ 本地乐器库**：标签缩写对照、参数/指纹/影子三条判据的区别、源→目标映射表、38 个乐器的完整参数（由 `fuitool lib` 生成）、**跨曲目复用（`--library`）与批量转换实测** |
 | 14 | [`OPLL-PATCH-PAIRS.md`](OPLL-PATCH-PAIRS.md) | **★ OPLL patch 双帧语料**：`33 Oily Way/ins/` 里 85 个手工穷举的「首帧 patch × 次帧 patch」组合、覆盖矩阵（73/210）、家族分组、两个命名异常、怎么拿它挑音色 |
+| 15 | [`CHIP-OPL-CSM.md`](CHIP-OPL-CSM.md) | **OPL/OPL2/OPL3 的 CSM 模式**：YMF262 根本没有 CSM（bit7 死位，4 个独立实现佐证）；CSM = Timer A 驱动的硬同步；各芯片触发范围表；为什么游戏不用；**末尾附 MD 版 Bad Apple（68000.web.fc2.com）的 Wayback 考古记录 —— 三个 zip 全部失传，含逐条 CDX 证据** |
+| 16 | [`CSM-SOURCES.md`](CSM-SOURCES.md) | **★ CSM 实机资料汇编（论坛原文存档）**：Nemesis 的 YM2612 CSM 完整规格（`$27` 模式表、AR 必须 \$1F、TL/RR 是唯一包络参数、Timer A 公式）、YM2612 未公开寄存器 `$2C`、DefleMask/ChipMusic 的 tracker 与测试 ROM 线索 |
+| 17 | [`CX5M-SPEECH.md`](CX5M-SPEECH.md) | **★ CX5M 日语语音（`CALL SAY`）**：唯一有完整用法的 CSM 商业应用；YM2151+SFG-01/05+YRM-104；音素组合表、全部 ROM 已落盘 `refs/cx5m-csm/`、初步反编译定位点 |
+| 18 | [`CX5M-CSM-DECOMPILED.md`](CX5M-CSM-DECOMPILED.md) | **★ CX5M CSM 实现反编译结果**：Ghidra 工具链（`cli/tools/msxrom/`）、CALL SAY 两层调用链、`$14 = 0x9F/0xAF/0xBF` 三种 CSM 开法、SFG05 的 Timer A/B 装载代码逐条 |
 
 ## 产物目录
 

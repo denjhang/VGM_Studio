@@ -39,3 +39,14 @@ out/**/probes/
 # 系统
 .DS_Store
 Thumbs.db
+
+# wavemml 的构建产物（源码在 refs/wavemml，产物在 out/）
+refs/wavemml/work/emu_c/*.exe
+refs/wavemml/work/emu_c/.build/
+refs/wavemml/
+
+# CX5M 卡带 ROM 是他人版权作品，只留页面与指纹清单，二进制不入库
+refs/cx5m-csm/rom/*.rom
+refs/cx5m-csm/rom/*.ROM
+refs/cx5m-csm/rom/*.zip
+!refs/cx5m-csm/rom/MANIFEST.md
