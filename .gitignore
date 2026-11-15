@@ -40,9 +40,7 @@ out/**/probes/
 .DS_Store
 Thumbs.db
 
-# wavemml 的构建产物（源码在 refs/wavemml，产物在 out/）
-refs/wavemml/work/emu_c/*.exe
-refs/wavemml/work/emu_c/.build/
+# wavemml（denjhang 的逆向工程，独立仓库）整体排除，构建产物也不入库
 refs/wavemml/
 
 # CX5M 卡带 ROM 是他人版权作品，只留页面与指纹清单，二进制不入库

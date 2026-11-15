@@ -23,7 +23,8 @@
 | 15 | [`CHIP-OPL-CSM.md`](CHIP-OPL-CSM.md) | **OPL/OPL2/OPL3 的 CSM 模式**：YMF262 根本没有 CSM（bit7 死位，4 个独立实现佐证）；CSM = Timer A 驱动的硬同步；各芯片触发范围表；为什么游戏不用；**末尾附 MD 版 Bad Apple（68000.web.fc2.com）的 Wayback 考古记录 —— 三个 zip 全部失传，含逐条 CDX 证据** |
 | 16 | [`CSM-SOURCES.md`](CSM-SOURCES.md) | **★ CSM 实机资料汇编（论坛原文存档）**：Nemesis 的 YM2612 CSM 完整规格（`$27` 模式表、AR 必须 \$1F、TL/RR 是唯一包络参数、Timer A 公式）、YM2612 未公开寄存器 `$2C`、DefleMask/ChipMusic 的 tracker 与测试 ROM 线索 |
 | 17 | [`CX5M-SPEECH.md`](CX5M-SPEECH.md) | **★ CX5M 日语语音（`CALL SAY`）**：唯一有完整用法的 CSM 商业应用；YM2151+SFG-01/05+YRM-104；音素组合表、全部 ROM 已落盘 `refs/cx5m-csm/`、初步反编译定位点 |
-| 18 | [`CX5M-CSM-DECOMPILED.md`](CX5M-CSM-DECOMPILED.md) | **★ CX5M CSM 实现反编译结果**：Ghidra 工具链（`cli/tools/msxrom/`）、CALL SAY 两层调用链、`$14 = 0x9F/0xAF/0xBF` 三种 CSM 开法、SFG05 的 Timer A/B 装载代码逐条 |
+| 18 | [`WAV-TO-OPL.md`](WAV-TO-OPL.md) | **★ WAV → OPL3**：wavemml 的 M88 线，**2 个通道（4 算子）就能还原语音**；为什么是谐波吸附而不是频谱拟合；★ 咔声唯一原因是 TL 每帧硬跳（32 子步插值修掉）；★ 精度 120 是顶点不是无限（窗口长度限制） |
+| 19 | [`CX5M-CSM-DECOMPILED.md`](CX5M-CSM-DECOMPILED.md) | **★ CX5M CSM 实现反编译结果**：Ghidra 工具链（`cli/tools/msxrom/`）、CALL SAY 两层调用链、`$14 = 0x9F/0xAF/0xBF` 三种 CSM 开法、SFG05 的 Timer A/B 装载代码逐条 |
 
 ## 产物目录
 
