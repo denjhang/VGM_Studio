@@ -120,9 +120,10 @@ static void opm_mult(int slot, int h)
  * number means the same thing on both, and the 7-bit field reaches 95 dB. */
 static void opm_tl(int slot, int att)
 {
-    /* 63 is the core's silence; the 7-bit field can express 95 dB, so it
-     * gets a real 0x7F instead of OPL3's 47 dB floor. */
-    if (att >= 0x3F) att = 0x7F;
+    /* Identity: the core speaks this chip's 0..127 range (Chip.silent), so the
+     * ramp already lands on 0x7F by itself. Collapsing >=63 to 0x7F here would
+     * make the top half of every fade invisible to the chip and then step the
+     * last frame 65 units at once -- the click this is meant to remove. */
     if (att > 0x7F) att = 0x7F;
     w(0x60 + (slot % 4) * 8 + slot / 4, att);
 }
@@ -131,5 +132,5 @@ const Chip CHIP_OPM = {
     "OPM (YM2151)", 0x54, 0x30, 3579545,
     32, 4,
     opm_init, opm_pitch, opm_key, opm_mult, opm_tl, mult_field,
-    7, 30
+    7, 0x7F, 0, 30
 };

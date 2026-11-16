@@ -86,14 +86,24 @@ typedef struct Chip {
     void (*pitch)(int ch, double hz);   /* shared fundamental of this channel */
     void (*key)(int on, int nchan);
     void (*mult)(int slot, int h);      /* harmonic index -> MUL/MULT field */
-    /* Attenuation in the analysis' own units: 0 = loudest, 63 = silent,
-     * 0.75 dB per unit. That is exactly makem88's curve and OPL3's 6-bit TL
-     * range, and every measurement in docs/WAV-TO-OPL.md was taken on it, so
-     * the core never scales it. The 7-bit targets simply map 63 to their full
-     * silence (0x7F) and pass everything else through unchanged. */
+    /* Attenuation, 0 = loudest, chip->silent = off, 0.75 dB per unit. The
+     * curve itself is makem88's and yields 0..63 on every target; 63 is
+     * "off" and maps to chip->silent. */
     void (*tl)(int slot, int att);
     int  (*mult_val)(int h);            /* for the "did it change" bookkeeping */
     int  tl_bits;       /* 6 on OPL3 (63 = 47 dB down), 7 on OPM/OPN */
+    /* The register value that means "this operator is off": 63 on OPL3, 127 on
+     * OPM/OPN. The core ramps to THIS value, in this chip's units. Keeping the
+     * core at 0..63 and letting tl() translate 63 into 0x7F instead puts a
+     * 49 dB cliff in the middle of every fade-out, because the ramp only has
+     * one unit left to travel before the translation doubles it. */
+    int  silent;
+    /* Default --pmax (max TL rise per frame out of silence, 0.75 dB units).
+     * The limiter protects OPL3's 2-operator channels, where one operator
+     * popping is half the channel. A 4-operator channel dilutes it and has
+     * twice the frames' worth of harmonics to mask it, and on speech the limit
+     * costs 1.5-2 shape points, so OPM/OPN default to 0. */
+    int  def_pmax;
     /* Default -v for this chip, as a percentage of amplitude. A 4-operator
      * channel sums four full-scale sines, so an OPM/OPN render comes out
      * ~12 dB hotter than a 2-operator OPL3 one at the same TL curve and

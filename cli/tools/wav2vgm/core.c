@@ -28,11 +28,12 @@
 
 #include "wav2vgm.h"
 
-/* The core's "this operator must not sound" value: 63 units of 0.75 dB, i.e.
- * the bottom of OPL3's 6-bit TL field. Using the narrow field as the common
- * range keeps every threshold below (gate, deadband, pmax) in the units the
- * measurements were taken in; the 7-bit targets just render 63 as 0x7F. */
-#define SILENT 63
+/* Levels are in TL units of 0.75 dB, which is the same unit on all three
+ * chips, so gate / hold / deadband / pmax need no per-chip scaling. The only
+ * per-chip thing is where "off" lives: makem88's curve stops at 63 (47 dB) and
+ * that IS the bottom of OPL3's 6-bit field, while OPM/OPN's 7-bit field can
+ * reach 127 (95 dB). Chip.silent carries the target's value and the ramp works
+ * in that domain. */
 
 /* ---- constants lifted from makem88.c (the M88 B layer's own numbers) ---- */
 static const double C_LOGSTEP = 1.0901844923851001; /* 0x4209b0 */
@@ -141,6 +142,15 @@ int convert(const Chip *chip, int ngroups, const Opts *o, const char *out)
 
     chip->init(nchan);
 
+    /* "Off", in this chip's own register units. Converting here (once, before
+     * the ramp) instead of inside tl() is what keeps fades continuous: the
+     * ramp below interpolates between last_tl and the target in the domain the
+     * writes land in, so no operator can jump more than sil/SUBSTEPS at a time.
+     * Translating 63 -> 0x7F at write time would instead leave a 1-unit ramp
+     * step hiding a 49 dB register jump -- measured on HAL 9000 as 392 writes
+     * of >=20 units, 65 at a time, one per partial that drops out. */
+    const int sil = chip->silent > 0x7F ? 0x7F : chip->silent;
+
     int last_tl[NG_MAX], last_field[NG_MAX], persist[NG_MAX];
     for (int g = 0; g < NG_MAX; g++) {
         last_tl[g] = -1; last_field[g] = -1; persist[g] = 0;
@@ -182,7 +192,7 @@ int convert(const Chip *chip, int ngroups, const Opts *o, const char *out)
                 int dup = 0;
                 for (int k = 0; k < g; k++)
                     if (claimed[k] == hi && !gate_low[k] && !held[k]) { dup = 1; break; }
-                if (dup) { h[g] = hi; tl[g] = SILENT; continue; }
+                if (dup) { h[g] = hi; tl[g] = sil; continue; }
                 claimed[g] = hi;
             }
 
@@ -197,7 +207,12 @@ int convert(const Chip *chip, int ngroups, const Opts *o, const char *out)
             int x = (int)(log((double)v) / log(C_LOGSTEP) - C_TLVOL);
             if (x > 0x7f) x = 0x7f;
             if (x < 0x40) x = 0x40;
-            tl[g] = 0x7f - x;              /* 0..63 attenuation */
+            /* The curve's 0x7f - x is 0..63, and 63 is its floor: the level is
+             * below 47 dB, i.e. this partial should not sound. On OPL3 63 is
+             * already full attenuation; on the 7-bit chips it is only 47 dB
+             * down, so hand the ramp the chip's real "off" instead. */
+            int att = 0x7f - x;
+            tl[g] = (att >= 0x3F) ? sil : att;
             if (x > 0x40) voiced = 1;
 
             /* silence gate: see the header, item 4. Holding near-floor partials
@@ -206,7 +221,7 @@ int convert(const Chip *chip, int ngroups, const Opts *o, const char *out)
              * excluded from harmonic claiming, so a loud operator on the same
              * harmonic still gets through. */
             if (o->gate_db > 0.0 && rel > 0.0 && 20.0 * log10(rel) < -o->gate_db) {
-                tl[g] = SILENT;
+                tl[g] = sil;
                 gate_low[g] = 1;
             }
 
@@ -214,15 +229,31 @@ int convert(const Chip *chip, int ngroups, const Opts *o, const char *out)
             else persist[g] = 0;
 
             if (o->hold > 0 && keyed_on == 1 && persist[g] < o->hold) {
-                tl[g] = SILENT;
+                tl[g] = sil;
                 held[g] = 1;
             }
 
-            /* rise from silence only: ordinary level changes stay exact and
-             * note endings stay crisp. */
-            if (o->pmax > 0 && last_tl[g] >= 60 && keyed_on == 1
-                && tl[g] < last_tl[g] - o->pmax) {
-                tl[g] = last_tl[g] - o->pmax;
+            /* Bubble gate, part two: cap how fast an operator may come back
+             * FROM SILENCE. Only rises are limited, so ordinary level changes
+             * stay exact and note endings stay crisp.
+             *
+             * The limiter works in 0.75 dB units, so it only has to act where
+             * a step can be heard. On OPL3 that is everywhere below 63, since
+             * 63 IS the field's bottom (47 dB under full scale). On OPM/OPN
+             * "off" is 127 (95 dB) and the bottom 48 dB of that range is
+             * inaudible, so an operator at rest jumps straight to the audible
+             * edge (63) in one write and only the remaining rise is ramped.
+             * Rate-limiting the inaudible part too would push every attack out
+             * by 8 frames (130 ms) -- measured as a 2.6 shape-point loss on
+             * speech -- for a move nobody can hear. */
+            if (o->pmax > 0 && keyed_on == 1) {
+                if (sil > 63 && last_tl[g] >= sil - 3) {
+                    int cap = 63 - o->pmax;
+                    if (tl[g] < cap) tl[g] = cap;
+                } else if (last_tl[g] >= sil - 3
+                           && tl[g] < last_tl[g] - o->pmax) {
+                    tl[g] = last_tl[g] - o->pmax;
+                }
             }
         }
 
@@ -233,10 +264,10 @@ int convert(const Chip *chip, int ngroups, const Opts *o, const char *out)
             if (keyed_on == 1) {
                 int from[NG_MAX];
                 for (int g = 0; g < ngroups; g++)
-                    from[g] = last_tl[g] < 0 ? SILENT : last_tl[g];
+                    from[g] = last_tl[g] < 0 ? sil : last_tl[g];
                 for (int s = 1; s <= SUBSTEPS; s++) {
                     for (int g = 0; g < ngroups; g++) {
-                        int t = from[g] + (SILENT - from[g]) * s / SUBSTEPS;
+                        int t = from[g] + (sil - from[g]) * s / SUBSTEPS;
                         if (t != last_tl[g]) {
                             chip->tl(g, t);
                             last_tl[g] = t;
@@ -306,7 +337,7 @@ int convert(const Chip *chip, int ngroups, const Opts *o, const char *out)
 
         int from[NG_MAX];
         for (int g = 0; g < ngroups; g++)
-            from[g] = last_tl[g] < 0 ? SILENT : last_tl[g];
+            from[g] = last_tl[g] < 0 ? sil : last_tl[g];
 
         for (int s = 1; s <= SUBSTEPS; s++) {
             for (int g = 0; g < ngroups; g++) {

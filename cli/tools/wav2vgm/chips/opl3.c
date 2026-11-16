@@ -93,5 +93,5 @@ const Chip CHIP_OPL3 = {
     "OPL3 (YMF262)", 0x5E, 0x5C, 14318180,
     18, 2,
     opl3_init, opl3_pitch, opl3_key, opl3_mult, opl3_tl, mult_field,
-    6, 100
+    6, 0x3F, 8, 100
 };

@@ -59,7 +59,7 @@ int main(int argc, char **argv)
     Opts o;
     o.prec = 60; o.volpct = 0; o.normpct = 95; o.smoothk = 0;   /* 0 = chip default */
     o.spread = -1; o.fold = 1; o.gate_db = 40.0; o.tldead = 6;
-    o.pmax = 8; o.hold = 0;
+    o.pmax = -1; o.hold = 0;   /* -1 = chip default */
 
     for (int i = 3; i < argc; i++) {
         const char *a = argv[i];
@@ -93,6 +93,7 @@ int main(int argc, char **argv)
         else o.prec = atoi(a);
     }
     if (o.volpct == 0) o.volpct = chip->def_vol;
+    if (o.pmax < 0) o.pmax = chip->def_pmax;
     if (o.volpct < 20 || o.volpct > 600) {
         fprintf(stderr, "volume must be 20..600\n");
         return 2;
