@@ -3,7 +3,7 @@
  *   wav2vgm.exe <in.wav> <out.vgm> [prec 15|20|30|60|120] [-j n] [-v vol%]
  *               [--norm peak|p99|p95|p90] [--smooth k] [--hyst r]
  *               [--spread 0|1] [--fold 0|1] [--gate db] [--tldead n]
- *               [--keep]
+ *               [--pmax n] [--hold n] [--keep]
  *
  * The analysis half is wavesyn88.c (the M88 "A layer", the reverse-engineered
  * wave_MML_M88 WAV->.dat converter). Its `main` is renamed at build time; we
@@ -230,6 +230,9 @@ int main(int argc, char **argv)
     int fold = 1;        /* one operator per harmonic */
     double gate_db = 40.0; /* silence operators below this (dB re norm) */
     int tldead = 6;      /* TL units of deadband against frame jitter */
+    int pmax = 8;        /* max TL rise per frame when coming back from
+                          * silence; 0 = unlimited */
+    int hold = 0;        /* frames a partial must persist before sounding */
     double hyst = 0.0;   /* keep the old harmonic if it is within this many
                           * fundamentals of the best one; 0 = always nearest */
     long threads = 0;
@@ -265,6 +268,10 @@ int main(int argc, char **argv)
             gate_db = atof(argv[++i]);
         else if (!strcmp(argv[i], "--tldead") && i + 1 < argc)
             tldead = atoi(argv[++i]);
+        else if (!strcmp(argv[i], "--pmax") && i + 1 < argc)
+            pmax = atoi(argv[++i]);
+        else if (!strcmp(argv[i], "--hold") && i + 1 < argc)
+            hold = atoi(argv[++i]);
         else if (!strcmp(argv[i], "--keep")) keep = 1;
         else prec = atoi(argv[i]);
     }
@@ -392,8 +399,8 @@ int main(int argc, char **argv)
     for (int c = 0; c < nchan; c++) wr(0, 0xC0 + c, 0x31);
 
     /* --- register stream ------------------------------------------------- */
-    int last_tl[NG_MAX], last_mu[NG_MAX];
-    for (int g = 0; g < NG_MAX; g++) { last_tl[g] = -1; last_mu[g] = -1; }
+    int last_tl[NG_MAX], last_mu[NG_MAX], persist[NG_MAX];
+    for (int g = 0; g < NG_MAX; g++) { last_tl[g] = -1; last_mu[g] = -1; persist[g] = 0; }
     int keyed_on = -1;
 
     for (int u = 0; u < units; u++) {
@@ -408,8 +415,11 @@ int main(int argc, char **argv)
         }
 
         int tl[NG_MAX], mu[NG_MAX], mu_claimed[NG_MAX], gate_low[NG_MAX];
+        int held[NG_MAX];
         int voiced = 0;
-        for (int g = 0; g < NG_MAX; g++) { mu_claimed[g] = 0; gate_low[g] = 0; }
+        for (int g = 0; g < NG_MAX; g++) {
+            mu_claimed[g] = 0; gate_low[g] = 0; held[g] = 0;
+        }
         for (int g = 0; g < ngroups; g++) {
             double fg = f10_[u][g] / 10.0;
 
@@ -458,7 +468,9 @@ int main(int argc, char **argv)
             if (fold) {
                 int dup = 0;
                 for (int k = 0; k < g; k++)
-                    if (mu_claimed[k] == h && !gate_low[k]) { dup = 1; break; }
+                    if (mu_claimed[k] == h && !gate_low[k] && !held[k]) {
+                        dup = 1; break;
+                    }
                 if (dup) {
                     mu[g] = h;
                     tl[g] = 0x3F;
@@ -497,6 +509,39 @@ int main(int argc, char **argv)
                 && 20.0 * log10(rel) < -gate_db) {
                 tl[g] = 0x3F;
                 gate_low[g] = 1;
+            }
+
+            /* Bubble gate.
+             *
+             * On polyphonic or percussive material the extra groups are not
+             * stable partials: measured on the piano, groups 5..8 sound for a
+             * MEDIAN OF 1-2 FRAMES per appearance, 13/16 and 16/18 of their
+             * runs lasting at most 2 frames. Each of those is a 40 dB jump
+             * from silence to audible and back inside 33 ms -- a "pop".
+             * Counted on the rendered VGM: 12 audible on/off transitions on
+             * 2 channels, 57 on 4, 132 on 9.
+             *
+             * So a partial has to persist for `hold` consecutive frames
+             * before it is allowed to sound, and it is muted again as soon as
+             * it disappears. The first frame of the clip is exempt (that is
+             * the real attack, and it must not be delayed).
+             *
+             * `pmax` separately caps how fast an operator may come back FROM
+             * SILENCE, in TL units per frame (0.75 dB each). Only the
+             * silence-to-audible edge is limited, so ordinary level changes
+             * stay exact and note endings stay crisp; a 40 dB reappearance
+             * becomes a 50 ms swell instead of a pop. */
+            if (!gate_low[g]) persist[g]++;
+            else persist[g] = 0;
+
+            if (hold > 0 && keyed_on == 1 && persist[g] < hold) {
+                tl[g] = 0x3F;
+                held[g] = 1;
+            }
+
+            if (pmax > 0 && last_tl[g] >= 60 && keyed_on == 1
+                && tl[g] < last_tl[g] - pmax) {
+                tl[g] = last_tl[g] - pmax;
             }
         }
 
