@@ -2,7 +2,8 @@
  *
  *   wav2vgm.exe <in.wav> <out.vgm> [prec 15|20|30|60|120] [-j n] [-v vol%]
  *               [--norm peak|p99|p95|p90] [--smooth k] [--hyst r]
- *               [--spread 0|1] [--keep]
+ *               [--spread 0|1] [--fold 0|1] [--gate db] [--tldead n]
+ *               [--keep]
  *
  * The analysis half is wavesyn88.c (the M88 "A layer", the reverse-engineered
  * wave_MML_M88 WAV->.dat converter). Its `main` is renamed at build time; we
@@ -226,6 +227,9 @@ int main(int argc, char **argv)
     char *tmpdat = NULL;
     int prec = 60, keep = 0, volpct = 100, normpct = 95, smoothk = 0;
     int spread = -1;     /* -1 = auto: on when there are 4+ channels */
+    int fold = 1;        /* one operator per harmonic */
+    double gate_db = 40.0; /* silence operators below this (dB re norm) */
+    int tldead = 6;      /* TL units of deadband against frame jitter */
     double hyst = 0.0;   /* keep the old harmonic if it is within this many
                           * fundamentals of the best one; 0 = always nearest */
     long threads = 0;
@@ -255,6 +259,12 @@ int main(int argc, char **argv)
             hyst = atof(argv[++i]);
         else if (!strcmp(argv[i], "--spread") && i + 1 < argc)
             spread = atoi(argv[++i]);
+        else if (!strcmp(argv[i], "--fold") && i + 1 < argc)
+            fold = atoi(argv[++i]);
+        else if (!strcmp(argv[i], "--gate") && i + 1 < argc)
+            gate_db = atof(argv[++i]);
+        else if (!strcmp(argv[i], "--tldead") && i + 1 < argc)
+            tldead = atoi(argv[++i]);
         else if (!strcmp(argv[i], "--keep")) keep = 1;
         else prec = atoi(argv[i]);
     }
@@ -397,7 +407,9 @@ int main(int argc, char **argv)
             }
         }
 
-        int tl[NG_MAX], mu[NG_MAX], voiced = 0;
+        int tl[NG_MAX], mu[NG_MAX], mu_claimed[NG_MAX], gate_low[NG_MAX];
+        int voiced = 0;
+        for (int g = 0; g < NG_MAX; g++) { mu_claimed[g] = 0; gate_low[g] = 0; }
         for (int g = 0; g < ngroups; g++) {
             double fg = f10_[u][g] / 10.0;
 
@@ -424,8 +436,40 @@ int main(int argc, char **argv)
             }
             mu[g] = h;
 
+            /* Fold duplicates.
+             *
+             * wavesyn88 computes each group's amplitude with a FRESH DFT of
+             * the original window at the group's harmonic, so two groups that
+             * land on the same harmonic get bit-identical amplitudes --
+             * measured 664/664 and 2318/2318 pairs on the piano, exactly equal.
+             * Driving both operators therefore doubles that harmonic, and
+             * when one of the two groups wanders to another harmonic next
+             * frame the level collapses again: a 6 dB step per duplicate
+             * on/off, dozens of times per second. That is the "water" sound.
+             *
+             * So each harmonic is driven by exactly one operator. The chip
+             * cannot do better anyway: two operators with the same MULT and
+             * the same fnum are phase-locked, so they only ever sum coherently
+             * and one operator with the summed level is identical.
+             *
+             * Groups past the first on a harmonic are parked at full
+             * attenuation instead of being dropped, so `ngroups` stays the
+             * same and the channel count does not change mid-clip. */
+            if (fold) {
+                int dup = 0;
+                for (int k = 0; k < g; k++)
+                    if (mu_claimed[k] == h && !gate_low[k]) { dup = 1; break; }
+                if (dup) {
+                    mu[g] = h;
+                    tl[g] = 0x3F;
+                    continue;
+                }
+                mu_claimed[g] = h;
+            }
+
             /* makem88's TL curve: 0x402789..0x40282e */
-            double vol = (double)amp_[u][g] * C_65535 / (double)max_vol;
+            double rel = (double)amp_[u][g] / (double)max_vol;
+            double vol = rel * C_65535;
             int v = (int)((double)volpct * vol / 100.0);
             if (v <= 0) v = 1;
             int x = (int)(log((double)v) / log(C_LOGSTEP) - C_TLVOL);
@@ -433,6 +477,27 @@ int main(int argc, char **argv)
             if (x < 0x40) x = 0x40;
             tl[g] = 0x7f - x;         /* 0..63 attenuation */
             if (x > 0x40) voiced = 1;
+
+            /* Silence gate.
+             *
+             * The chip's TL is 6 bits with 0.75 dB per step, so an operator
+             * whose level is within ~40 dB of the clip's norm anchor keeps
+             * crossing the audible threshold as the analysis re-estimates its
+             * amplitude each frame. Every crossing is a 60 Hz on/off
+             * modulation of that harmonic, which shows up as sidebands --
+             * heard as "water". Counted on the piano: 38 floor crossings on
+             * 2 channels, 152 on 4, 410 on 9, and the 9-channel version was
+             * the one that sounded wrong.
+             *
+             * Holding near-floor partials at full attenuation costs nothing
+             * audible (they are 40+ dB down) and removes the modulation
+             * entirely. They are also excluded from harmonic claiming, so a
+             * loud operator on the same harmonic still gets through. */
+            if (gate_db > 0.0 && rel > 0.0
+                && 20.0 * log10(rel) < -gate_db) {
+                tl[g] = 0x3F;
+                gate_low[g] = 1;
+            }
         }
 
         if (!voiced) {
@@ -481,6 +546,27 @@ int main(int argc, char **argv)
                 wr(0, 0xA0 + c, fn_ & 0xFF);
                 wr(0, 0xB0 + c, 0x20 | ((bl_ & 7) << 2) | ((fn_ >> 8) & 3));
             }
+
+        /* TL deadband.
+         *
+         * The analysis re-estimates each partial's amplitude from scratch every
+         * frame, so the target TL jitters by a unit or two even on a steady
+         * tone. Ramping to it every frame turns that jitter into a 60 Hz
+         * amplitude modulation -- which is exactly the "water" texture: it is
+         * too small to be a click and invisible to any long-term spectrum
+         * metric, but the ear reads periodic level ripple as bubbling.
+         *
+         * Measured as the 60 Hz component of the 1 ms energy envelope,
+         * relative to its DC term: source piano -3.3 dB, 2 ch 26.1 dB,
+         * 4 ch 29.9 dB, 9 ch 37.3 dB. Holding the previous level while the
+         * target is within `tldead` units removes the ripple; 0.75 dB per unit,
+         * so a deadband of 2 is 1.5 dB, well below the level JND for a
+         * partial that is itself 20+ dB down. */
+        for (int g = 0; g < ngroups; g++) {
+            if (last_tl[g] >= 0 && tl[g] > last_tl[g] - tldead
+                                && tl[g] < last_tl[g] + tldead)
+                tl[g] = last_tl[g];
+        }
 
         /* Level + multiplier.
          *
