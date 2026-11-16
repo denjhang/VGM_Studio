@@ -125,8 +125,8 @@ def main():
           sfg[0x2016] == 0x28 and 0x2018 + sfg[0x2017] == 0x2039,
           "0x%04X" % (0x2018 + sfg[0x2017]))
     check("the block opens with a plain LD HL,(0xF97F), not a saved register dump",
-          sfg[0x2039:0x203D] == bytes([0x2A, 0x7F, 0xF9]),
-          sfg[0x2039:0x203D].hex(" "))
+          sfg[0x2039:0x203C] == bytes([0x2A, 0x7F, 0xF9]),
+          sfg[0x2039:0x203C].hex(" "))
 
     # ---- 4. simulate the transform -------------------------------------
     random.seed(20261116)
