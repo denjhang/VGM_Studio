@@ -149,9 +149,9 @@ def main() -> int:
           yrm(yrm_rom, 0x8906, 3).hex(" "))
     # 0x8B53 divides the buffer pointer by 64 to produce a period
     div = yrm(yrm_rom, 0x8B5F, 0x15)
-    check("0x8B5F..0x8B71 = RR H / RR L then 6x SRL L  (buffer pointer >> 7 -> period)",
+    check("0x8B5E loop = ADD HL,DE / RR H / RR L / 6x SRL L  ->  index = (HL+DE)>>7",
           div[:4] == bytes.fromhex("CB1CCB1D") and div.count(0xCB) >= 7,
-          div.hex(" "))
+          div.hex(" ") + "   (HL source is the RAM accumulator 0xE181, NOT a ROM block)")
 
     print("\nRESULT:", "ALL ASSERTIONS PASS" if not failures else f"FAILED {failures}")
     return 0 if not failures else 1
