@@ -1,47 +1,62 @@
 #!/usr/bin/env bash
-# 构建 wav2vgm 家族：M88 的 A 层（wavesyn88）+ OPL3 寄存器写出（wav2vgm.c）
+# Build wav2vgm: WAV -> VGM for OPL3 (YMF262), OPM (YM2151), OPN (YM2203).
 #
-# 依赖 refs/wavemml（git clone https://github.com/denjhang/wavemml.git refs/wavemml）
+#   bash cli/tools/build_wav2vgm.sh
 #
-# 一个源码 wav2vgm.c，三个可执行文件（.dat 布局运行时自动识别）：
-#   wav2vgm.exe    4 组正弦 → 2 个 OPL3 通道     （原版 M88 的通道数）
-#   wav2vgm8.exe   8 组正弦 → 4 个 OPL3 通道
-#   wav2vgm18.exe 18 组正弦 → 9 个 OPL3 通道     （整颗 OPL3 全用上）
+# One executable, four analysis builds. The A layer
+# (refs/wavemml/work/emu_c/wavesyn88.c) fits N sinusoids per frame, and N is a
+# compile-time constant, so we compile it four times with different NGROUP and
+# different entry symbols. The B layer picks one at run time from --groups.
 #
-# 三处 patch，refs/wavemml 里的原文件都不动：
-#   patch_wavesyn_hires.py   让 prec_div 接受 prec > 60（窗口 = rate/prec）
-#   patch_wavesyn_groups.py  NGROUP 4→N，单元自描述（2N+6 个 int32）
-#   patch_wavesyn_window.py  窗口 = W 个 hop（默认不启用）
-# 4 组 + prec<=60 的输出仍与原 exe 逐字节相同。
+#   NGROUP  4   unit 16 int32    (the original exe, byte-identical)
+#   NGROUP  8   unit 22 int32    patch_wavesyn_groups.py
+#   NGROUP 12   unit 30 int32
+#   NGROUP 18   unit 42 int32
 #
-# -ffp-contract=off 必须加：默认会合成 FMA 改变舍入，wavesyn88 就不再逐字节
-# 等价于原 exe（见 refs/wavemml/work/handoff/P1-wavesyn-progress.md 第四节）。
+# -ffp-contract=off is mandatory: FMA contraction changes rounding and the
+# analysis stops being byte-identical to the original exe.
+#
+# Source layout (one backend per chip, nothing chip-specific in the shared
+# files):
+#   cli/tools/wav2vgm/main.c        arguments, chip selection
+#   cli/tools/wav2vgm/analysis.c    A layer: WAV -> groups per frame
+#   cli/tools/wav2vgm/core.c        frame loop: which harmonic, how loud, ramps
+#   cli/tools/wav2vgm/vgm.c         VGM container bytes
+#   cli/tools/wav2vgm/chips/opl3.c  YMF262: additive 2-op, MULT, fnum/block
+#   cli/tools/wav2vgm/chips/opm.c   YM2151: CON=7, MUL, KC/KF
+#   cli/tools/wav2vgm/chips/opn.c   YM2203: ALG=7, MUL, fnum/block
 set -e
 cd "$(dirname "$0")/../.."
 export PATH="/d/msys64/mingw64/bin:$PATH"
 
 SRC=refs/wavemml/work/emu_c/wavesyn88.c
 OUT=refs/wavemml/work/emu_c/.build
+BIN=cli/tools/wav2vgm.exe
 mkdir -p "$OUT"
 
-build() {          # build <exe-suffix> <ngroups>
-    local tag=$1 ng=$2
-    python cli/tools/patch_wavesyn_hires.py "$SRC" "$OUT/hi_$tag.c" >/dev/null
+for ng in 4 8 12 18; do
+    python cli/tools/patch_wavesyn_hires.py "$SRC" "$OUT/hi_$ng.c" >/dev/null
     if [ "$ng" = "4" ]; then
-        cp "$OUT/hi_$tag.c" "$OUT/ng_$tag.c"
+        cp "$OUT/hi_$ng.c" "$OUT/ng_$ng.c"
     else
-        python cli/tools/patch_wavesyn_groups.py "$OUT/hi_$tag.c" "$OUT/ng_$tag.c" "$ng"
+        python cli/tools/patch_wavesyn_groups.py "$OUT/hi_$ng.c" "$OUT/ng_$ng.c" "$ng" >/dev/null
     fi
-    gcc -O2 -ffp-contract=off -c "$OUT/ng_$tag.c" -Dmain=wavesyn88_main \
-        -o "$OUT/ng_$tag.o"
-    gcc -O2 -ffp-contract=off -o "cli/tools/wav2vgm$tag.exe" cli/tools/wav2vgm.c \
-        "$OUT/ng_$tag.o" -lm -lpthread
-    echo "built cli/tools/wav2vgm$tag.exe ($ng groups -> $((ng / 2)) OPL3 channels)"
-}
+    gcc -O2 -ffp-contract=off -c "$OUT/ng_$ng.c" -Dmain=wavesyn88_$ng \
+        -o "$OUT/ng_$ng.o"
+done
 
-build ""   4
-build 8    8
-build 18  18
+gcc -O2 -ffp-contract=off -Wall -Wextra -Wno-unused-parameter \
+    -o "$BIN" \
+    cli/tools/wav2vgm/main.c \
+    cli/tools/wav2vgm/analysis.c \
+    cli/tools/wav2vgm/core.c \
+    cli/tools/wav2vgm/vgm.c \
+    cli/tools/wav2vgm/chips/opl3.c \
+    cli/tools/wav2vgm/chips/opm.c \
+    cli/tools/wav2vgm/chips/opn.c \
+    "$OUT/ng_4.o" "$OUT/ng_8.o" "$OUT/ng_12.o" "$OUT/ng_18.o" \
+    -lm -lpthread
 
+echo "built $BIN"
 echo
-echo "usage: cli/tools/wav2vgm.exe in.wav out.vgm [prec 15|20|30|60|120] [-j n] [-v vol%] [--norm peak|p99|p95|p90]"
+echo "usage: $BIN in.wav out.vgm [--chip opl3|opm|opn] [--groups 4|8|12|18] [prec] ..."
