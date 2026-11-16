@@ -2,72 +2,94 @@
 
 这些不是主线程序，是**量测/转换的辅助工具**。产物落到 `out/`。
 
-## `wav2vgm` —— WAV 直接转 OPL3 VGM
+## `wav2vgm` —— WAV 直接转 VGM，三颗芯片
 
 ```bash
-bash cli/tools/build_wav2vgm.sh          # 需要 refs/wavemml，出 3 个 exe
+bash cli/tools/build_wav2vgm.sh     # 需要 refs/wavemml，出一个 exe
 
-cli/tools/wav2vgm.exe   in.wav out.vgm [prec] [-j n] [-v vol%] [--norm peak|p99|p95|p90] [--smooth k] [--hyst r]
-cli/tools/wav2vgm8.exe  in.wav out.vgm ...    # 8 组 → 4 通道（推荐）
-cli/tools/wav2vgm18.exe in.wav out.vgm ...    # 18 组 → 9 通道（实测回退）
+cli/tools/wav2vgm.exe in.wav out.vgm                          # OPL3 2ch（默认）
+cli/tools/wav2vgm.exe in.wav out.vgm --chip opm                # YM2151 2ch
+cli/tools/wav2vgm.exe in.wav out.vgm --chip opn --groups 12    # YM2203 3ch
+cli/tools/wav2vgm.exe in.wav out.vgm --chip opl3 --groups 18   # OPL3 9ch
 ```
 
-**2 个 OPL3 通道（4 个算子）就能还原语音**，这是 wavemml 的 M88 线：
-`wavesyn88` 每帧提取 4 条正弦（每 group 一条），它们被吸附到同一基频的
-整数倍上，所以 4 条正弦本身就是一个谐波列。落到 OPL3 就是 2 个通道
-additive 模式，谐波号进 MULT、音量进 TL。
+| 芯片 | 加法模式 | 每通道算子 | 通道 | 最大组数 | 默认组数 |
+|---|---|---|---|---|---|
+| YMF262 (OPL3) | CNT `0xC0` bit0 | 2 | 9 | 18 | 4（2ch） |
+| YM2151 (OPM) | CON `0x20` = 7 | 4 | 8 | 32 | 8（2ch） |
+| YM2203 (OPN) | ALG `0xB0` = 7 | 4 | 3 | 12 | 8（2ch） |
 
-**通道数怎么选：不要用 4 通道。** 实测（形态度 / 爆音 rise）：
+**一套分析，三个后端。** `wavesyn88` 每帧拟合 N 条正弦并把它们吸附到
+同一条基频的整数倍，结果是一个谐波列（一个音色）。三颗芯片都有
+"不加调制、直接求和"的模式，正好是这件事的硬件对应，所以 B 层算法
+（谐波判据、TL 曲线、防咔、折叠、死区、pmax）全部共用。
 
-| 素材 | 2 ch | 4 ch | 9 ch | 推荐 |
-|---|---|---|---|---|
-| HAL 9000 语音 | 0.613 / 34 | 0.658 / 90 | **0.666 / 159** | 2 或 9 |
-| JFK 演讲 | 0.612 / 38 | 0.667 / 148 | **0.687 / 285** | 9 |
-| Wilhelm 尖叫 | 0.418 / 17 | **0.453 / 48** | 0.441 / 75 | 2 |
-| Ghouls 58s 复音 | 0.635 / 273 | 0.670 / 1632 | 0.627 / 2821 | 2 或 9 |
-| Grand Piano 独奏 | **0.418 / 0** | 0.398 / 5 | 0.389 / 4 | **2** |
+源码按芯片拆开：
 
-（形态度：逐帧把两边幅度谱归一后取 `Σ min(A,B)`，1.0 为完全一致。
-爆音用 `python cli/tools/pops2.py` 数。）
+```
+cli/tools/wav2vgm/
+  main.c            参数与芯片选择
+  analysis.c        A 层：调 wavesyn88 四份之一，读回 .dat
+  core.c            帧循环（与芯片无关）
+  vgm.c             VGM 容器
+  chips/opl3.c      YMF262
+  chips/opm.c       YM2151（含 opm_phaseinc.h：相位增量 ROM）
+  chips/opn.c       YM2203（含 opn_pitch.h：fnum 系数推导）
+```
 
-- **独奏/打击类用 2 通道**：钢琴形态度最高且爆音 0 次。
-- **复音/语音可用 9 通道**：形态度更高，单个爆音被 18 个算子摊薄到听不出。
-- **4 通道两头不讨好**：形态度既不最好，爆音又是 2 通道的 5–6 倍
-  （钢琴 `11_4ch` 仍有"气泡声"，试听确认）。
+### 通道/组数怎么选
 
-防咔声（默认开）：TL 用 smoothstep 斜坡、MULT 与 fnum 在帧内错开。
-帧边界 HF 能量比值从 1.64 降到 0.86（源素材 0.98）。
+**形态度**（逐帧幅度谱归一后 `Σ min(A,B)`，1.0 = 完全一致）：
 
-防水流声（默认开）：`--fold 1` 每个谐波只驱动一个算子（wavesyn88 会让同谐波
-的两个 group 拿到逐位相同的幅度，一起驱动就是电平翻倍再塌回来的 6 dB 台阶）；
-`--tldead 6` 目标 TL 与当前相差 ≤6 单位就保持不动（消除 60 Hz 幅度纹波）。
-钢琴 9ch 的 60 Hz 调制 37.3 → 12.4 dB。详见 `docs/WAV-TO-OPL.md` 第 6.1b 节。
+| 素材 | opl3_4g | opl3_18g | opm_8g | opm_18g | opn_8g | opn_12g |
+|---|---|---|---|---|---|---|
+| HAL 9000 语音 | 0.619 | 0.653 | 0.641 | **0.658** | 0.644 | 0.652 |
+| JFK 演讲 | 0.606 | 0.665 | 0.663 | **0.686** | 0.665 | 0.676 |
+| Wilhelm 尖叫 | 0.560 | **0.584** | 0.551 | 0.577 | 0.563 | 0.563 |
+| Grand Piano | **0.712** | 0.611 | 0.625 | 0.578 | 0.631 | 0.604 |
+| Ghouls 复音 | 0.565 | 0.549 | **0.592** | 0.565 | 0.590 | 0.576 |
 
-防"吹泡泡"（默认开）：`--pmax 8` 限制算子**从静音回来**的上升速率（8 TL
-单位/帧 = 6 dB/帧），下降不限。4 通道钢琴上一堆 group 只活 1–2 帧，
-16–33 ms 内 40 dB 上下一次就是一记爆音；钢琴 4ch 的帧间 ≥19 dB 跳变
-16 → 5 次，形态度 0.399 → 0.398。详见第 6.1c 节。
+- **独奏/打击类用少组**（OPL3 2ch 钢琴 0.712 最高），**语音/演讲用多组**。
+- **OPM 与 OPN 在相同组数下互相等价**（差 0.002–0.012）；OPN 只有 3 个
+  通道，12 组就是天花板。
+- **OPL3 的 4 通道（8 组）两头不讨好**，上一版已定稿放弃，见
+  `docs/WAV-TO-OPL.md` §6.0。
 
-9 通道回退的原因：谐波号只有 15 个值，18 组必然撞号，实测 100% 的帧有
-重复谐波，1476 个算子槽白放，还把基频搜索拉偏。
+### 默认值
 
-三个可执行文件共用一份 `wav2vgm.c`，`.dat` 的组数在运行时按自描述字段
-自动识别（4 组 = 原版 16 int，N 组 = `2N+6` int）。
+- `--groups` 不给：OPL3 → 4，OPM/OPN → 8。
+- `-v` 不给：OPL3 → 100%，OPM/OPN → 30%（4 算子求和比 2 算子响约 10 dB，
+  不降会削顶）。
 
-产物与详细说明：`out/chanprobe/wavemml/`（原版）与 `.../opt/`（2/4/9ch 对比）。
-详细分析与"哪些优化试过没用"：`docs/WAV-TO-OPL.md`。
+### 防噪补丁（全部默认开）
 
-依赖 `refs/wavemml`（`git clone https://github.com/denjhang/wavemml.git refs/wavemml`），
-只用到它 `work/emu_c/wavesyn88.c` 一个文件。
+- 防咔声：TL 用 smoothstep 斜坡、MULT 与 fnum 在帧内错开。
+  帧边界 HF 能量比 1.64 → 0.86（源素材 0.98）。
+- 防水流声：`--fold 1` 每谐波只驱动一个算子（同谐波的两个 group 幅度
+  逐位相同，一起驱动是电平翻倍再塌回来的 6 dB 台阶）；
+  `--tldead 6` 目标与当前差 ≤6 单位就保持（消除 60 Hz 纹波）。
+- 防吹泡泡：`--pmax 8` 限制**从静音回来**的上升速率（6 dB/帧），下降不限。
+
+### ★ 音高校准的两个坑
+
+1. `vgm2wav` 输出立体声，测量前必须去交织，否则测得频率**恰好**是真值
+   的一半，会误判成公式差八度。
+2. OPN 必须先写 `0xA4`（含 block）再写 `0xA0`：libvgm 的 `0xA0` 分支从
+   `ST.fn_h` 锁存器拼高位，而那只有 `0xA4` 会更新。顺序反了第一帧对、
+   之后每帧音高飘。
+
+单音 440 Hz 端到端三颗芯片都是 441.00 Hz（源本身 441.00）。
 
 ## 配套脚本
+
+
 
 | 文件 | 作用 |
 |---|---|
 | `patch_wavesyn_hires.py` | 放开 `prec_div`，允许 prec > 60（窗口 = rate/prec） |
 | `patch_wavesyn_groups.py` | `NGROUP` 4→N，单元改成自描述的 `2N+6` 个 int32 |
 | `patch_wavesyn_window.py` | 窗口 = W 个 hop（实测变差，留作实验） |
-| `bench_coverage.c` | 形态度 / 电平差 / 咔声尖峰三项一次量完，无第三方依赖 |
+| `bench_coverage.c` | 形态度 / 电平差 / 咔声尖峰三项一次量完，无第三方依赖；任一边静音的帧跳过并分别计数 |
 | `frame_probe.c` | 帧边界 HF 能量 / 帧内子步 = 有没有在 1/60 s 处留不连续 |
 | `click_probe.c` | 孤立电平跳变 + 孤立斜率突变（区分咔声与本来就亮的高频） |
 | `wobble_probe.c` | 60 Hz 幅度调制深度 = "水流声"的量（包络 FFT） |

@@ -71,19 +71,27 @@ static void opl3_pitch(int ch, double hz)
     w(0xB0 + ch, 0x20 | ((bl & 7) << 2) | ((fn >> 8) & 3));
 }
 
+/* OPL3 has no separate key-on register: bit 5 of 0xB0 IS the key, and
+ * opl3_pitch already writes it set, so key-on here would only risk clobbering
+ * the block/fnum high bits. Key-off needs its own write. */
 static void opl3_key(int on, int nchan)
 {
-    for (int c = 0; c < nchan; c++) w(0xB0 + c, on ? 0x20 : 0x00);
+    if (!on) for (int c = 0; c < nchan; c++) w(0xB0 + c, 0x00);
 }
 
 static void opl3_mult(int slot, int h) { w(0x20 + OP_OFF[slot], 0x20 | mult_field(h)); }
 
-/* The core works in 6-bit attenuation (0.75 dB per unit, as makem88 emits), and
- * OPL3's TL field is 6-bit in the same unit, so this is the identity. */
-static void opl3_tl(int slot, int v) { w(0x40 + OP_OFF[slot], v); }
+/* Identity: the core's 0..63 attenuation IS OPL3's 6-bit TL field, both in
+ * 0.75 dB steps, which is where that range came from in the first place. */
+static void opl3_tl(int slot, int att)
+{
+    if (att > 0x3F) att = 0x3F;
+    w(0x40 + OP_OFF[slot], att);
+}
 
 const Chip CHIP_OPL3 = {
     "OPL3 (YMF262)", 0x5E, 0x5C, 14318180,
     18, 2,
-    opl3_init, opl3_pitch, opl3_key, opl3_mult, opl3_tl, mult_field
+    opl3_init, opl3_pitch, opl3_key, opl3_mult, opl3_tl, mult_field,
+    6, 100
 };

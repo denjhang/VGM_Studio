@@ -76,7 +76,7 @@ static void opm_init(int nchan)
  * cheap next to one frame of analysis, and it keeps the mapping honest: the
  * ROM is the chip's real equal-temperament curve and is not exactly
  * 2^(n/12), so inverting it analytically would drift by a cent or two. */
-#define OPM_OCT_BIAS 1
+#define OPM_OCT_BIAS 2
 
 static double opm_hz(int kc, int kf)
 {
@@ -116,16 +116,20 @@ static void opm_mult(int slot, int h)
     w(0x40 + (slot % 4) * 8 + slot / 4, 0x00 | mult_field(h));
 }
 
-/* 7-bit TL, 0.75 dB per step -- the same step as OPL3's 6-bit field, so a
- * level number means the same attenuation on both. Value 0x3F is the core's
- * "silent" marker; the 7-bit field can do 95 dB, so silence is 0x7F. */
-static void opm_tl(int slot, int v)
+/* 7-bit TL, 0.75 dB per step -- the same step OPL3 uses, so one attenuation
+ * number means the same thing on both, and the 7-bit field reaches 95 dB. */
+static void opm_tl(int slot, int att)
 {
-    w(0x60 + (slot % 4) * 8 + slot / 4, v >= 0x3F ? 0x7F : v);
+    /* 63 is the core's silence; the 7-bit field can express 95 dB, so it
+     * gets a real 0x7F instead of OPL3's 47 dB floor. */
+    if (att >= 0x3F) att = 0x7F;
+    if (att > 0x7F) att = 0x7F;
+    w(0x60 + (slot % 4) * 8 + slot / 4, att);
 }
 
 const Chip CHIP_OPM = {
     "OPM (YM2151)", 0x54, 0x30, 3579545,
     32, 4,
-    opm_init, opm_pitch, opm_key, opm_mult, opm_tl, mult_field
+    opm_init, opm_pitch, opm_key, opm_mult, opm_tl, mult_field,
+    7, 30
 };

@@ -13,15 +13,15 @@
  *     f = fn * 2^(5+blk) * freqbase * mul * rate / 2^26
  *       = fn * 2^blk * clock / (144 * 2^20)          [mul = 1]
  *
- * Note the exponent: libvgm ends up one octave below the textbook
- * f = fn * clock / (144 * 2^(20-blk)) because the nat ive-rate path keeps the
- * prescaler at its reset default of 72 and folds it into freqbase. Measured
- * with .work/opt/calib.py against vgm2wav: fn=580, blk=5 gives 220.0 Hz, i.e.
- * exactly half the textbook value, so the scale below has 2^21 not 2^20.
- * This is the same octave trap documented in docs/PITCH-CONVERSION.md for
- * YM2151 -- always calibrate against the emulator, never against the formula.
+ * So:
  *
- *     fn = hz * 144 * 2^21 / (clock * 2^blk)
+ *     fn = hz * 144 * 2^20 / (clock * 2^blk)
+ *
+ * Verified with .work/opt/calib.py against vgm2wav: fn=580 blk=5 gives
+ * 440.0 Hz, and blocks 3..7 all agree to <0.01%. (An earlier reading of 220 Hz
+ * came from measuring only the left channel of a stereo render at half rate --
+ * vgm2wav writes stereo, and the deinterleave was missing. Calibrate against
+ * the emulator, but always deinterleave first.)
  */
 #ifndef OPN_PITCH_H
 #define OPN_PITCH_H
@@ -29,6 +29,6 @@
 #define OPN_CLOCK        3579545
 
 /* fn = hz * OPN_FNUM_SCALE / 2^blk */
-#define OPN_FNUM_SCALE   (144.0 * 2097152.0 / (double)OPN_CLOCK)
+#define OPN_FNUM_SCALE   (144.0 * 1048576.0 / (double)OPN_CLOCK)
 
 #endif

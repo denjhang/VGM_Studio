@@ -354,6 +354,24 @@ fnum 的两个算子相位锁定，只能相干叠加，一个算子给合成后
 **芯片只吃掉 0.9 个点**，6 bit TL、MULT 缺 11/13、算子量化这些加起来
 不到 1%——所以音质问题 99% 在分析层，不在 OPL3。
 
+## 六之二、三颗芯片的版本
+
+`wav2vgm` 已按芯片拆分源码，同一套分析现在也能出 **YM2151 (OPM)** 与
+**YM2203 (OPN)**。三颗芯片都有"不加调制直接求和"的模式（OPL3 CNT、
+OPM CON=7、OPN ALG=7），所以本文第 4、5、6 节的所有结论（TL 斜坡、
+谐波折叠、TL 死区、pmax）在另外两颗上同样成立，不需要重做。
+
+OPM/OPN 每通道 4 个算子、一个通道里就能放 4 个谐波，所以 OPL3 的
+"4 通道两头不讨好"在它们身上不出现：默认 2 个通道 8 组就是最优档。
+
+源码结构、寄存器映射、音高校准（含两个只有实测才能发现的坑）、
+五素材 × 六配置的形态度矩阵：见 [`WAV-TO-CHIPS.md`](WAV-TO-CHIPS.md)。
+
+```bash
+cli/tools/wav2vgm.exe in.wav out.vgm --chip opm             # YM2151
+cli/tools/wav2vgm.exe in.wav out.vgm --chip opn --groups 12  # YM2203 满
+```
+
 ## 七、工具与产物
 
 工具：`cli/tools/wav2vgm.c`（粘合层）+ `build_wav2vgm.sh` + 两个 patch 脚本。

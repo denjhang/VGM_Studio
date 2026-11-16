@@ -28,6 +28,12 @@
 
 #include "wav2vgm.h"
 
+/* The core's "this operator must not sound" value: 63 units of 0.75 dB, i.e.
+ * the bottom of OPL3's 6-bit TL field. Using the narrow field as the common
+ * range keeps every threshold below (gate, deadband, pmax) in the units the
+ * measurements were taken in; the 7-bit targets just render 63 as 0x7F. */
+#define SILENT 63
+
 /* ---- constants lifted from makem88.c (the M88 B layer's own numbers) ---- */
 static const double C_LOGSTEP = 1.0901844923851001; /* 0x4209b0 */
 static const double C_TLVOL   = 0.44;               /* 0x4209a8 */
@@ -176,7 +182,7 @@ int convert(const Chip *chip, int ngroups, const Opts *o, const char *out)
                 int dup = 0;
                 for (int k = 0; k < g; k++)
                     if (claimed[k] == hi && !gate_low[k] && !held[k]) { dup = 1; break; }
-                if (dup) { h[g] = hi; tl[g] = 0x3F; continue; }
+                if (dup) { h[g] = hi; tl[g] = SILENT; continue; }
                 claimed[g] = hi;
             }
 
@@ -185,6 +191,9 @@ int convert(const Chip *chip, int ngroups, const Opts *o, const char *out)
             double vol = rel * C_65535;
             int v = (int)((double)o->volpct * vol / 100.0);
             if (v <= 0) v = 1;
+            /* makem88's TL curve (0x402789..0x40282e): x is the level in
+             * 0.75 dB steps above the 47 dB floor, and the register's
+             * attenuation is the complement of it. */
             int x = (int)(log((double)v) / log(C_LOGSTEP) - C_TLVOL);
             if (x > 0x7f) x = 0x7f;
             if (x < 0x40) x = 0x40;
@@ -197,7 +206,7 @@ int convert(const Chip *chip, int ngroups, const Opts *o, const char *out)
              * excluded from harmonic claiming, so a loud operator on the same
              * harmonic still gets through. */
             if (o->gate_db > 0.0 && rel > 0.0 && 20.0 * log10(rel) < -o->gate_db) {
-                tl[g] = 0x3F;
+                tl[g] = SILENT;
                 gate_low[g] = 1;
             }
 
@@ -205,7 +214,7 @@ int convert(const Chip *chip, int ngroups, const Opts *o, const char *out)
             else persist[g] = 0;
 
             if (o->hold > 0 && keyed_on == 1 && persist[g] < o->hold) {
-                tl[g] = 0x3F;
+                tl[g] = SILENT;
                 held[g] = 1;
             }
 
@@ -224,10 +233,10 @@ int convert(const Chip *chip, int ngroups, const Opts *o, const char *out)
             if (keyed_on == 1) {
                 int from[NG_MAX];
                 for (int g = 0; g < ngroups; g++)
-                    from[g] = last_tl[g] < 0 ? 0x3F : last_tl[g];
+                    from[g] = last_tl[g] < 0 ? SILENT : last_tl[g];
                 for (int s = 1; s <= SUBSTEPS; s++) {
                     for (int g = 0; g < ngroups; g++) {
-                        int t = from[g] + (0x3F - from[g]) * s / SUBSTEPS;
+                        int t = from[g] + (SILENT - from[g]) * s / SUBSTEPS;
                         if (t != last_tl[g]) {
                             chip->tl(g, t);
                             last_tl[g] = t;
@@ -263,8 +272,10 @@ int convert(const Chip *chip, int ngroups, const Opts *o, const char *out)
             if (keyed_on != 1 || nchan < 4) fst_at[c] = 1;
             else fst_at[c] = 1 + c * (SUBSTEPS / 2 - 1) / (nchan - 1);
         }
-        if (keyed_on != 1)
+        if (keyed_on != 1) {
             for (int c = 0; c < nchan; c++) chip->pitch(c, fund);
+            chip->key(1, nchan);
+        }
 
         /* MULT switches, staggered inside the first quarter of the frame:
          * far enough from the boundary to matter, before the TL ramp is
@@ -295,7 +306,7 @@ int convert(const Chip *chip, int ngroups, const Opts *o, const char *out)
 
         int from[NG_MAX];
         for (int g = 0; g < ngroups; g++)
-            from[g] = last_tl[g] < 0 ? 0x3F : last_tl[g];
+            from[g] = last_tl[g] < 0 ? SILENT : last_tl[g];
 
         for (int s = 1; s <= SUBSTEPS; s++) {
             for (int g = 0; g < ngroups; g++) {

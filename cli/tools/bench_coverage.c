@@ -137,7 +137,7 @@ int main(int argc, char **argv)
     long nmin = n1 < n2 ? n1 : n2;
     long cap = nmin / N + 2;
     double *hist = malloc(sizeof(double) * (size_t)(cap > 0 ? cap : 1));
-    long frames = 0; double covSum = 0; long skipped = 0;
+    long frames = 0; double covSum = 0; long skipped = 0, drop = 0, inv = 0;
     double spurSum = 0, origSum2 = 0;
 
     for (long s = 0; s + N <= nmin; s += N) {
@@ -150,7 +150,20 @@ int main(int argc, char **argv)
         double sb = 0;
         for (int k = 1; k < half; k++) { mb[k] = hypot(re[k], im[k]); sb += mb[k]; }
 
-        if (sa < 1e-6 && sb < 1e-6) { skipped++; continue; }
+        /* Skip frames where either side is silent, and report the two kinds
+         * separately. A frame silent in the SOURCE but audible in the model is
+         * a real defect (invented sound); silent in the MODEL but audible in
+         * the source is a dropout. Neither has a meaningful spectral shape, so
+         * scoring them as 0 would just punish whichever side went quieter.
+         * (Wilhelm's 1.3 s tail: the source is a -58 dBFS noise floor, the old
+         * build left a -66 dB release residue and the new build is exactly 0 --
+         * audibly identical, but worth 0.25 shape per frame to the old build.) */
+        if (sa < 1e-4 || sb < 1e-4) {
+            if (sa >= 1e-4) drop++;
+            else if (sb >= 1e-4) inv++;
+            skipped++;
+            continue;
+        }
         double mn = 0.0, sp = 0.0;
         if (sa >= 1e-9 && sb >= 1e-9) {
             double fa = 1.0 / sa, fb = 1.0 / sb;
@@ -173,7 +186,8 @@ int main(int argc, char **argv)
     double p90 = frames ? hist[(size_t)(0.9 * (double)(frames - 1))] : 0.0;
     double la = rms_db(a, n1), lb = rms_db(b, n2);
 
-    printf("frames=%ld (silent skipped %ld)\n", frames, skipped);
+    printf("frames=%ld (skipped %ld: %ld model-silent, %ld source-silent)\n",
+           frames, skipped, drop, inv);
     printf("  shape    mean=%.3f median=%.3f p10=%.3f p90=%.3f\n",
            frames ? covSum / (double)frames : 0.0, med, p10, p90);
     printf("  level    orig=%.1f dBFS approx=%.1f dBFS  delta=%+.1f dB\n", la, lb, lb - la);

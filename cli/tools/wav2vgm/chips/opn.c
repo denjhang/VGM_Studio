@@ -78,11 +78,12 @@ static void opn_pitch(int ch, double hz)
             if (f <= 1023.0) { fn = (int)(f + 0.5); bl = b; break; }
         }
     }
-    w(0xA0 + ch, fn & 0xFF);
-    /* Write the high byte with the block; bit 4/5 are the L/R enables on the
-     * OPNs that have them (0xB4). On the YM2203 those are unused, and writing
-     * 0xA4 keeps this to one register per channel. */
+    /* Block byte FIRST. libvgm's 0xA0 handler rebuilds the fnum from
+     * OPN->ST.fn_h, a latch only 0xA4 updates, so writing A0 before A4
+     * composes the new low byte with the PREVIOUS block -- the first frame
+     * happens to be right and every later one is wrong. */
     w(0xA4 + ch, ((bl & 7) << 3) | ((fn >> 8) & 7));
+    w(0xA0 + ch, fn & 0xFF);
 }
 
 static void opn_key(int on, int nchan)
@@ -95,15 +96,20 @@ static void opn_mult(int slot, int h)
     w(0x30 + (slot % 4) * 4 + slot / 4, mult_field(h));
 }
 
-/* 7-bit TL, 0.75 dB per step -- same step as OPL3's 6-bit field, so a level
- * number means the same attenuation on every target here. */
-static void opn_tl(int slot, int v)
+/* 7-bit TL, 0.75 dB per step -- same step as OPL3's field, so one attenuation
+ * number means the same thing on every target here. */
+static void opn_tl(int slot, int att)
 {
-    w(0x40 + (slot % 4) * 4 + slot / 4, v >= 0x3F ? 0x7F : v);
+    /* 63 is the core's silence; the 7-bit field can express 95 dB, so it
+     * gets a real 0x7F instead of OPL3's 47 dB floor. */
+    if (att >= 0x3F) att = 0x7F;
+    if (att > 0x7F) att = 0x7F;
+    w(0x40 + (slot % 4) * 4 + slot / 4, att);
 }
 
 const Chip CHIP_OPN = {
     "OPN (YM2203)", 0x55, 0x44, 3579545,
     12, 4,
-    opn_init, opn_pitch, opn_key, opn_mult, opn_tl, mult_field
+    opn_init, opn_pitch, opn_key, opn_mult, opn_tl, mult_field,
+    7, 30
 };

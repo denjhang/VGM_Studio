@@ -86,8 +86,19 @@ typedef struct Chip {
     void (*pitch)(int ch, double hz);   /* shared fundamental of this channel */
     void (*key)(int on, int nchan);
     void (*mult)(int slot, int h);      /* harmonic index -> MUL/MULT field */
-    void (*tl)(int slot, int v6);       /* 6-bit attenuation -> chip register */
+    /* Attenuation in the analysis' own units: 0 = loudest, 63 = silent,
+     * 0.75 dB per unit. That is exactly makem88's curve and OPL3's 6-bit TL
+     * range, and every measurement in docs/WAV-TO-OPL.md was taken on it, so
+     * the core never scales it. The 7-bit targets simply map 63 to their full
+     * silence (0x7F) and pass everything else through unchanged. */
+    void (*tl)(int slot, int att);
     int  (*mult_val)(int h);            /* for the "did it change" bookkeeping */
+    int  tl_bits;       /* 6 on OPL3 (63 = 47 dB down), 7 on OPM/OPN */
+    /* Default -v for this chip, as a percentage of amplitude. A 4-operator
+     * channel sums four full-scale sines, so an OPM/OPN render comes out
+     * ~12 dB hotter than a 2-operator OPL3 one at the same TL curve and
+     * clips the 16-bit output. 25% = -12 dB. */
+    int  def_vol;
 } Chip;
 
 extern const Chip CHIP_OPL3;
