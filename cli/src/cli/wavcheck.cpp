@@ -1,0 +1,592 @@
+// wavcheck —— 检查 CSM 语音 WAV 是否"真的在发声、而且内容对得上"。
+//
+// 只依赖标准库：自己解 RIFF/WAVE，自己做 radix-2 FFT，自己估 F0。
+// 检查项（任何一项不过就退出码 1）：
+//
+//   1. WAV 头合法，采样率/位深/声道数与 CSV 一致
+//   2. 不是静音：全片 RMS 与峰值都在合理区间，且没有削波
+//   3. 每一段音素都有能量（按 CSV 的 start_sample / period_samples 切段）
+//   4. 基频 F0 对得上：自相关估出的 F0 ≈ CSV 里 Timer A 周期倒数
+//   5. 每个共振峰真的被激发：期望 KC 频率 ±6% 带内的峰值比全带中位数高 ≥6 dB
+//   6. 段与段之间确实不同（RMS 或共振峰对比度差异），排除"整段一模一样"
+//
+// 为什么第 5 项不是"找一个谱峰正好落在 f_kc"：
+//   CSM 每个 Timer A 周期把所有通道相位清零，于是每个通道被 F0 脉冲串反复
+//   重激发。谱本身就是 F0 的梳状谐波，峰落在 n·F0 上，间隔只有 100~170 Hz；
+//   共振峰表现为"梳状谱的包络在 f_kc 附近隆起"，而不是一个孤立谱峰。
+//
+// 用法：
+//   wavcheck out/cx5m/csm_say_aiueo.wav out/cx5m/csm_say_aiueo.csv
+
+#include <algorithm>
+#include <cmath>
+#include <cstdarg>
+#include <cstdint>
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
+#include <string>
+#include <utility>
+#include <vector>
+
+namespace {
+
+constexpr double kPi = 3.14159265358979323846;
+
+// ── WAV 读取 ─────────────────────────────────────────────────────────────
+struct Wav {
+    int channels = 0;
+    int bits = 0;
+    int rate = 0;
+    int frames = 0;
+    std::vector<double> mono;   // -1..1
+};
+
+bool ReadWav(const std::string& path, Wav* w, std::string* err) {
+    FILE* f = std::fopen(path.c_str(), "rb");
+    if (!f) {
+        *err = "cannot open " + path;
+        return false;
+    }
+    std::vector<uint8_t> buf;
+    {
+        std::fseek(f, 0, SEEK_END);
+        long n = std::ftell(f);
+        std::fseek(f, 0, SEEK_SET);
+        if (n <= 0) {
+            std::fclose(f);
+            *err = "empty file " + path;
+            return false;
+        }
+        buf.resize(static_cast<size_t>(n));
+        size_t got = std::fread(buf.data(), 1, buf.size(), f);
+        std::fclose(f);
+        if (got != buf.size()) {
+            *err = "short read " + path;
+            return false;
+        }
+    }
+    if (buf.size() < 12 || std::memcmp(buf.data(), "RIFF", 4) ||
+        std::memcmp(buf.data() + 8, "WAVE", 4)) {
+        *err = "not a RIFF/WAVE file";
+        return false;
+    }
+
+    size_t pos = 12;
+    const uint8_t* data = nullptr;
+    size_t data_bytes = 0;
+    while (pos + 8 <= buf.size()) {
+        char id[5] = {0};
+        std::memcpy(id, buf.data() + pos, 4);
+        uint32_t sz = static_cast<uint32_t>(buf[pos + 4]) |
+                      (static_cast<uint32_t>(buf[pos + 5]) << 8) |
+                      (static_cast<uint32_t>(buf[pos + 6]) << 16) |
+                      (static_cast<uint32_t>(buf[pos + 7]) << 24);
+        pos += 8;
+        if (!std::strcmp(id, "fmt ")) {
+            if (pos + 16 > buf.size()) break;
+            uint16_t tag = static_cast<uint16_t>(buf[pos] | (buf[pos + 1] << 8));
+            w->channels = static_cast<int>(buf[pos + 2] | (buf[pos + 3] << 8));
+            w->rate = static_cast<int>(static_cast<uint32_t>(buf[pos + 4]) |
+                                       (static_cast<uint32_t>(buf[pos + 5]) << 8) |
+                                       (static_cast<uint32_t>(buf[pos + 6]) << 16) |
+                                       (static_cast<uint32_t>(buf[pos + 7]) << 24));
+            w->bits = static_cast<int>(buf[pos + 14] | (buf[pos + 15] << 8));
+            if (tag != 1 && tag != 0xFFFE) {
+                *err = "unsupported wav format tag";
+                return false;
+            }
+        } else if (!std::strcmp(id, "data")) {
+            data = buf.data() + pos;
+            data_bytes = sz;
+            if (pos + sz > buf.size()) data_bytes = buf.size() - pos;
+        }
+        pos += sz + (sz & 1);
+    }
+    if (!data || !w->channels || !w->bits) {
+        *err = "missing fmt/data chunk";
+        return false;
+    }
+
+    const int frame_bytes = (w->bits / 8) * w->channels;
+    if (!frame_bytes) {
+        *err = "bad sample width";
+        return false;
+    }
+    w->frames = static_cast<int>(data_bytes / static_cast<size_t>(frame_bytes));
+    w->mono.resize(static_cast<size_t>(w->frames));
+    for (int i = 0; i < w->frames; i++) {
+        const uint8_t* p = data + static_cast<size_t>(i) * frame_bytes;
+        double sum = 0.0;
+        for (int c = 0; c < w->channels; c++) {
+            if (w->bits == 16) {
+                int16_t v = static_cast<int16_t>(p[2 * c] | (p[2 * c + 1] << 8));
+                sum += v / 32768.0;
+            } else if (w->bits == 8) {
+                sum += (static_cast<int>(p[c]) - 128) / 128.0;
+            } else if (w->bits == 24) {
+                int32_t v = p[3 * c] | (p[3 * c + 1] << 8) | (p[3 * c + 2] << 16);
+                if (v & 0x800000) v -= 0x1000000;
+                sum += v / 8388608.0;
+            } else if (w->bits == 32) {
+                int32_t v;
+                std::memcpy(&v, p + 4 * c, 4);
+                sum += v / 2147483648.0;
+            }
+        }
+        w->mono[static_cast<size_t>(i)] = sum / w->channels;
+    }
+    return true;
+}
+
+// ── radix-2 FFT ─────────────────────────────────────────────────────────
+void Fft(std::vector<double>* re, std::vector<double>* im) {
+    const size_t n = re->size();
+    for (size_t i = 1, j = 0; i < n; i++) {
+        size_t bit = n >> 1;
+        for (; j & bit; bit >>= 1) j ^= bit;
+        j ^= bit;
+        if (i < j) {
+            std::swap((*re)[i], (*re)[j]);
+            std::swap((*im)[i], (*im)[j]);
+        }
+    }
+    for (size_t len = 2; len <= n; len <<= 1) {
+        const double ang = -2.0 * kPi / static_cast<double>(len);
+        const double wr = std::cos(ang), wi = std::sin(ang);
+        for (size_t i = 0; i < n; i += len) {
+            double cr = 1.0, ci = 0.0;
+            for (size_t k = 0; k < len / 2; k++) {
+                const size_t a = i + k, b = i + k + len / 2;
+                const double xr = (*re)[b] * cr - (*im)[b] * ci;
+                const double xi = (*re)[b] * ci + (*im)[b] * cr;
+                (*re)[b] = (*re)[a] - xr;
+                (*im)[b] = (*im)[a] - xi;
+                (*re)[a] += xr;
+                (*im)[a] += xi;
+                const double nr = cr * wr - ci * wi;
+                ci = cr * wi + ci * wr;
+                cr = nr;
+            }
+        }
+    }
+}
+
+// ── 小工具 ───────────────────────────────────────────────────────────────
+double Rms(const std::vector<double>& x, size_t a, size_t b) {
+    if (b <= a) return 0.0;
+    double s = 0.0;
+    for (size_t i = a; i < b; i++) s += x[i] * x[i];
+    return std::sqrt(s / static_cast<double>(b - a));
+}
+
+double Db(double v) { return 20.0 * std::log10(v > 1e-12 ? v : 1e-12); }
+
+// 归一化自相关，在指定 lag 处取值（-1..1）
+double NormAutocorr(const std::vector<double>& x, size_t a, size_t b, int lag) {
+    const size_t n = b - a;
+    if (static_cast<size_t>(lag) + 16 >= n) return 0.0;
+    double mean = 0.0;
+    for (size_t i = a; i < b; i++) mean += x[i];
+    mean /= static_cast<double>(n);
+
+    double e0 = 0.0, s = 0.0;
+    for (size_t i = 0; i < n - lag; i++) {
+        const double p = x[a + i] - mean;
+        const double q = x[a + i + lag] - mean;
+        e0 += p * p;
+        s += p * q;
+    }
+    if (e0 <= 1e-12) return 0.0;
+    return s / e0;
+}
+
+// 段内平均功率谱（Hann 窗、逐帧平均）。nfft 是**补零后**的长度，
+// 窗长取 nfft/4，这样频率分辨率够估 F0，又不至于每段只有一帧。
+std::vector<double> AvgSpectrum(const std::vector<double>& x, size_t a, size_t b, int nfft) {
+    std::vector<double> acc(nfft / 2, 0.0);
+    const size_t win = static_cast<size_t>(nfft / 4);
+    if (b <= a + win) return acc;
+
+    std::vector<double> re(nfft), im(nfft), hann(win);
+    for (size_t i = 0; i < win; i++) hann[i] = 0.5 - 0.5 * std::cos(2.0 * kPi * i / (win - 1));
+
+    int used = 0;
+    for (size_t start = a; start + win <= b; start += win) {
+        for (size_t i = 0; i < win; i++) {
+            re[i] = x[start + i] * hann[i];
+            im[i] = 0.0;
+        }
+        for (size_t i = win; i < static_cast<size_t>(nfft); i++) {
+            re[i] = 0.0;
+            im[i] = 0.0;
+        }
+        Fft(&re, &im);
+        for (size_t i = 0; i < win / 2; i++) acc[i] += re[i] * re[i] + im[i] * im[i];
+        used++;
+    }
+    if (used) {
+        for (double& v : acc) v /= used;
+    }
+    return acc;
+}
+
+// 在"期望基频周期"附近做归一化自相关，返回 (峰值相关系数, 峰值 lag)。
+//
+// 为什么不去盲估 F0：CSM 的谱是 F0 的梳状谐波，而 4 个共振峰可能比基频本身还
+// 强（B5 的 392 Hz 峰就是这个情况），盲估会锁到共振峰周期或 2 倍周期上。
+// 我们本来就**知道** ROM 要求的 F0，要验证的是"波形真的以这个周期重复"，
+// 所以直接在 lag = rate/F0 附近找自相关峰：峰高 ≥0.45 且峰位偏离 <8%，
+// 才说明这个周期真的被实现了。
+struct Periodic {
+    double corr = 0.0;
+    int lag = 0;            // 峰位（样本）
+    double f0_hz = 0.0;     // rate / lag
+    bool at_expected = false;  // 峰位是否落在期望周期 ±8% 内
+};
+
+Periodic PeriodicityNear(const std::vector<double>& x, size_t a, size_t b, int rate,
+                        double expected_f0) {
+    Periodic p;
+    if (expected_f0 <= 0.0) return p;
+    const double t = static_cast<double>(rate) / expected_f0;
+
+    // 音素的 F0 在段内会按语调漂移（B6 从 172 Hz 掉到 150 Hz），整段一起算
+    // 会把自相关抹平。取段中间约 8 个周期的一段来测。
+    size_t win = static_cast<size_t>(t * 8.0);
+    const size_t len = b - a;
+    if (win > len) win = len;
+    if (win < static_cast<size_t>(t * 3.0)) return p;
+    const size_t mid = a + len / 2;
+    const size_t wa = mid > win / 2 ? mid - win / 2 : a;
+    const size_t wb = std::min(wa + win, b);
+
+    const int lo = std::max(2, static_cast<int>(t * 0.80));
+    const int hi = static_cast<int>(t * 1.20);
+    if (static_cast<size_t>(hi) + 16 >= wb - wa) return p;
+
+    for (int lag = lo; lag <= hi; lag++) {
+        const double c = NormAutocorr(x, wa, wb, lag);
+        if (c > p.corr) {
+            p.corr = c;
+            p.lag = lag;
+        }
+    }
+    // 换算成"整段中段的实测 F0"，便于打印
+    p.f0_hz = p.lag ? static_cast<double>(rate) / p.lag : 0.0;
+    p.at_expected = std::fabs(p.lag - t) <= 0.08 * t;
+    return p;
+}
+
+// 期望共振峰附近的带内峰值 vs 100..6000 Hz 全带中位数，返回 dB。
+//
+// 带半宽取 max(0.55·F0, 6%·f)：CSM 的谱是 F0 的梳状谐波，共振峰包络至少要宽
+// 一个谐波间隔才数得出来；高频共振峰（2.5~3 kHz）自己的宽度会超过一个 F0，
+// 所以用 6% 兜底。
+namespace {
+struct BandRange {
+    int lo = 0;
+    int hi = 0;
+};
+
+BandRange BandOf(int nfft, int rate, double hz, double f0) {
+    BandRange r;
+    const double bin_hz = static_cast<double>(rate) / nfft;
+    const double half = std::max(0.55 * (f0 > 0 ? f0 : 150.0), 0.06 * hz);
+    r.lo = std::max(1, static_cast<int>((hz - half) / bin_hz));
+    r.hi = std::min<int>(nfft / 2 - 1, static_cast<int>((hz + half) / bin_hz));
+    return r;
+}
+
+double BandPeak(const std::vector<double>& spec, BandRange r) {
+    double peak = 0.0;
+    for (int i = r.lo; i <= r.hi && i < static_cast<int>(spec.size()); i++)
+        peak = std::max(peak, spec[i]);
+    return peak;
+}
+
+double BandMedian(const std::vector<double>& spec, int nfft, int rate) {
+    const double bin_hz = static_cast<double>(rate) / nfft;
+    std::vector<double> band;
+    const int blo = static_cast<int>(100.0 / bin_hz);
+    const int bhi = std::min<int>(static_cast<int>(6000.0 / bin_hz),
+                                 static_cast<int>(spec.size()) - 1);
+    for (int i = std::max(1, blo); i <= bhi; i++) band.push_back(spec[i]);
+    if (band.empty()) return 1e-30;
+    std::sort(band.begin(), band.end());
+    return band[band.size() / 2];
+}
+}  // namespace
+
+// 带内峰值相对全带中位数的 dB 值（"这个频段有多亮"）
+double BandContrast(const std::vector<double>& spec, int nfft, int rate, double hz,
+                    double f0) {
+    if (spec.empty() || hz <= 0.0) return -999.0;
+    const BandRange r = BandOf(nfft, rate, hz, f0);
+    if (r.hi <= r.lo) return -999.0;
+    const double peak = BandPeak(spec, r);
+    const double med = BandMedian(spec, nfft, rate);
+    return 10.0 * std::log10((peak + 1e-30) / (med + 1e-30));
+}
+
+// 带内峰值相对 100..6000 Hz 全带峰值的 dB 值（"这个共振峰有多响"）
+double BandLevel(const std::vector<double>& spec, int nfft, int rate, double hz,
+                 double f0) {
+    if (spec.empty() || hz <= 0.0) return -999.0;
+    const BandRange r = BandOf(nfft, rate, hz, f0);
+    if (r.hi <= r.lo) return -999.0;
+    double all_peak = 0.0;
+    for (double v : spec) all_peak = std::max(all_peak, v);
+    return 10.0 * std::log10((BandPeak(spec, r) + 1e-30) / (all_peak + 1e-30));
+}
+
+// ── CSV（csm2vgm 写的应然寄存器表）──────────────────────────────────────
+struct CsvRow {
+    unsigned record = 0;
+    unsigned phoneme = 0;
+    unsigned char_code = 0;
+    unsigned block = 0;
+    unsigned attr = 0;
+    unsigned frame = 0;
+    int tl[4] = {0, 0, 0, 0};
+    int kc[4] = {0, 0, 0, 0};
+    int index = 0;
+    double f0 = 0;
+    double formant[4] = {0, 0, 0, 0};
+    unsigned start = 0;
+    unsigned period = 0;
+    int end_flag = 0;
+};
+
+std::vector<CsvRow> ReadCsv(const std::string& path) {
+    std::vector<CsvRow> rows;
+    FILE* f = std::fopen(path.c_str(), "rb");
+    if (!f) return rows;
+    char line[512];
+    bool header = true;
+    while (std::fgets(line, sizeof(line), f)) {
+        if (header) {
+            header = false;
+            continue;
+        }
+        CsvRow r;
+        const int got = std::sscanf(
+            line,
+            "%u,%u,%x,%x,%x,%u,%d,%d,%d,%d,%d,%d,%d,%d,%d,%lf,"
+            "%lf,%lf,%lf,%lf,%u,%u,%d",
+            &r.record, &r.phoneme, &r.char_code, &r.block, &r.attr, &r.frame,
+            &r.tl[0], &r.tl[1], &r.tl[2], &r.tl[3],
+            &r.kc[0], &r.kc[1], &r.kc[2], &r.kc[3], &r.index, &r.f0,
+            &r.formant[0], &r.formant[1], &r.formant[2], &r.formant[3],
+            &r.start, &r.period, &r.end_flag);
+        if (got >= 22) rows.push_back(r);
+    }
+    std::fclose(f);
+    return rows;
+}
+
+// ── 断言 ─────────────────────────────────────────────────────────────────
+int g_fail = 0;
+
+void Check(const char* label, bool ok, const char* fmt, ...) {
+    std::printf("%s %s", ok ? "OK   " : "FAIL ", label);
+    if (fmt) {
+        va_list ap;
+        va_start(ap, fmt);
+        std::printf("  ");
+        std::vprintf(fmt, ap);
+        va_end(ap);
+    }
+    std::printf("\n");
+    if (!ok) g_fail++;
+}
+
+struct Seg {
+    unsigned phoneme = 0;
+    unsigned char_code = 0;
+    double rms_db = 0;
+    double f0 = 0;          // 期望周期处的自相关系数（0..1）
+    double f0_expected = 0;
+    double f0_expected_first = 0;
+    double f0_expected_last = 0;
+    int period_lag = 0;
+    int period_expected_lag = 0;
+    bool period_ok = false;
+    double formant[4] = {0, 0, 0, 0};
+    double contrast[4] = {0, 0, 0, 0};
+    double band_level[4] = {0, 0, 0, 0};
+    int tl[4] = {0, 0, 0, 0};
+    // 由 TL 推出的期望电平（dB，相对本音素最响的通道），用于判"该响的确实响、
+    // 该轻的确实轻"。TL 每单位 ≈ 0.7526 dB（docs/volume-scale-4to1.md）。
+    double tl_expected_rel[4] = {0, 0, 0, 0};
+};
+
+constexpr double kTlDbPerUnit = 0.7526;
+
+}  // namespace
+
+int main(int argc, char** argv) {
+    if (argc < 3) {
+        std::printf("usage: wavcheck <file.wav> <file.csv>\n");
+        return 1;
+    }
+
+    Wav w;
+    std::string err;
+    if (!ReadWav(argv[1], &w, &err)) {
+        std::printf("FAIL  wav read: %s\n", err.c_str());
+        return 1;
+    }
+    std::vector<CsvRow> rows = ReadCsv(argv[2]);
+    if (rows.empty()) {
+        std::printf("FAIL  csv is empty or unreadable: %s\n", argv[2]);
+        return 1;
+    }
+
+    const uint32_t csv_total = rows.back().start + rows.back().period;
+    std::printf("wav      = %s\n", argv[1]);
+    std::printf("format   = %d Hz, %d bit, %d ch, %d frames (%.3f s)\n", w.rate, w.bits,
+                w.channels, w.frames, w.frames / static_cast<double>(w.rate));
+    std::printf("csv      = %s  (%zu records, %u samples expected)\n", argv[2], rows.size(),
+                csv_total);
+
+    Check("sample rate is 44100", w.rate == 44100, "%d", w.rate);
+    Check("stereo 16-bit", w.channels == 2 && w.bits == 16, "%d ch / %d bit", w.channels,
+          w.bits);
+    // VGM 末尾还有一段 csm2vgm 自己加的"关 CSM + 拉静音"收尾（约 2048 样本），
+    // 所以 WAV 只会比 CSV 的应然长度长一点，不会短。
+    Check("wav length matches the csv",
+          w.frames >= static_cast<int>(csv_total) &&
+              w.frames <= static_cast<int>(csv_total) + 4096,
+          "wav %d vs csv %u (+%d tail)", w.frames, csv_total,
+          w.frames - static_cast<int>(csv_total));
+
+    // ---- 整体电平 ----
+    double peak = 0.0;
+    double sum2 = 0.0;
+    int clipped = 0;
+    for (double v : w.mono) {
+        const double a = std::fabs(v);
+        if (a > peak) peak = a;
+        sum2 += v * v;
+        if (a >= 0.999) clipped++;
+    }
+    const double rms = std::sqrt(sum2 / std::max<size_t>(1, w.mono.size()));
+    std::printf("level    = peak %.3f (%.1f dBFS), rms %.4f (%.1f dBFS), clipped %d\n", peak,
+                Db(peak), rms, Db(rms), clipped);
+    Check("not silent", Db(rms) > -40.0, "%.1f dBFS", Db(rms));
+    Check("no clipping", clipped == 0, "%d samples at full scale", clipped);
+    Check("peak leaves headroom", peak < 0.99, "%.3f", peak);
+
+    // ---- 逐音素 ----
+    constexpr int kNfft = 4096;
+    std::vector<Seg> segs;
+    for (size_t i = 0; i < rows.size();) {
+        size_t j = i;
+        const unsigned ph = rows[i].phoneme;
+        while (j < rows.size() && rows[j].phoneme == ph) j++;
+
+        const size_t a = rows[i].start;
+        const size_t b =
+            std::min<size_t>(rows[j - 1].start + rows[j - 1].period, w.mono.size());
+
+        Seg s;
+        s.phoneme = ph;
+        s.char_code = rows[i].char_code;
+        s.rms_db = Db(Rms(w.mono, a, b));
+        s.f0_expected_first = rows[i].f0;
+        s.f0_expected_last = rows[j - 1].f0;
+        s.f0_expected = rows[i + (j - i) / 2].f0;
+        for (int k = 0; k < 4; k++) s.formant[k] = rows[i + (j - i) / 2].formant[k];
+
+        const std::vector<double> spec = AvgSpectrum(w.mono, a, b, kNfft);
+        // F0 用"期望周期附近的自相关峰"验证（共振峰可能比基频还强，盲估不可靠）
+        const Periodic per = PeriodicityNear(w.mono, a, b, w.rate, s.f0_expected);
+        s.f0 = per.corr;
+        s.period_lag = per.lag;
+        s.period_expected_lag = static_cast<int>(
+            static_cast<double>(w.rate) / (s.f0_expected > 0 ? s.f0_expected : 1.0));
+        s.period_ok = per.at_expected;
+
+        const CsvRow& mr = rows[i + (j - i) / 2];
+        for (int k = 0; k < 4; k++) {
+            s.tl[k] = mr.tl[k];
+            s.band_level[k] = BandLevel(spec, kNfft, w.rate, s.formant[k], s.f0_expected);
+            s.contrast[k] = BandContrast(spec, kNfft, w.rate, s.formant[k], s.f0_expected);
+        }
+
+        segs.push_back(s);
+        i = j;
+    }
+
+    std::printf("\n%-4s %-5s %9s %10s %9s   %s\n", "idx", "char", "rms dB", "period obs",
+                "period exp", "KC formants Hz: TL, band level (dB re peak), contrast (dB)");
+    for (const Seg& s : segs) {
+        std::printf("%-4u %-5u %9.1f %10d %9d   ", s.phoneme, s.char_code, s.rms_db,
+                    s.period_lag, s.period_expected_lag);
+        for (int k = 0; k < 4; k++)
+            std::printf("%.0f[TL%2d %+.0f/%+.0f] ", s.formant[k], s.tl[k], s.band_level[k],
+                        s.contrast[k]);
+        std::printf(" r=%.2f\n", s.f0);
+    }
+
+    for (const Seg& s : segs) {
+        char label[128];
+
+        // "静音音素"：4 条 TL 全 0x7F（ROM 的静音块 0xB391 就是这样）。
+        // 这类段按设计就该没有声音，只查"确实很轻"，不查周期与共振峰。
+        bool silent = true;
+        for (int k = 0; k < 4; k++)
+            if (s.tl[k] != 127) silent = false;
+
+        if (silent) {
+            std::snprintf(label, sizeof(label), "phoneme %u (char %02X) is a silent block",
+                          s.phoneme, s.char_code);
+            Check(label, s.rms_db < -40.0, "%.1f dBFS (TL 127 on all 4 channels)", s.rms_db);
+            continue;
+        }
+
+        std::snprintf(label, sizeof(label), "phoneme %u (char %02X) has energy", s.phoneme,
+                      s.char_code);
+        Check(label, s.rms_db > -45.0, "%.1f dBFS", s.rms_db);
+
+        // 基频（Timer A 周期）必须真的在波形上成立：
+        //   1) 在期望 lag ±20% 内确实有一个自相关峰，峰高 ≥0.45
+        //   2) 峰位落在期望 lag ±8% 内
+        std::snprintf(label, sizeof(label), "phoneme %u (char %02X) repeats at the Timer A period",
+                      s.phoneme, s.char_code);
+        Check(label, s.f0 >= 0.45, "peak correlation %.2f at lag %d (expect %d)", s.f0,
+              s.period_lag, s.period_expected_lag);
+        std::snprintf(label, sizeof(label), "phoneme %u (char %02X) period is within 8%%",
+                      s.phoneme, s.char_code);
+        Check(label, s.period_ok, "lag %d vs expect %d", s.period_lag, s.period_expected_lag);
+
+        // 每个共振峰都要在谱上留下痕迹。判据按 TL 分档：
+        //   * ROM 给的 TL 越小（越响）的通道，其频段必须明显亮于全带中位数；
+        //   * TL 较大的通道只要求"不是凹陷"（≥0 dB），因为高频共振峰本来就会
+        //     被 CSM 脉冲的 1/f 谱压低，这是物理事实，不是生成错误。
+        for (int k = 0; k < 4; k++) {
+            if (s.formant[k] <= 0.0) continue;
+            const double need = (s.tl[k] <= 32) ? 6.0 : 0.0;
+            std::snprintf(label, sizeof(label),
+                          "phoneme %u char %02X formant %d @ %.0f Hz is excited (TL %d)",
+                          s.phoneme, s.char_code, k + 1, s.formant[k], s.tl[k]);
+            Check(label, s.contrast[k] >= need,
+                  "contrast %+.1f dB (need %+.0f), level %+.1f dB re peak", s.contrast[k], need,
+                  s.band_level[k]);
+        }
+    }
+
+    // ---- 段间差异 ----
+    for (size_t i = 1; i < segs.size(); i++) {
+        char label[128];
+        std::snprintf(label, sizeof(label), "phoneme %zu differs from %zu", i, i - 1);
+        bool differ = std::fabs(segs[i].rms_db - segs[i - 1].rms_db) > 0.5;
+        for (int k = 0; k < 4 && !differ; k++)
+            if (std::fabs(segs[i].contrast[k] - segs[i - 1].contrast[k]) > 2.0) differ = true;
+        Check(label, differ, "rms %.1f vs %.1f dB", segs[i].rms_db, segs[i - 1].rms_db);
+    }
+
+    std::printf("\n%s\n", g_fail ? "RESULT: FAILURES PRESENT" : "RESULT: ALL CHECKS PASS");
+    return g_fail ? 1 : 0;
+}

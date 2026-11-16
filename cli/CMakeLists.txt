@@ -126,6 +126,12 @@ target_link_libraries(json2mid PRIVATE vgmcore midifile)
 add_executable(fuitool src/cli/fuitool.cpp)
 target_link_libraries(fuitool PRIVATE vgmcore furnace_fui)
 
+# CX5M CSM 语音：ROM 音素表 → YM2151 CSM VGM。只用标准库，不链 vgmcore。
+add_executable(csm2vgm src/cli/csm2vgm.cpp)
+
+# WAV 有效性自检：自己解 RIFF、自己做 FFT，只用标准库。
+add_executable(wavcheck src/cli/wavcheck.cpp)
+
 # 宏引擎单元测试（纯内存，无外部文件）
 add_executable(macro_test tests/macro_engine_test.cpp)
 target_link_libraries(macro_test PRIVATE vgmcore furnace_fui)
