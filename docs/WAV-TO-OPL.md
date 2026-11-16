@@ -289,11 +289,27 @@ cli/tools/wav2vgm18.exe in.wav out.vgm [prec] ...    # 18 组 → 9 通道（实
 | `--smooth k` | 基频中值滤波（实测变差，留作对照） |
 
 量测工具（本仓库自写，无 numpy 依赖）：
-`cli/tools/bench_coverage.c` 一次给出形态度、电平差、咔声尖峰三项。
 
-产物：`out/chanprobe/wavemml/`（`01_`/`02_`/`03_` = 未修版，`04_` = 修咔声版）；
-`out/chanprobe/wavemml/opt/`（`10_`=2ch、`11_`=4ch、`12_`=9ch，p95 归一化，
-每首三个版本直接对比听）。
+| 文件 | 量什么 |
+|---|---|
+| `bench_coverage.c` | 形态度 / 电平差 / 咔声尖峰 |
+| `frame_probe.c` | 帧边界 HF 能量 ÷ 帧内子步 = 有没有在 1/60 s 处留不连续 |
+| `click_probe.c` | 孤立电平跳变 + 孤立斜率突变（区分咔声与本来就亮的高频） |
+| `wobble_probe.c` | 60 Hz 幅度调制深度 = "水流声" |
+| `shimmer_probe.c` | 离开谐波网格的幅度占比 |
+
+产物：`out/chanprobe/wavemml/`，**按素材分五个子目录**（`HAL9000/`、
+`JFK_Inaguration/`、`Wilhelm_Scream/`、`Grand_Piano/`、`Ghouls_Village/`），
+每个目录里是同一素材的全部版本，按文件名前缀听：
+
+| 前缀 | 版本 |
+|---|---|
+| `00_source.wav` | 原始素材 |
+| `01_`/`02_`/`03_2op` | 最早版本（TL 每帧硬跳，有咔声） |
+| `04_smooth60/120` | 加了 32 子步 TL 插值 |
+| `10_2ch` / `11_4ch` / `12_9ch` | ★ 当前工具的输出（smoothstep + p95 + 折叠 + 死区） |
+
+目录说明见 `out/chanprobe/wavemml/README.md`。
 
 ## 八、已知限制
 

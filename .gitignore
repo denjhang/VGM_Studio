@@ -33,6 +33,7 @@ out/**
 !out/**/*.fui
 !out/**/*.fur
 !out/**/*.vgm
+!out/**/README.md
 # 探针产物只是诊断中间件，不入库
 out/**/probes/
 
