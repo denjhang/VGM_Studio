@@ -56,6 +56,13 @@ out/
         └── reference/             ← 与版本无关的参照物（OPM/OPLL 的 mid）
 ```
 
+**不属于某首曲子的两个目录**（生成器直接产出的语音，见各自 README）：
+
+| 目录 | 内容 |
+|---|---|
+| `out/intro/` | ★ 项目自我介绍，中 / 英 / 日各一条 VGM（`phoneme2csm` 产出，见其 README） |
+| `out/espeak/` | espeak-ng 驱动 CSM 的语音示例（六条三语 + 一条混写，见其 README） |
+
 **为什么 31 Grass Maze 单独有一套**：它是唯一逐版调过的曲子——`.fur` 里的
 19 个目标音色、所有宏、`note:/vol:/noteoff:` 参数都是对着它调的。
 其余 40 首是批量转换产物，直接复用 `docs/instrument-library.json`。
