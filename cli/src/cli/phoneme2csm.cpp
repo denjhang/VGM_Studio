@@ -955,6 +955,7 @@ int main(int argc, char** argv) {
     bool word_initial = true;  // 下一个发声音素是不是词首
     const std::vector<double> clause_pauses = ClausePauses(o.text);
     size_t clause_ix = 0;
+    double clause_t0 = 0;  // 当前从句的起点（用于把降调按从句重置）
     for (size_t i = 0; i < toks.size(); i++) {
         const Token& t = toks[i];
         // 纯声调标记（已被前面的元音吸收）不单独成段
@@ -992,6 +993,7 @@ int main(int argc, char** argv) {
             segs.push_back(p);
             std::printf("  gap  (pause %-4s code %2d) %5.0f ms\n", t.name.c_str(), t.code, ms);
             t_cursor += ms;
+            clause_t0 = t_cursor;  // 从句边界：降调重新起算
             prev_type = 0;
             word_initial = true;
             continue;
@@ -1038,7 +1040,11 @@ int main(int argc, char** argv) {
             s.f0_end = o.f0_base * std::pow(2.0, sh.c / 12.0);
             s.has_mid = sh.has_mid;
         } else if (t.type == 2) {
-            double decl = -1.0 * (t_cursor / 1000.0);
+            // ★ 降调必须封顶：按 1 半音/秒一路降下去，长句（>8 s）会掉到 50 Hz 以下，
+            //   既不像人声也吃掉 CSM 的基频范围。espeak 的降调是按**音节数/从句**重置的，
+            //   这里没有那层信息，就压到 −5 半音封底，并在从句边界（静音段）重置。
+            double decl = -1.0 * (t_cursor - clause_t0) / 1000.0;
+            if (decl < -5.0) decl = -5.0;
             double stress = t.stressed ? 2.5 : 0.0;
             s.f0_start = o.f0_base * std::pow(2.0, (decl + stress) / 12.0);
             s.f0_end = o.f0_base * std::pow(2.0, decl / 12.0);
