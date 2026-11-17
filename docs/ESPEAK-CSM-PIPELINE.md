@@ -91,9 +91,11 @@ phoneme2csm（cli/src/cli/phoneme2csm.cpp）
 |---|---|---|
 | `KC`（共振峰频率） | `frame.ffreq[0..3]` = F1..F4 | 取最近的合法 KC。**KC 只有半音网格**（步长 2.8%、误差 ±24 音分，见引擎评估 §1.2） |
 | `TL`（共振峰幅度） | `frame.fheight[0..3]`（0..255） | `TL = gain + round(−20·log10(h/255) / 0.7526)`，`gain` 默认 8 |
+| `TL` 的**包络** | `frame.rms` | 见 §3.3：按本音素自己的 rms 峰值归一化后加到 TL 上 |
 | Timer A（F0） | 音素串里的声调数字 / 重音标记 | 见 §4 |
-| ch7 噪声 + `0x0F` | 音素名（`s`/`S;`/`f`/`h`…） | 周期档按音素选（§5） |
+| ch7 噪声 + `0x0F` | 音素名（`s`/`S;`/`f`/`h`…） | 周期档按音素选（§5）；**幅度是线性刻度不是 dB**，见 §5.1 |
 | 一条记录 = 一个 F0 周期 | `frame.length`（mS）→ 记录数 | `n_rec = round(dur_s × F0)` |
+| 静音记录（4×TL=127） | pause 音素 + prepause 表 | 见 §5.2 |
 
 ### 3.1 ★ 低于 F0 的共振峰必须抬高
 
@@ -110,6 +112,55 @@ CSM 的谱只有 F0 的谐波，F0 以下没有任何能量 —— 直接映射�
 原因是 `fheight` 的典型值是 30~60（不是 255），`−20·log10(40/255) = −16 dB`，
 再叠上 `gain=24` 就等于 TL 40 以上，而 CSM 的 4 路正弦叠加本身也比单音弱。
 改成 `gain=8` 后六条示例的峰值落在 0.16~0.30，RMS −22…−26 dBFS，留有足够余量。
+
+### 3.3 ★ 每个字的 ADSR：`frame.rms` 就是包络
+
+**症状**：整句电平几乎是平的（实测 1.29 s 的 `zh_nihaoshijie.wav` 全程 −20…−23 dBFS，
+没有任何"起音→峰→衰减"，字与字之间也没有间隙）。听感就是"所有字连读"。
+
+**根因**：我们只搬了 `fheight`，而 `fheight` 的落差很小：
+```
+cmn a 的 4 帧   rms = 50 / 104 / 80 / 30   → −6.4 / −0.6 / −2.3 / −11.2 dB re 峰值
+同一批帧 h1..h4     = 30/44/45/37 …        → 只有 −3.5 dB 落差
+```
+真正决定响度的是 `rms`。espeak-ng 自己的注释写得很直白
+（`synthesize.c:397` `set_frame_rms`）：
+
+> Each frame includes its RMS amplitude value, so to set a new RMS just adjust
+> the formant amplitudes by the appropriate ratio
+
+实现就是 `x = sqrt_tab[(new_rms*64)/fr->rms]`，即按 **能量比** 缩放全部 8 个
+`fheight`（`spect.c:217 GetFrameRms` 说明 rms 是 9 个峰合成谐波谱后的平方和开方）。
+
+**修法**（`phoneme2csm.cpp` 的 `SampleFrames` + `RmsToTlOffset`）：
+
+1. 帧间**线性插值**而不是取最近帧 —— espeak 的 `wavegen.c:753 AdvanceParameters`
+   每 64 个样本把参数往下一帧推进一次，本来就是斜坡。
+2. `TL_offset = round(−20·log10(rms / rms_peak) / 0.7526)`，其中 `rms_peak` 是
+   **本音素自己**的最大 rms。压到 −24 dB 封底（`ratio < 0.06`）。
+
+★ `rms_peak` 必须取本音素的，不能取全局参考值。第一版用全局参考（112）试过，
+结果 en 的暗 `l`（`fheight=45`、`rms=17`）被重复折算两遍，实测只有 −46.9 dBFS。
+`fheight` 已经携带绝对响度，`rms` 只该负责**段内形状**。
+
+改完之后 `zh_nihaoshijie.wav` 的包络从"平"，变成
+`−26 → −20(峰) → −31(降) / −23 → −19(峰) → −32(收)`，每个字有自己的起落。
+
+### 3.4 ★ 清擦音与塞音在 espeak 里**只播 WAV**，不要拿它们的 FMT
+
+`synthesize.c:1276-1281`：
+```c
+case phFRICATIVE:
+    InterpretPhoneme(NULL, 0, p, phoneme_list, &phdata, &worddata);
+    DoSample3(&phdata, p->length, 0);      // 只有 DoSample3，没有 DoSpect2
+    break;
+```
+塞音（`:1246-1275`）同理。它们程序码里虽然也有 FMT 指令，但那是"前浊/浊化"分支用的，
+正常发声路径不走。第一版照着 `FmtAddr` 无条件取帧，于是 `/ts/` 被读成一串嗡嗡的
+共振峰（`zh_hecheng` 开头那段"噪声 + 共振峰"）。
+
+现在按类型分派：`phSTOP(4)` / `phFRICATIVE(6)` → 只有噪声；
+`phVSTOP(5)` / `phVFRICATIVE(7)` → FMT + 噪声混音（这才是 espeak 的 `addWav` 行为）。
 
 ---
 
@@ -171,36 +222,109 @@ espeak-ng 的擦音/塞音都是 WAV 采样，本工具拿不到，改用 ch7 �
 
 实测（`out/tmpbuild/probe_noise2.cpp`，CSM 开）噪声不受 CSM 影响、RMS −18~−20 dBFS。
 
+### 5.1 ★ 噪声 TL 是**线性**刻度，不是 dB 刻度
+
+这一条是按 libvgm 的 YM2151 核心核对出来的，也是"噪声盖住共振峰"的真正原因。
+
+```c
+/* ym2151.c:1143 */
+case 0x60:  /* TL */
+    op->tl = (v&0x7f)<<(ENV_BITS-7);   /* 7bit TL，ENV_BITS=10 ⇒ 步长 8 */
+
+/* ym2151.c:1465 */
+noiseout = (env ^ 0x3ff) * 2;          /* 幅度 = (1023 − env)·2，线性 */
+```
+
+所以噪声通道的幅度是 `(1023 − 8·TL)/1023`，**线性**，不是普通算子的
+0.7526 dB/单位。实测（周期 0x1E，CSM 开关两种状态数值完全相同）：
+
+| TL | 实测 | 线性律预测 | 按 0.7526 dB/单位预测 |
+|---|---|---|---|
+| 0 | −18.3 dBFS | −18.3 | −18.3 |
+| 32 | −21.2 | −21.0 | −42.4（差 21 dB） |
+| 64 | −24.3 | −24.3 | −66.5（差 42 dB） |
+| 96 | −30.3 | −30.5 | −90（早已超出量程） |
+| 114 | −37.6 | −37.6 | — |
+| 120 | −42.5 | −42.6 | — |
+| 127 | −62.9 | −62.9 | — |
+
+**整个 127 档只有 ~44 dB 动态范围**（对比 TL 在普通算子上的 95 dB）。
+
+原来的代码按 0.7526 dB/单位换算，想让噪声落在 −19 dBFS 只算出 TL≈4，
+那等于满幅噪声 —— 用户听到的"噪声都快盖住共振峰"就是这一行。
+改成线性反解 `TL = 1023·(1 − 10^((dB+18.3)/20)) / 8`。
+
+### 5.2 ★ 噪声的绝对电平与"比值"标定
+
+espeak 自己：元音 RMS ≈ −13 dBFS，擦音 WAV 乘完增益链（×1.348）后 RMS ≈ −27…−33 dBFS，
+**差 14…20 dB**。我们的元音只有 −22…−29 dBFS（CSM 只搬 F1..F4 四路载波，
+拿不到 espeak 那 8 个峰的完整谐波和），所以擦音的绝对电平也要一起下移 11 dB，
+保住的是**比值**。`kConsonantTrimDb = -11.0`。
+
+改完 `你好世界` 的实测：`s.`（世界 的 sh）−47.2 dBFS，元音 −22…−25 dBFS，
+相差 22 dB —— 与 espeak 的比值一致，噪声不再盖住共振峰。
+
+### 5.3 ★ 停顿：原来全被扔掉了
+
+`synthesize.c:1224` 在处理每个音素前先 `DoPause(p->prepause, 1)`，
+`setlengths.c:420-520` 给出 prepause 表。第一版代码 `if (t.type == 0) continue;`
+把这些全丢了 —— 这就是"字与字之间根本没有停顿"。
+
+现在按源码重建三件事：
+
+| 停顿来源 | 值 | 出处 |
+|---|---|---|
+| 擦音在词首 | 15 ms | `setlengths.c:448` |
+| 塞音在词首 | 48 ms（还有后续音节）/ 60 ms（句末） | `setlengths.c:425-432` |
+| 塞音前一个音素是擦音 | 25 ms | `setlengths.c:424` |
+| 浊塞音接元音 | 40 ms | `setlengths.c:483` |
+| 流音/鼻音在词首、前接元音 | 12 ms | `setlengths.c:516` |
+| 标点从句停顿 | `(terminator & CLAUSE_PAUSE) × 10` ms | `translate.h:236-243` + `translate.c:1157` |
+| 停顿音素的时长 | `std_length × 2` ms | `phoneme.h:241`（std_length 单位是 mS/2） |
+
+`pause_factor ≈ 0.77`（175 wpm 时 `196/256`，`setlengths.c:271`）。
+
+★ 两个实测坑：
+1. **`std_length == 0` 的停顿不能兜底**。`_|`（phonPAUSE_VSHORT, code 23）和 base1 里
+   那个叫 `1` 的 pause 都是 0 —— 它们只表示"断开链接"、不占时长。第一版给 0 兜底
+   380 ms，结果每个词边界都插进几百毫秒静音（混写英文时尤其明显）。
+2. **静音空隙要单独成组**。`wavcheck` 按 CSV 的 `phoneme` 列分段；如果空隙和后面的
+   音素共用同一个 `phoneme`，取中位记录的 TL（全 127）就判成"静音块"，却又量到
+   后面音素的能量，报出 `−34.9 dBFS 的静音块` 这种假失败。空隙现在自带一个
+   `phoneme_id++`。
+
 ---
 
 ## 6. 实测结果
 
 ```
 $ bash cli/tools/say3.sh
-=== zh_nihaoshijie [cmn] 你好世界                 RESULT: ALL CHECKS PASS
-=== zh_hecheng     [cmn] 中文语音合成              RESULT: ALL CHECKS PASS
-=== en_hello       [en]  hello world              RESULT: ALL CHECKS PASS
-=== en_sentence    [en]  synthetic speech from a chip  RESULT: ALL CHECKS PASS
-=== ja_konnichiwa  [ja]  こんにちは                 RESULT: ALL CHECKS PASS
-=== ja_sentence    [ja]  これはテストです           RESULT: ALL CHECKS PASS
+=== zh_nihaoshijie [cmn] 你好世界                          RESULT: ALL CHECKS PASS
+=== zh_hecheng     [cmn] 中文语音合成                       RESULT: ALL CHECKS PASS
+=== en_hello       [en]  hello world                       RESULT: ALL CHECKS PASS
+=== en_sentence    [en]  synthetic speech from a chip      RESULT: ALL CHECKS PASS
+=== ja_konnichiwa  [ja]  こんにちは                         RESULT: ALL CHECKS PASS
+=== ja_sentence    [ja]  これはテストです                    RESULT: ALL CHECKS PASS
+=== mixed          [txt] 你好世界/hello world/こんにちは（同一文件）  RESULT: ALL CHECKS PASS
 ```
 
 | 示例 | 时长 | 峰值 | RMS | 音素序列 |
 |---|---|---|---|---|
-| 你好世界 | 1.29 s | −12.1 dBFS | −22.4 dBFS | `ni35 X'Au21 s.'i.51 tS;'iE51` |
-| 中文语音合成 | 1.80 s | −12.1 | −22.8 | `ts.'ong55 w'u@35n j'y21 j'i55n X'o-35 ts.h'@35N` |
-| hello world | 0.87 s | −10.5 | −22.8 | `h@l'oU w'3:ld` |
-| synthetic speech from a chip | 2.03 s | −11.2 | −23.0 | 17 段 |
-| こんにちは | 1.01 s | −14.8 | −23.7 | `k,onnit_s\'iha` |
-| これはテストです | 1.41 s | −16.1 | −26.4 | 15 段 |
+| 你好世界 | 1.28 s | −11.8 dBFS | −24.9 dBFS | `ni35 X'Au21 s.'i.51 tS;'iE51` |
+| 中文语音合成 | 1.84 s | −12.1 | −25.6 | `ts.'ong55 w'u@35n j'y21 j'i55n X'o-35 ts.h'@35N` |
+| hello world | 0.95 s | −10.5 | −25.8 | `h@l'oU w'3:ld` |
+| synthetic speech from a chip | 2.33 s | −11.7 | −25.9 | 17 段 |
+| こんにちは | 1.19 s | −14.1 | −25.9 | `k,onnit_s\'iha` |
+| これはテストです | 2.13 s | −13.7 | −25.5 | 15 段 |
+| 中英日混写 | 3.25 s | −10.6 | −25.6 | 46 个音素，三段各用自己声库 |
 
 `wavcheck` 逐项验的是：不是静音、不削波、每段有能量、CSM 周期与期望吻合、每段
 4 个共振峰在线、噪声段确实是宽带、相邻不同音素之间确实不同。
 
 ### 6.1 回归：ROM 路线没被破坏
 
-五组 `csm_say_*` / `csm_p*` 仍然全部 PASS，`csm_say_d1l0f`（RR=0x0F 的对照）仍然按设计报 FAIL。
-两条路线共用 `wavcheck`，所以这一段改动必须两边都不破 —— 已验证。
+`csm2vgm` 的 `csm_say_aiueo` 仍然 ALL CHECKS PASS。两条路线共用 `wavcheck`，
+所以这一段改动必须两边都不破 —— 已验证。
 
 ---
 
@@ -215,10 +339,47 @@ CSM 从 ROM 表换成引擎驱动后，判决逻辑要跟上：
 | **FFT 窗长按段长自适应** | 固定 4096 点在短段（不足 1000 样本）上一个窗都放不下，`AvgSpectrum` 返回全 0，于是"共振峰无对比度"的假失败 |
 | **自相关窗 8→4→2.5 个周期递降** | 四声/三声整段跨 5 个半音，4 周期内周期已变 9%，相关掉到 0.35；退到 2.5 周期能保住 0.9 |
 | **同音素相邻不判"必须不同"** | こんにちは 的 `n-n` 两次出现，本来就该一样 |
+| **能量下限按段分档** | 纯噪声段（4×TL=127 + 噪声）按设计就比元音低 15…20 dB，用元音的 −45 dBFS 门槛会判成"没声音"；噪声段用 −60 dBFS |
+| **有噪声的段分两类判** | 纯噪声段查 HF 占比（>0.010）；**浊擦音**（有共振峰帧 + 噪声混音，HF 只有 0.02）不查，只查有能量 |
+| **静音块要有自己的 `phoneme_id`** | 否则"空隙 + 后一个音素"被当成同一段，量到的是后者的能量却按前者的 TL 判静音 |
 
 ---
 
-## 8. 命令速查
+## 8. 中英日混写（`--txt`）
+
+`--txt <file>` 把整份文本按**书写系统**切段，每段调一次 espeak-ng 用对的声库，
+再把音素串用 `_|` 拼起来并加上 `(声库名)` 前缀（`ParsePhonemes` 见前缀就切表）：
+
+| 段落 | 声库 | 理由 |
+|---|---|---|
+| 假名（U+3040…30FF） | `ja` | cmn 声库完全不认假名（会读成 `dZ'ap@ni:z` 这种拼音乱码） |
+| 汉字（U+3400…9FFF） | `cmn`（`--lang ja` 时为 `ja`） | 中文要普通话读音，日文要汉字音读，靠 `--lang` 选 |
+| 拉丁 | 主声库 | cmn 声库内部会自动切 `(en)` 子过程，英文读得对 |
+
+**为什么不能只用一个声库**：`-v cmn` 读 `こんにちは` 得到
+`_:(en)dZ'a55p@55ni:55z(cmn)@:22_| …`（把假名当拼音），`-v ja` 读 `你好`
+得到 `_:(en)tS'aIni:z(ja)l'et@`（日语汉字音）。两者都错。
+
+实测（`你好 hello 世界 こんにちは 你好` 同一行混写）：
+```
+  run [cmn ] 你好 
+  run [cmn ] hello 
+  run [cmn ] 世界 
+  run [ja  ] こんにちは 
+  run [cmn ] 你好
+phonemes = (cmn)ni35X'Au214_| _| (cmn)(en)h@55l'oU55(cmn)_| _| (cmn)s.'i.51_| tS;'iE51_| _| (ja)k,onnit_s\'iha _| (cmn)ni35X'Au214_|
+```
+`unmatched=0`，`wavcheck` 全 PASS。
+
+★ 一个必须记住的坑：**音素匹配要"本表优先"**。en 的 includes 链末端 base1 里有个
+叫 `1` 的 **pause** 音素（code 17），而混写时 espeak 会给外文词的元音也挂上中文
+声调数字（`h@44loU11`）。如果按"长名优先"平铺匹配，`11` 会被拆成两个 pause，
+凭空插进几百毫秒静音。现在 `ParsePhonemes` 走四趟：
+本表 → 本表 includes → 主表 → 主表 includes，`unmatched` 从 5 降到 0。
+
+---
+
+## 9. 命令速查
 
 ```bash
 export PATH="/d/msys64/mingw64/bin:$PATH"     # 否则 cc1plus 找不到 libz-1.dll
@@ -230,12 +391,17 @@ cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release \
 ninja -C build espeak-ng          # 只编主程序，tests 有 rmdir 的 Windows 编译错误
 cd ../..
 
-# 一条命令：三语 6 条示例
+# 一条命令：三语 6 条示例 + 一条混写
 bash cli/tools/say3.sh
 
 # 单条
 bash cli/tools/say3.sh cmn "今天天气很好"
 bash cli/tools/say3.sh en  "the quick brown fox"
+
+# 文本文件（中/英/日 可混写在同一个文件里，按书写系统自动切声库）
+bash cli/tools/say3.sh mix out/mix.txt mixed
+./cli/build/phoneme2csm.exe --data refs/espeak-ng/build/espeak-ng-data \
+    --lang cmn --txt out/mix.txt -o out/espeak/mixed.vgm
 
 # 只看音素串（不合成）
 refs/espeak-ng/build/src/espeak-ng.exe --path=refs/espeak-ng/build -v cmn -q -x -f 文件.txt
@@ -253,7 +419,7 @@ refs/espeak-ng/build/src/espeak-ng.exe --path=refs/espeak-ng/build -v cmn -q -x 
 
 ---
 
-## 9. 还差什么（诚实清单）
+## 10. 还差什么（诚实清单）
 
 1. **英语/日语的语调只是近似**。真值在 espeak-ng 的音节层 `CalcPitches()` 与
    `intonation` 数据里，本工具没解（那需要 `-X` 的调试轨迹或链接它的库）。
@@ -263,10 +429,16 @@ refs/espeak-ng/build/src/espeak-ng.exe --path=refs/espeak-ng/build -v cmn -q -x 
 5. **只用了 4 路共振峰 + 1 路噪声**。引擎评估 §1.1 已证明 CSM 能键控 8 个通道，
    扩到 7 路共振峰 + 1 路噪声是明确的下一步。
 6. **GB2312 之外的生僻字**依赖 espeak-ng 自己的分词，本工具不介入。
+7. **浊擦音（`s.`）的噪声层现在是"整段"，不是 espeak 那种与嗓音实时混音**。
+   espeak 用 `addWav` 把 WAV 只混 15% 进共振峰（`wavegen.c:1142`），我们只有
+   一个噪声发生器，做不到逐样本混音。
+8. **噪声的"比值"是 11 dB 的整体平移**，不是逐音素精算。espeak 里 `s`/`f`/`T`
+   各自的绝对电平差 10 dB 以上（实测 rms 0.020/0.006/0.008），我们现在保住了
+   它们相互的比值（因为都来自各自 WAV 的 rms），但整体平移量是经验值。
 
 ---
 
-## 10. 许可证边界
+## 11. 许可证边界
 
 本仓库是 MIT。espeak-ng 是 **GPL-3.0**，所以这里只做两件事：
 

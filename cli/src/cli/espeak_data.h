@@ -24,6 +24,7 @@
 #ifndef VGMSTUDIO_ESPEAK_DATA_H_
 #define VGMSTUDIO_ESPEAK_DATA_H_
 
+#include <cmath>
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
@@ -46,6 +47,28 @@ struct Seq {
     int n_frames = 0;
     bool klatt = false;
     std::vector<Frame> frames;
+};
+
+// 一条发声指令解析出来的结果（synthdata.c:981）。
+//   addr  : FMT 的 SPECT_SEQ 地址，或 WAV 块的偏移
+//   wave  : true = WAV（录好的采样），false = FMT（共振峰帧）
+//   param : (instn >> 4) & 0xff，espeak 给这个音素写的相对音量（WAV() 的第二操作数）。
+//           实际播放时 wavegen.c:1123 换算成 amp = param*32/100。
+struct SoundRef {
+    size_t addr = 0;
+    bool wave = false;
+    uint8_t param = 0;
+    bool valid = false;
+};
+
+// WAV 块（synthesize.c:236-240 DoSample2）：
+//   p[0..1] = 采样数据字节数（LE），p[2] = scale（0 = 16 bit），p[3] 起是数据
+struct WaveInfo {
+    bool ok = false;
+    uint8_t scale = 0;   // 0 = 16 bit signed，其它值是 8 bit 的移位量
+    uint32_t bytes = 0;  // 数据字节数
+    double peak = 0.0;   // 峰值 / 32768
+    double rms = 0.0;    // 有效值 / 32768
 };
 
 struct Phoneme {
@@ -122,6 +145,8 @@ public:
     //   `SetUpPhonemeTable(includes - 1)`）：本文件存的 2 表示"再包含表 #1"。
     //   en / cmn / ja 的 includes 都是 2 ⇒ 先并 base1(#1)，base1 的 includes 是 1
     //   ⇒ 再并 base(#0)。h / w / j / r / l 全在 base1，不在本表里。
+    int table_of_name(const std::string& name) const { return table_index(name); }
+
     int includes_of(int table) const {
         if (table < 0 || table >= static_cast<int>(tables_.size())) return -1;
         const int inc = tables_[table].includes;
@@ -165,10 +190,44 @@ public:
         return out;
     }
 
+    // 音素的发声数据（FMT 或 WAV）
+    SoundRef FindSound(uint16_t program, bool want_wave) const {
+        if (program == 0) return {};
+        const unsigned want_hi = want_wave ? 12u : 11u;
+        const size_t nwords = phonindex_.size() / 2;
+        size_t i = program;
+        int depth = 0;
+        for (int guard = 0; guard < 8192; guard++) {
+            if (i >= nwords) break;
+            unsigned instn = U16(phonindex_, i * 2);
+            unsigned hi = instn >> 12;
+            unsigned lo = (instn >> 8) & 0xf;
+            if (hi == want_hi) {
+                if (i + 1 >= nwords) break;
+                unsigned p1 = U16(phonindex_, (i + 1) * 2);
+                SoundRef r;
+                r.valid = true;
+                r.wave = want_wave;
+                r.addr = ((instn & 0xf) << 18) + (p1 << 2);
+                r.param = static_cast<uint8_t>((instn >> 4) & 0xff);
+                return r;
+            }
+            if (hi == 9 && lo == 1 && i + 1 < nwords && depth < 4) {
+                const unsigned data = ((instn & 0xf) << 16) + U16(phonindex_, (i + 1) * 2);
+                i = data;
+                depth++;
+                continue;
+            }
+            if (instn == 0x0001) break;  // RETURN
+            i += static_cast<size_t>(NumInstnWords(i));
+        }
+        return {};
+    }
+
     // 音素的发声数据地址（0 = 没有）
     size_t FmtAddr(int table, int i) const {
         Phoneme p = ReadPhoneme(table, i);
-        return FindSoundAddr(p.program, false);
+        return FindSound(p.program, false).addr;
     }
     // ★ 音素用的是 FMT（共振峰帧）还是 WAV（录好的波形采样）。
     //   两者地址格式相同、但内容完全不同：WAV 块的开头是采样率/长度，
@@ -177,16 +236,57 @@ public:
     //   噪声发生器近似（见 phoneme2csm 的 NoisePeriodFor）。
     bool UsesWave(int table, int i) const {
         Phoneme p = ReadPhoneme(table, i);
-        return FindSoundAddr(p.program, true) != 0 &&
-               FindSoundAddr(p.program, false) == 0;
+        return FindSound(p.program, true).valid && !FindSound(p.program, false).valid;
     }
     bool HasSound(int table, int i) const {
         Phoneme p = ReadPhoneme(table, i);
-        return FindSoundAddr(p.program, true) != 0 || FindSoundAddr(p.program, false) != 0;
+        return FindSound(p.program, true).valid || FindSound(p.program, false).valid;
     }
     bool UsesFmt(int table, int i) const {
         Phoneme p = ReadPhoneme(table, i);
-        return FindSoundAddr(p.program, false) != 0;
+        return FindSound(p.program, false).valid;
+    }
+
+    // 音素的 WAV 块（没有就是 ok=false），顺带给出该指令的音量参数
+    WaveInfo Wave(int table, int i, uint8_t* param) const {
+        Phoneme p = ReadPhoneme(table, i);
+        SoundRef r = FindSound(p.program, true);
+        if (param) *param = r.param;
+        if (!r.valid) return {};
+        return ReadWave(r.addr);
+    }
+
+    // WAV 块（synthesize.c:236-240 DoSample2）：
+    //   p[0..1] = 数据字节数（LE），p[2] = scale（0 = 16 bit），p[3] 起是采样
+    // 这里只算峰值与有效值，用来给"这个擦音到底该多响"提供源码级依据。
+    WaveInfo ReadWave(size_t addr) const {
+        WaveInfo w;
+        if (addr + 4 > phondata_.size()) return w;
+        w.scale = phondata_[addr + 2];
+        w.bytes = static_cast<uint32_t>(phondata_[addr]) |
+                  (static_cast<uint32_t>(phondata_[addr + 1]) << 8);
+        const size_t base = addr + 4;
+        if (w.bytes == 0 || base + w.bytes > phondata_.size()) return w;
+        double sum2 = 0.0;
+        size_t n = 0;
+        double peak = 0.0;
+        for (size_t i = 0; i + 1 < w.bytes; i += 2) {
+            int v;
+            if (w.scale == 0) {
+                v = static_cast<int16_t>(phondata_[base + i] |
+                                         (phondata_[base + i + 1] << 8));
+            } else {
+                v = static_cast<int8_t>(phondata_[base + i]) * w.scale;
+            }
+            const double a = std::fabs(static_cast<double>(v)) / 32768.0;
+            if (a > peak) peak = a;
+            sum2 += a * a;
+            n++;
+        }
+        w.peak = peak;
+        w.rms = n ? std::sqrt(sum2 / static_cast<double>(n)) : 0.0;
+        w.ok = n > 0;
+        return w;
     }
 
     Seq ReadSeq(size_t addr) const {
@@ -301,7 +401,11 @@ private:
         if (n_words[type] > 0) return n_words[type];
         switch (type) {
             case 0:
-                if (((instn & 0xf00) >> 8) == 22) return ((instn & 0xff) + 1) / 2 + 1;
+                // ★ i_IPA_NAME = 0x0d（synthesize.h:279），不是 22。写错会少算指令长度：
+                //   ja 的 `a` 程序开头是 `0d02 c3a4`（IPA "ä" 两个字节），按 1 词前进
+                //   就会落在 `c3a4` 上 —— 高 4 位 12 = WAV，于是把整个元音当成采样块，
+                //   报出"uses WAV sample @ 1228800"这种假地址，日语听起来全错。
+                if (((instn & 0xf00) >> 8) == 0x0d) return ((instn & 0xff) + 1) / 2 + 1;
                 return 1;
             case 6: {
                 int type2 = (instn & 0xf00) >> 9;
@@ -320,43 +424,6 @@ private:
                 return 2;
             }
         }
-    }
-
-    // sound_addr[instn_type]，instn_type: 0=FMT, 1=WAV（synthdata.c:981）
-    //   sound_addr = ((instn & 0xf) << 18) + (prog[1] << 2)
-    // ★ 还要跟进 `call` 指令（instn 高 4 位 = 9、instn2 = 1，见 synthdata.c:946-955）：
-    //   en 表里的 `l` 自己只有一段程序，真正的 FMT 在它调用的过程里
-    //   （`phoneme l → call <proc> → FMT(vowel/l2)`），不跟进就会误判成"无发声数据"。
-    size_t FindSoundAddr(uint16_t program, bool want_wave) const {
-        if (program == 0) return 0;
-        const unsigned want_hi = want_wave ? 12u : 11u;
-        const size_t nwords = phonindex_.size() / 2;
-        size_t i = program;
-        int depth = 0;
-        for (int guard = 0; guard < 8192; guard++) {
-            if (i >= nwords) break;
-            unsigned instn = U16(phonindex_, i * 2);
-            unsigned hi = instn >> 12;
-            unsigned lo = (instn >> 8) & 0xf;
-            if (hi == want_hi) {
-                if (i + 1 >= nwords) break;
-                unsigned p1 = U16(phonindex_, (i + 1) * 2);
-                return ((instn & 0xf) << 18) + (p1 << 2);
-            }
-            if (hi == 9 && lo == 1 && i + 1 < nwords && depth < 4) {
-                // call：跳到 data = ((instn & 0xf) << 16) + prog[1]
-                const unsigned data = ((instn & 0xf) << 16) + U16(phonindex_, (i + 1) * 2);
-                i = data;
-                depth++;
-                continue;
-            }
-            if (instn == 0x0001) {  // RETURN
-                if (depth > 0) break;  // 不再回溯：只跟进第一条 call 链
-                break;
-            }
-            i += static_cast<size_t>(NumInstnWords(i));
-        }
-        return 0;
     }
 
     std::vector<uint8_t> phontab_, phonindex_, phondata_;

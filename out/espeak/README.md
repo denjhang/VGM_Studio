@@ -13,6 +13,29 @@
 | `en_sentence.*` | 英文 "synthetic speech from a chip"（17 段） | ALL CHECKS PASS |
 | `ja_konnichiwa.*` | 日文「こんにちは」 | ALL CHECKS PASS |
 | `ja_sentence.*` | 日文「これはテストです」 | ALL CHECKS PASS |
+| `mixed.*` | 中英日**混写**在同一文件（三段各用自己的声库） | ALL CHECKS PASS |
+
+## 混写：`--txt`
+
+```bash
+bash cli/tools/say3.sh mix out/mix.txt mixed
+# 或
+./cli/build/phoneme2csm.exe --data refs/espeak-ng/build/espeak-ng-data \
+    --lang cmn --txt out/mix.txt -o out/espeak/mixed.vgm
+```
+
+文本按**书写系统**切成若干段，每段用对的声库（假名 → `ja`，汉字 → `cmn`，
+拉丁 → 主声库），音素串再用 `_|` 拼起来。详细规则与坑见
+[`docs/ESPEAK-CSM-PIPELINE.md` §8](../../docs/ESPEAK-CSM-PIPELINE.md)。
+
+## 电平标定（为什么噪声不再盖住共振峰）
+
+| 项 | 值 | 依据 |
+|---|---|---|
+| 噪声 TL 刻度 | **线性** `(1023 − 8·TL)/1023`，不是 0.7526 dB/单位 | `ym2151.c:1143` + `:1465`，逐点实测 |
+| 噪声参考电平 | TL=0 时 −18.3 dBFS（周期 0x18） | `out/tmpbuild/probe_ne.cpp` |
+| 擦音相对元音 | 下移 11 dB，保住 espeak 的 ~21 dB 比值 | espeak 元音 −13 dBFS vs 擦音 WAV −27…−33 dBFS |
+| 段内包络 | `frame.rms` 相对本音素峰值换算成 TL 偏移 | `synthesize.c:397 set_frame_rms` 的注释 |
 
 ## CSV 的 24 列
 
@@ -37,8 +60,9 @@
 
 ```bash
 export PATH="/d/msys64/mingw64/bin:$PATH"
-bash cli/tools/say3.sh                       # 全部 6 条
+bash cli/tools/say3.sh                       # 全部 7 条（含混写）
 bash cli/tools/say3.sh cmn "今天天气很好"      # 单条
+bash cli/tools/say3.sh mix out/mix.txt mixed # 文本文件（可混写）
 ```
 
 需要 `refs/espeak-ng/build/{src/espeak-ng.exe,espeak-ng-data/}`（编译见文档 §8）。

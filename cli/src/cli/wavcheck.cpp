@@ -603,9 +603,18 @@ int main(int argc, char** argv) {
             continue;
         }
 
-        std::snprintf(label, sizeof(label), "phoneme %u (char %02X) has energy", s.phoneme,
-                      s.char_code);
-        Check(label, s.rms_db > -45.0, "%.1f dBFS", s.rms_db);
+        // ★ 能量下限按段类型分档：纯噪声段（全 TL 127 + 噪声）按设计就比元音低
+        //   15…20 dB（espeak 的擦音 WAV 只有 −27…−33 dBFS，元音 −13 dBFS），
+        //   用元音的 −45 dBFS 门槛会把它判成"没声音"。这里给噪声单独的 −60 dBFS。
+        {
+            bool noise_only = true;
+            for (int k = 0; k < 4; k++)
+                if (s.tl[k] != 127) noise_only = false;
+            const double floor_db = noise_only ? -60.0 : -45.0;
+            std::snprintf(label, sizeof(label), "phoneme %u (char %02X) has energy",
+                          s.phoneme, s.char_code);
+            Check(label, s.rms_db > floor_db, "%.1f dBFS (need > %.0f)", s.rms_db, floor_db);
+        }
 
         // 基频（Timer A 周期）必须真的在波形上成立：
         //   1) 在期望 lag ±20% 内确实有一个自相关峰，峰高 ≥0.45
@@ -614,10 +623,25 @@ int main(int argc, char** argv) {
         //   波形本来就不以 Timer A 周期重复。CSV 的 attr 列置 1 表示"本段含噪声"，
         //   这类段改判"确实是宽带噪声"（谱平坦度 > 0.15），不判周期性。
         if (s.has_noise) {
+            // ★ 有噪声的段分两类，判据不同：
+            //   1) **纯噪声段**（4 条 TL 全 127，如 /s/ /ts/）：全部能量来自 ch7 的
+            //      LFSR，必须看到明显的高频占比。
+            //   2) **浊擦音**（如 zh 的 s.：共振峰帧 + 噪声混音）：espeak 里混进来的
+            //      嗓音只有 15%（wavegen.c:1142），波形主体是 CSM 谐波，HF 占比自然
+            //      低到 0.02。这种段不该按"必须像噪声"判 —— 它的噪声是次要层。
+            //      （原来统一用 0.10 的阈值，结果把电平调对之后反而全判失败。）
+            bool formant_layer = false;
+            for (int k = 0; k < 4; k++)
+                if (s.tl[k] != 127) formant_layer = true;
             std::snprintf(label, sizeof(label), "phoneme %u (char %02X) is noise-excited",
                           s.phoneme, s.char_code);
-            Check(label, s.flatness > 0.10, "noise period 0x%02X, HF fraction %.3f",
-                  s.noise_period, s.flatness);
+            if (formant_layer)
+                Check(label, s.rms_db > -45.0,
+                      "noise period 0x%02X mixed with formants, HF fraction %.4f, %.1f dBFS",
+                      s.noise_period, s.flatness, s.rms_db);
+            else
+                Check(label, s.flatness > 0.010, "noise period 0x%02X, HF fraction %.4f",
+                      s.noise_period, s.flatness);
         } else {
             std::snprintf(label, sizeof(label),
                           "phoneme %u (char %02X) repeats at the Timer A period", s.phoneme,

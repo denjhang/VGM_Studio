@@ -25,6 +25,7 @@
 // data-dir 就是含 phontab/phonindex/phondata 的目录
 // （本项目里是 refs/espeak-ng/build/espeak-ng-data）。
 
+#include <cmath>
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
@@ -214,7 +215,9 @@ int NumInstnWords(size_t i) {
     if (n_words[type] > 0) return n_words[type];
     switch (type) {
         case 0:
-            if (((instn & 0xf00) >> 8) == 22) {  // i_IPA_NAME
+            // 同上：i_IPA_NAME 是 0x0d（synthesize.h:279）。写成 22 会让跟随 IPA
+            // 字串做 1 词前进，ja 的元音 `a`/`e`/`o` 就会被误判成 WAV 采样块。
+            if (((instn & 0xf00) >> 8) == 0x0d) {
                 int n = ((instn & 0xff) + 1) / 2;
                 return n + 1;
             }
@@ -249,6 +252,7 @@ int NumInstnWords(size_t i) {
 struct SoundRef {
     size_t addr = 0;
     bool wave = false;
+    uint8_t param = 0;  // (instn >> 4) & 0xff：espeak 给这条发声指令的相对音量
 };
 
 SoundRef FindSound(uint16_t program) {
@@ -262,7 +266,8 @@ SoundRef FindSound(uint16_t program) {
         if (hi == 11 || hi == 12) {
             if (i + 1 >= nwords) break;
             unsigned p1 = U16(g_phonindex, (i + 1) * 2);
-            return {((instn & 0xf) << 18) + (p1 << 2), hi == 12};
+            return {((instn & 0xf) << 18) + (p1 << 2), hi == 12,
+                    static_cast<uint8_t>((instn >> 4) & 0xff)};
         }
         if (instn == 0x0001) break;  // RETURN
         i += NumInstnWords(i);
@@ -362,8 +367,46 @@ int main(int argc, char** argv) {
                 return 0;
             }
             if (sr.wave) {
-                std::printf("%s: uses WAV sample @ %zu (not formant frames)\n", nm.c_str(),
-                            sr.addr);
+                // WAV 块：p[0..1]=字节数, p[2]=scale, p[3..]=数据（synthesize.c:236）
+                // ★ scale != 0 表示 **8 位**采样，每字节一个样本、乘 scale；scale == 0 才是 16 位。
+                const uint8_t scale = g_phondata[sr.addr + 2];
+                const uint32_t bytes = g_phondata[sr.addr] | (g_phondata[sr.addr + 1] << 8);
+                printf("%s: uses WAV sample @ %zu  (%u bytes, %s, param %u)", nm.c_str(), sr.addr,
+                       bytes, scale == 0 ? "16-bit" : "8-bit", sr.param);
+                if (sr.addr + 4 + bytes <= g_phondata.size() && bytes > 0) {
+                    double peak = 0, sum2 = 0;
+                    size_t n = 0;
+                    const size_t base = sr.addr + 4;
+                    if (scale == 0) {
+                        for (uint32_t k = 0; k + 1 < bytes; k += 2) {
+                            const int v = static_cast<int16_t>(g_phondata[base + k] |
+                                                               (g_phondata[base + k + 1] << 8));
+                            const double a = std::fabs(static_cast<double>(v)) / 32768.0;
+                            if (a > peak) peak = a;
+                            sum2 += a * a;
+                            n++;
+                        }
+                    } else {
+                        for (uint32_t k = 0; k < bytes; k++) {
+                            const int v = static_cast<int8_t>(g_phondata[base + k]) * scale;
+                            const double a = std::fabs(static_cast<double>(v)) / 32768.0;
+                            if (a > peak) peak = a;
+                            sum2 += a * a;
+                            n++;
+                        }
+                    }
+                    // espeak 播放时 wavegen.c:1007-1009 乘的系数：
+                    //   value *= consonant_amp * general_amplitude; >>= 10; * amp/32
+                    //   consonant_amp = 90*26/100 = 23（voices.c:282 与 wavegen.c:1123）
+                    //   general_amplitude = 60（wavegen.c:58）
+                    //   amp = param*32/100，param == 0 表示 100%（synthesize.c:363 DoSample3）
+                    const double amp_pct = (sr.param == 0) ? 100.0 : sr.param;
+                    const double chain = (23.0 * 60.0 / 1024.0) * (amp_pct / 100.0);
+                    printf("  peak %.3f  rms %.4f  -> x%.3f = peak %.3f FS", peak,
+                           n ? std::sqrt(sum2 / static_cast<double>(n)) : 0.0, chain,
+                           peak * chain);
+                }
+                printf("\n");
                 return 0;
             }
             PrintFrames(nm, sr.addr);
