@@ -6,9 +6,16 @@
 #   refs/espeak-ng/build/src/espeak-ng.exe 已编译（见 docs/ESPEAK-CSM-PIPELINE.md）
 #   refs/libvgm/build/bin/vgm2wav.exe 已存在
 #
-# 用法：bash cli/tools/say3.sh                  # 跑默认 7 条
-#       bash cli/tools/say3.sh en "hello"       # 单条（语言 + 文本）
-#       bash cli/tools/say3.sh mix out/mix.txt  # 文本文件（中/英/日可混写）
+# 用法：bash cli/tools/say3.sh                  # 两种辅音模式各跑 7 条
+#       bash cli/tools/say3.sh fb                # 只跑无噪声模式（4 路自反馈）
+#       bash cli/tools/say3.sh noise             # 只跑 ch7 噪声模式
+#       bash cli/tools/say3.sh en "hello"        # 单条（语言 + 文本）
+#       bash cli/tools/say3.sh mix out/mix.txt   # 文本文件（中/英/日可混写）
+#       bash cli/tools/say3.sh intro             # out/intro/ 的三语自我介绍
+#
+# 辅音两种激励方式（--cons）：
+#   noise = ch7 的 LFSR 噪声发生器（YM2151 独有，最像 /s/，默认）
+#   fb    = ch4..ch7 四路 **算子自反馈混沌**（不用噪声通道，OPL/OPN 的 CSM 也能用）
 
 set -u
 
@@ -20,43 +27,88 @@ BUILD=./cli/build
 OUT=out/espeak
 mkdir -p "$OUT"
 
+# --cons 值 → 文件名后缀（noise 是默认，保持旧文件名不变）
+suffix_for() {
+    case "$1" in
+        noise) echo "" ;;
+        fb)    echo "_fb" ;;
+        *)     echo "_$1" ;;
+    esac
+}
+
 run_one() {
-    local lang="$1" text="$2" name="$3"
-    printf '\n=== %s [%s] %s\n' "$name" "$lang" "$text"
-    "$BUILD/phoneme2csm.exe" --data "$DATA" --lang "$lang" --text "$text" \
-        -o "$OUT/$name.vgm" || return 1
-    ./refs/libvgm/build/bin/vgm2wav.exe --fade 0 --loops 1 \
-        "$OUT/$name.vgm" "$OUT/$name.wav" >/dev/null 2>&1
-    "$BUILD/wavcheck.exe" "$OUT/$name.wav" "$OUT/$name.csv" | grep -E '^(FAIL|RESULT)'
+    local lang="$1" text="$2" name="$3" cons="${4:-noise}"
+    local sfx; sfx=$(suffix_for "$cons")
+    local base="$OUT/$name$sfx"
+    printf '\n=== %s [%s/%s] %s\n' "$name" "$lang" "$cons" "$text"
+    "$BUILD/phoneme2csm.exe" --data "$DATA" --lang "$lang" --text "$text" --cons "$cons" \
+        -o "$base.vgm" >/dev/null || return 1
+    ./refs/libvgm/build/bin/vgm2wav.exe --fade 0 --loops 1 "$base.vgm" "$base.wav" >/dev/null 2>&1
+    "$BUILD/wavcheck.exe" "$base.wav" "$base.csv" | grep -E '^(FAIL|RESULT|level)'
 }
 
 run_txt() {
-    local file="$1" name="$2" lang="${3:-cmn}"
-    printf '\n=== %s [txt] %s\n' "$name" "$file"
-    "$BUILD/phoneme2csm.exe" --data "$DATA" --lang "$lang" --txt "$file" \
-        -o "$OUT/$name.vgm" >/dev/null || return 1
-    ./refs/libvgm/build/bin/vgm2wav.exe --fade 0 --loops 1 \
-        "$OUT/$name.vgm" "$OUT/$name.wav" >/dev/null 2>&1
-    "$BUILD/wavcheck.exe" "$OUT/$name.wav" "$OUT/$name.csv" | grep -E '^(FAIL|RESULT)'
+    local file="$1" name="$2" lang="${3:-cmn}" cons="${4:-noise}"
+    local sfx; sfx=$(suffix_for "$cons")
+    local base="$OUT/$name$sfx"
+    printf '\n=== %s [txt/%s] %s\n' "$name" "$cons" "$file"
+    "$BUILD/phoneme2csm.exe" --data "$DATA" --lang "$lang" --txt "$file" --cons "$cons" \
+        -o "$base.vgm" >/dev/null || return 1
+    ./refs/libvgm/build/bin/vgm2wav.exe --fade 0 --loops 1 "$base.vgm" "$base.wav" >/dev/null 2>&1
+    "$BUILD/wavcheck.exe" "$base.wav" "$base.csv" | grep -E '^(FAIL|RESULT|level)'
 }
 
-if [ "${1:-}" = "mix" ]; then
-    run_txt "${2:-out/mix.txt}" "${3:-mixed}" "${4:-cmn}"
-    exit $?
-fi
+run_intro() {
+    local cons="${1:-noise}"
+    local sfx; sfx=$(suffix_for "$cons")
+    mkdir -p out/intro
+    # 日文用假名写法：espeak 的 -v ja 读片假名外来词会走错音
+    local zh="这个项目让 CSM 真正说出话来。我们接入开源音素合成器来驱动它。"
+    local en="This project makes the CSM speak. An open source phoneme synthesizer drives it."
+    local ja="このぷろじぇくとは、えふえむちっぷの CSM を うごかします。おーぷんそーすの おんそがっせいきで、こえを だします。"
+    local pair
+    for pair in "cmn|$zh|intro_zh" "en|$en|intro_en" "ja|$ja|intro_ja"; do
+        IFS='|' read -r lang text name <<< "$pair"
+        printf '\n=== %s [%s/%s]\n' "$name" "$lang" "$cons"
+        "$BUILD/phoneme2csm.exe" --data "$DATA" --lang "$lang" --text "$text" --cons "$cons" \
+            -o "out/intro/$name$sfx.vgm" >/dev/null || return 1
+        ./refs/libvgm/build/bin/vgm2wav.exe --fade 0 --loops 1 \
+            "out/intro/$name$sfx.vgm" "out/intro/$name$sfx.wav" >/dev/null 2>&1
+        "$BUILD/wavcheck.exe" "out/intro/$name$sfx.wav" "out/intro/$name$sfx.csv" |
+            grep -E '^(FAIL|RESULT|level)'
+    done
+}
 
-if [ $# -ge 2 ]; then
-    run_one "$1" "$2" "${3:-adhoc}"
-    exit $?
-fi
+run_default() {
+    local cons
+    for cons in "$@"; do
+        run_one cmn "你好世界"     zh_nihaoshijie "$cons"
+        run_one cmn "中文语音合成" zh_hecheng     "$cons"
+        run_one en  "hello world"  en_hello      "$cons"
+        run_one en  "synthetic speech from a chip" en_sentence "$cons"
+        run_one ja  "こんにちは"    ja_konnichiwa "$cons"
+        run_one ja  "これはテストです" ja_sentence "$cons"
 
-run_one cmn "你好世界"     zh_nihaoshijie
-run_one cmn "中文语音合成" zh_hecheng
-run_one en  "hello world"  en_hello
-run_one en  "synthetic speech from a chip" en_sentence
-run_one ja  "こんにちは"    ja_konnichiwa
-run_one ja  "これはテストです" ja_sentence
+        # 中英日混写在同一个文件里（每段用自己的声库）
+        printf '你好世界\nhello world\nこんにちは\n' > "$OUT/_mix.txt"
+        run_txt "$OUT/_mix.txt" mixed cmn "$cons"
+    done
+}
 
-# 中英日混写在同一个文件里（每段用自己的声库）
-printf '你好世界\nhello world\nこんにちは\n' > out/espeak/_mix.txt
-run_txt out/espeak/_mix.txt mixed
+case "${1:-}" in
+    "")
+        run_default noise fb
+        ;;
+    noise|fb|off)
+        run_default "$1"
+        ;;
+    mix)
+        run_txt "${2:-out/mix.txt}" "${3:-mixed}" "${4:-cmn}" "${5:-noise}"
+        ;;
+    intro)
+        run_intro "${2:-noise}"
+        ;;
+    *)
+        run_one "$1" "$2" "${3:-adhoc}" "${4:-noise}"
+        ;;
+esac

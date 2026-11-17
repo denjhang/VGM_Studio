@@ -24,6 +24,7 @@
 #ifndef VGMSTUDIO_ESPEAK_DATA_H_
 #define VGMSTUDIO_ESPEAK_DATA_H_
 
+#include <algorithm>
 #include <cmath>
 #include <cstdint>
 #include <cstdio>
@@ -69,6 +70,18 @@ struct WaveInfo {
     uint32_t bytes = 0;  // 数据字节数
     double peak = 0.0;   // 峰值 / 32768
     double rms = 0.0;    // 有效值 / 32768
+};
+
+// 一个 WAV 的谱形状（用来给"无噪声擦音"布置 CSM 的 4 路自适应通道点位）。
+//   e10/e50/e90 : 累计能量到 10% / 50% / 90% 的频率（Hz），是带宽的稳健描述
+//   flat        : 100..12000 Hz 的谱平坦度（0 = 纯音，1 = 白噪声）
+// 计算方法见 Spectrum()。用分位点而不是"几个谱峰"，因为擦音本来就没有峰。
+struct WaveBand {
+    bool ok = false;
+    double e10 = 0.0;
+    double e50 = 0.0;
+    double e90 = 0.0;
+    double flat = 0.0;
 };
 
 struct Phoneme {
@@ -256,6 +269,14 @@ public:
         return ReadWave(r.addr);
     }
 
+    // 音素 WAV 的谱形状（无 WAV 时 ok=false）
+    WaveBand WaveSpectrum(int table, int i) const {
+        Phoneme p = ReadPhoneme(table, i);
+        SoundRef r = FindSound(p.program, true);
+        if (!r.valid) return {};
+        return Spectrum(r.addr);
+    }
+
     // WAV 块（synthesize.c:236-240 DoSample2）：
     //   p[0..1] = 数据字节数（LE），p[2] = scale（0 = 16 bit），p[3] 起是采样
     // 这里只算峰值与有效值，用来给"这个擦音到底该多响"提供源码级依据。
@@ -289,6 +310,84 @@ public:
         return w;
     }
 
+    // 一个 WAV 的谱形状：累计能量分位点 + 平坦度。
+    // ★ 只读 espeak 的数据，不做任何"猜测"。数据用来给合成侧定"这条擦音的
+    //   能量该从哪 Hz 起到哪 Hz 止"，替代原来"一律用 ch7 噪声"的粗放做法。
+    WaveBand Spectrum(size_t addr) const {
+        WaveBand b;
+        if (addr + 4 > phondata_.size()) return b;
+        const uint8_t scale = phondata_[addr + 2];
+        const uint32_t bytes = static_cast<uint32_t>(phondata_[addr]) |
+                               (static_cast<uint32_t>(phondata_[addr + 1]) << 8);
+        const size_t base = addr + 4;
+        if (bytes == 0 || base + bytes > phondata_.size()) return b;
+
+        std::vector<double> x;
+        x.reserve(bytes);
+        if (scale == 0) {
+            for (size_t i = 0; i + 1 < bytes; i += 2)
+                x.push_back(static_cast<int16_t>(phondata_[base + i] |
+                                                 (phondata_[base + i + 1] << 8)) /
+                            32768.0);
+        } else {
+            for (size_t i = 0; i < bytes; i++)
+                x.push_back(static_cast<int8_t>(phondata_[base + i]) * scale / 32768.0);
+        }
+        if (x.size() < 64) return b;
+        const double rate = samplerate() > 0 ? static_cast<double>(samplerate()) : 22050.0;
+
+        // 只用后半段（避开起止的淡入淡出）；窗长随样本数退到 256 点也照算
+        // —— 1.2 ms 的 /k/ burst 只有 130 个样本，早先的门槛（<256 直接放弃）
+        // 会让 /h/ /k/ 这类短促辅音拿不到谱形，无噪声模式下就变成哑音。
+        const size_t from = x.size() / 4;
+        size_t n = 1024;
+        while (n * 2 <= (x.size() - from) && n < 8192) n *= 2;
+        if (n > (x.size() - from)) n = 64;
+        std::vector<double> acc(n / 2, 0.0);
+        std::vector<double> re(n), im(n);
+        int used = 0;
+        for (size_t s = from; s + n <= x.size(); s += n / 2) {
+            for (size_t i = 0; i < n; i++) {
+                re[i] = x[s + i] * (0.5 - 0.5 * std::cos(2.0 * kPi_ * i / (n - 1)));
+                im[i] = 0.0;
+            }
+            FftInPlace(&re, &im);
+            for (size_t i = 0; i < n / 2; i++) acc[i] += re[i] * re[i] + im[i] * im[i];
+            used++;
+        }
+        if (!used) return b;
+
+        const double bin_hz = rate / static_cast<double>(n);
+        double tot = 0.0;
+        for (size_t i = 1; i < acc.size(); i++) {
+            const double f = static_cast<double>(i) * bin_hz;
+            if (f >= 100.0 && f <= 12000.0) tot += acc[i];
+        }
+        if (tot <= 0.0) return b;
+        double run = 0.0;
+        std::vector<double> q;
+        double qsum = 0.0;
+        for (size_t i = 1; i < acc.size(); i++) {
+            const double f = static_cast<double>(i) * bin_hz;
+            if (f < 100.0) continue;
+            if (f > 12000.0) break;
+            run += acc[i];
+            if (b.e10 == 0.0 && run >= 0.10 * tot) b.e10 = f;
+            if (b.e50 == 0.0 && run >= 0.50 * tot) b.e50 = f;
+            if (b.e90 == 0.0 && run >= 0.90 * tot) b.e90 = f;
+            q.push_back(acc[i] + 1e-30);
+            qsum += acc[i];
+        }
+        if (!q.empty()) {
+            double lg = 0.0;
+            for (double v : q) lg += std::log(v);
+            const double am = qsum / static_cast<double>(q.size());
+            b.flat = am > 0.0 ? std::exp(lg / static_cast<double>(q.size())) / am : 0.0;
+        }
+        b.ok = b.e10 > 0.0 && b.e50 > 0.0 && b.e90 > 0.0;
+        return b;
+    }
+
     Seq ReadSeq(size_t addr) const {
         Seq s;
         if (addr + 4 > phondata_.size()) return s;
@@ -311,6 +410,36 @@ public:
     }
 
 private:
+    static constexpr double kPi_ = 3.14159265358979323846;
+
+    static void FftInPlace(std::vector<double>* re, std::vector<double>* im) {
+        const size_t n = re->size();
+        for (size_t i = 1, j = 0; i < n; i++) {
+            size_t bit = n >> 1;
+            for (; j & bit; bit >>= 1) j ^= bit;
+            j ^= bit;
+            if (i < j) {
+                std::swap((*re)[i], (*re)[j]);
+                std::swap((*im)[i], (*im)[j]);
+            }
+        }
+        for (size_t len = 2; len <= n; len <<= 1) {
+            const double ang = -2.0 * kPi_ / static_cast<double>(len);
+            for (size_t i = 0; i < n; i += len) {
+                for (size_t k = 0; k < len / 2; k++) {
+                    const double wr = std::cos(ang * k), wi = std::sin(ang * k);
+                    const double ur = (*re)[i + k], ui = (*im)[i + k];
+                    const double vr = (*re)[i + k + len / 2] * wr - (*im)[i + k + len / 2] * wi;
+                    const double vi = (*re)[i + k + len / 2] * wi + (*im)[i + k + len / 2] * wr;
+                    (*re)[i + k] = ur + vr;
+                    (*im)[i + k] = ui + vi;
+                    (*re)[i + k + len / 2] = ur - vr;
+                    (*im)[i + k + len / 2] = ui - vi;
+                }
+            }
+        }
+    }
+
     struct TableRef {
         size_t off;  // PHONEME_TAB 数组在 phontab 里的偏移
         int n;
