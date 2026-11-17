@@ -132,6 +132,12 @@ add_executable(csm2vgm src/cli/csm2vgm.cpp)
 # WAV 有效性自检：自己解 RIFF、自己做 FFT，只用标准库。
 add_executable(wavcheck src/cli/wavcheck.cpp)
 
+# espeak-ng 已编译语音数据（phontab/phonindex/phondata）→ 音素表 + 帧序列 CSV。
+add_executable(espk_dump src/cli/espk_dump.cpp)
+
+# espeak-ng 音素串 / 帧数据 → YM2151 CSM VGM（中/英/日）。只用标准库。
+add_executable(phoneme2csm src/cli/phoneme2csm.cpp)
+
 # 宏引擎单元测试（纯内存，无外部文件）
 add_executable(macro_test tests/macro_engine_test.cpp)
 target_link_libraries(macro_test PRIVATE vgmcore furnace_fui)

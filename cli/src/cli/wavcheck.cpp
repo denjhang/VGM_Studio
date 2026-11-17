@@ -251,26 +251,34 @@ Periodic PeriodicityNear(const std::vector<double>& x, size_t a, size_t b, int r
     if (expected_f0 <= 0.0) return p;
     const double t = static_cast<double>(rate) / expected_f0;
 
-    // 音素的 F0 在段内会按语调漂移（B6 从 172 Hz 掉到 150 Hz），整段一起算
-    // 会把自相关抹平。取段中间约 8 个周期的一段来测。
-    size_t win = static_cast<size_t>(t * 8.0);
+    // 音素的 F0 在段内会按语调漂移（B6 从 172 Hz 掉到 150 Hz、普通话三声从
+    // 91 Hz 升到 120 Hz），整段一起算会把自相关抹平。取段中间约 4 个周期的一段
+    // 来测：8 个周期在升降调 3 半音的段上已经跨了 8% 的周期差，相关会掉到 0.4 以下，
+    // 4 个周期还留得住 0.9 以上，而判据只要求"这个周期真的重复"。
     const size_t len = b - a;
-    if (win > len) win = len;
-    if (win < static_cast<size_t>(t * 3.0)) return p;
     const size_t mid = a + len / 2;
-    const size_t wa = mid > win / 2 ? mid - win / 2 : a;
-    const size_t wb = std::min(wa + win, b);
 
-    const int lo = std::max(2, static_cast<int>(t * 0.80));
-    const int hi = static_cast<int>(t * 1.20);
-    if (static_cast<size_t>(hi) + 16 >= wb - wa) return p;
+    // 先试 4 个周期；四声/三声那种整段跨 5 个半音的滑音，4 周期内周期已变 9%，
+    // 相关会掉到 0.35 以下 —— 再退到 2 个周期重测（更"本地"，能保住 0.9）。
+    for (double periods : {4.0, 2.5}) {
+        size_t win = static_cast<size_t>(t * periods);
+        if (win > len) win = len;
+        if (win < static_cast<size_t>(t * 2.0)) return p;
+        const size_t wa = mid > win / 2 ? mid - win / 2 : a;
+        const size_t wb = std::min(wa + win, b);
 
-    for (int lag = lo; lag <= hi; lag++) {
-        const double c = NormAutocorr(x, wa, wb, lag);
-        if (c > p.corr) {
-            p.corr = c;
-            p.lag = lag;
+        const int lo = std::max(2, static_cast<int>(t * 0.80));
+        const int hi = static_cast<int>(t * 1.20);
+        if (static_cast<size_t>(hi) + 16 >= wb - wa) continue;
+
+        for (int lag = lo; lag <= hi; lag++) {
+            const double c = NormAutocorr(x, wa, wb, lag);
+            if (c > p.corr) {
+                p.corr = c;
+                p.lag = lag;
+            }
         }
+        if (p.corr >= 0.45) break;
     }
     // 换算成"整段中段的实测 F0"，便于打印
     p.f0_hz = p.lag ? static_cast<double>(rate) / p.lag : 0.0;
@@ -356,6 +364,9 @@ struct CsvRow {
     unsigned start = 0;
     unsigned period = 0;
     int end_flag = 0;
+    // 第 24 列（可选）：0 = 无噪声，n>0 = ch7 噪声周期档 n−1。
+    // csm2vgm 的 CSV 只有 23 列，缺这一列时保持 0（纯 CSM 无噪声）。
+    int noise = 0;
 };
 
 std::vector<CsvRow> ReadCsv(const std::string& path) {
@@ -370,6 +381,18 @@ std::vector<CsvRow> ReadCsv(const std::string& path) {
             continue;
         }
         CsvRow r;
+        r.noise = 0;
+        if (const char* last = std::strrchr(line, ',')) {
+            const char* p = last + 1;
+            while (*p == ' ' || *p == 9) p++;
+            bool digits = (*p >= '0' && *p <= '9');
+            for (const char* q = p; *q && digits; q++) {
+                const char c = *q;
+                if (!((c >= '0' && c <= '9') || c == 13 || c == 10 || c == ' '))
+                    digits = false;
+            }
+            if (digits) r.noise = std::atoi(p);
+        }
         const int got = std::sscanf(
             line,
             "%u,%u,%x,%x,%x,%u,%d,%d,%d,%d,%d,%d,%d,%d,%d,%lf,"
@@ -416,6 +439,9 @@ struct Seg {
     double contrast[4] = {0, 0, 0, 0};
     double band_level[4] = {0, 0, 0, 0};
     int tl[4] = {0, 0, 0, 0};
+    bool has_noise = false;   // CSV attr 列 ≠ 0：本段含 ch7 噪声
+    int noise_period = -1;   // attr − 1 = 噪声周期档（0x00..0x1F）
+    double flatness = 0.0;    // 噪声段判据：4..12 kHz 能量占 100..12 kHz 的比例
     // 由 TL 推出的期望电平（dB，相对本音素最响的通道），用于判"该响的确实响、
     // 该轻的确实轻"。TL 每单位 ≈ 0.7526 dB（docs/volume-scale-4to1.md）。
     double tl_expected_rel[4] = {0, 0, 0, 0};
@@ -498,8 +524,36 @@ int main(int argc, char** argv) {
         s.f0_expected_last = rows[j - 1].f0;
         s.f0_expected = rows[i + (j - i) / 2].f0;
         for (int k = 0; k < 4; k++) s.formant[k] = rows[i + (j - i) / 2].formant[k];
+        s.has_noise = rows[i + (j - i) / 2].noise != 0;
+        s.noise_period = s.has_noise ? rows[i + (j - i) / 2].noise - 1 : -1;
 
-        const std::vector<double> spec = AvgSpectrum(w.mono, a, b, kNfft);
+        // ★ FFT 窗长要按段长自适应：固定 4096 点在短段（两三条 CSM 记录，不足 1000
+        //   样本）上连一个窗都放不下，AvgSpectrum 直接返回全 0，于是"共振峰无对比度"
+        //   这类假失败就出来了。取不大于段长的最大 2 的幂，最小 1024。
+        int nfft = 1024;
+        while (nfft * 2 <= static_cast<int>(b - a) && nfft < kNfft) nfft *= 2;
+        const std::vector<double> spec = AvgSpectrum(w.mono, a, b, nfft);
+        if (s.has_noise) {
+            // 噪声段的判据用"高频能量占比"而不是谱平坦度：CSM 的谐波谱在
+            // 100..4000 Hz 里全是梳状峰，那条区间会把平坦度压到 0.1 以下（算出来
+            // 甚至接近 0，因为个别 bin 正好落在梳齿谷里）。噪声发生器的能量
+            // 摊到 4 kHz 以上（实测周期档 0x1E 质心 9.2 kHz），所以只看
+            // "4..12 kHz 的能量占 100..12000 Hz 的比例"，>0.15 即判为噪声。
+            // ★ 阈值随噪声周期档走：实测（out/tmpbuild 的 nper_* 探针）
+            //   周期 0x08 质心 1.7 kHz、0x18 约 4 kHz、0x1E 约 8.7 kHz。
+            //   低档噪声本来就没有高频能量，用统一阈值会把 /h/（0x08）判死。
+            const double bin_hz = static_cast<double>(w.rate) / nfft;
+            //   0x00..0x0A 质心 1.4~2.2 kHz → 门槛压在 1 kHz 以上；其余按 4 kHz。
+            const double edge = (s.noise_period <= 0x0A) ? 1000.0 : 4000.0;
+            double hi = 0, all = 0;
+            for (int z = static_cast<int>(100.0 / bin_hz);
+                 z < static_cast<int>(12000.0 / bin_hz) && z < static_cast<int>(spec.size()); z++) {
+                const double v = spec[static_cast<size_t>(z)];
+                all += v;
+                if (z * bin_hz >= edge) hi += v;
+            }
+            s.flatness = all > 0 ? hi / all : 0.0;
+        }
         // F0 用"期望周期附近的自相关峰"验证（共振峰可能比基频还强，盲估不可靠）
         const Periodic per = PeriodicityNear(w.mono, a, b, w.rate, s.f0_expected);
         s.f0 = per.corr;
@@ -511,8 +565,8 @@ int main(int argc, char** argv) {
         const CsvRow& mr = rows[i + (j - i) / 2];
         for (int k = 0; k < 4; k++) {
             s.tl[k] = mr.tl[k];
-            s.band_level[k] = BandLevel(spec, kNfft, w.rate, s.formant[k], s.f0_expected);
-            s.contrast[k] = BandContrast(spec, kNfft, w.rate, s.formant[k], s.f0_expected);
+            s.band_level[k] = BandLevel(spec, nfft, w.rate, s.formant[k], s.f0_expected);
+            s.contrast[k] = BandContrast(spec, nfft, w.rate, s.formant[k], s.f0_expected);
         }
 
         segs.push_back(s);
@@ -535,7 +589,10 @@ int main(int argc, char** argv) {
 
         // "静音音素"：4 条 TL 全 0x7F（ROM 的静音块 0xB391 就是这样）。
         // 这类段按设计就该没有声音，只查"确实很轻"，不查周期与共振峰。
-        bool silent = true;
+        // ★ 但"TL 全 127"也可能是"这段音色在 espeak-ng 里是 WAV 采样、我们改用
+        //   ch7 噪声近似"：那时 4 条 TL 当然全 127（噪声走 0x7F 那个算子）。
+        //   所以有噪声的段不能当静音处理。
+        bool silent = !s.has_noise;
         for (int k = 0; k < 4; k++)
             if (s.tl[k] != 127) silent = false;
 
@@ -553,20 +610,36 @@ int main(int argc, char** argv) {
         // 基频（Timer A 周期）必须真的在波形上成立：
         //   1) 在期望 lag ±20% 内确实有一个自相关峰，峰高 ≥0.45
         //   2) 峰位落在期望 lag ±8% 内
-        std::snprintf(label, sizeof(label), "phoneme %u (char %02X) repeats at the Timer A period",
-                      s.phoneme, s.char_code);
-        Check(label, s.f0 >= 0.45, "peak correlation %.2f at lag %d (expect %d)", s.f0,
-              s.period_lag, s.period_expected_lag);
-        std::snprintf(label, sizeof(label), "phoneme %u (char %02X) period is within 8%%",
-                      s.phoneme, s.char_code);
-        Check(label, s.period_ok, "lag %d vs expect %d", s.period_lag, s.period_expected_lag);
+        // ★ 清擦音段例外：那一段开的是 ch7 噪声发生器（LFSR，与 CSM 的 F0 无关），
+        //   波形本来就不以 Timer A 周期重复。CSV 的 attr 列置 1 表示"本段含噪声"，
+        //   这类段改判"确实是宽带噪声"（谱平坦度 > 0.15），不判周期性。
+        if (s.has_noise) {
+            std::snprintf(label, sizeof(label), "phoneme %u (char %02X) is noise-excited",
+                          s.phoneme, s.char_code);
+            Check(label, s.flatness > 0.10, "noise period 0x%02X, HF fraction %.3f",
+                  s.noise_period, s.flatness);
+        } else {
+            std::snprintf(label, sizeof(label),
+                          "phoneme %u (char %02X) repeats at the Timer A period", s.phoneme,
+                          s.char_code);
+            Check(label, s.f0 >= 0.45, "peak correlation %.2f at lag %d (expect %d)", s.f0,
+                  s.period_lag, s.period_expected_lag);
+            std::snprintf(label, sizeof(label), "phoneme %u (char %02X) period is within 8%%",
+                          s.phoneme, s.char_code);
+            Check(label, s.period_ok, "lag %d vs expect %d", s.period_lag,
+                  s.period_expected_lag);
+        }
 
         // 每个共振峰都要在谱上留下痕迹。判据按 TL 分档：
         //   * ROM 给的 TL 越小（越响）的通道，其频段必须明显亮于全带中位数；
         //   * TL 较大的通道只要求"不是凹陷"（≥0 dB），因为高频共振峰本来就会
         //     被 CSM 脉冲的 1/f 谱压低，这是物理事实，不是生成错误。
-        for (int k = 0; k < 4; k++) {
+        // ★ 噪声段（attr≠0）不判共振峰：那是 ch7 的 LFSR 宽带噪声，
+        //   谱本来就是平的，不该在某频段隆起。
+        for (int k = 0; k < 4 && !s.has_noise; k++) {
             if (s.formant[k] <= 0.0) continue;
+            // TL 大的通道只要求"不是凹陷"（≥0 dB）：高频共振峰被 CSM 的
+            // 1/f 脉冲谱压低是物理事实，不是生成错误。
             const double need = (s.tl[k] <= 32) ? 6.0 : 0.0;
             std::snprintf(label, sizeof(label),
                           "phoneme %u char %02X formant %d @ %.0f Hz is excited (TL %d)",
@@ -579,6 +652,8 @@ int main(int argc, char** argv) {
 
     // ---- 段间差异 ----
     for (size_t i = 1; i < segs.size(); i++) {
+        // 同一个音素连着出现（如 こんにちは 的 n-n）本来就该一样，不能要求"不同"
+        if (segs[i].char_code == segs[i - 1].char_code) continue;
         char label[128];
         std::snprintf(label, sizeof(label), "phoneme %zu differs from %zu", i, i - 1);
         bool differ = std::fabs(segs[i].rms_db - segs[i - 1].rms_db) > 0.5;

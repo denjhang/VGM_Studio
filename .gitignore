@@ -37,6 +37,8 @@ out/**
 # 探针产物只是诊断中间件，不入库
 out/**/probes/
 out/tmpbuild/
+# phoneme2csm 调外部 espeak-ng 时的临时文件
+out/espeak/_*
 
 # 系统
 .DS_Store
@@ -44,6 +46,7 @@ Thumbs.db
 
 # wavemml（denjhang 的逆向工程，独立仓库）整体排除，构建产物也不入库
 refs/wavemml/
+refs/espeak-ng/
 
 # CX5M 卡带 ROM 是他人版权作品，只留页面与指纹清单，二进制不入库
 refs/cx5m-csm/rom/*.rom
