@@ -33,6 +33,7 @@
 // 同时写同名 .csv：每条 CSM 记录的应然寄存器值，供 wavcheck 对照。
 
 #include <algorithm>
+#include <cmath>
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
@@ -206,20 +207,25 @@ DecodedFrame DecodeFrame(const Rom& rom, const uint8_t* f, uint8_t bias, uint8_t
     return d;
 }
 
+// ── KC → Hz ──────────────────────────────────────────────────────────────
+// ★ 音名阶梯从 C# 起步，不是从 C 起步。这是实测出来的：
+//   CSM 关、单通道纯正弦、过零计数（out/tmpbuild/kcs_*.wav → measure_kc）：
+//     KC 0x40 → 276 Hz, 0x42 → 312, 0x44 → 330, 0x46 → 369, 0x48 → 393,
+//        0x4A → 441 (= A4), 0x4C → 465, 0x4E → 522 (= C5)
+//   0x4A = 440 说明低四位 0x0A 就是 A ⇒ 0x00 = C#、0x0E = 下一八度的 C。
+//   按 C 起步的老公式把每个音都算低一个半音（0x40 会成 261.6 Hz，实际 276）。
+//   libvgm 的 phaseinc_rom 与 ymfm 的 Viens 表在这一点上与实测一致。
 double KcToHz(uint8_t kc) {
-    static const int kNote[12] = {0, 1, 2, 4, 5, 6, 8, 9, 10, 12, 13, 14};
-    static const double kSemi[12] = {1.0,        1.05946309, 1.12246205, 1.18920712,
-                                     1.25992105, 1.33483985, 1.41421356, 1.49830708,
-                                     1.58740105, 1.68179283, 1.78179744, 1.88774863};
-    int oct = (kc >> 4) & 7;
-    int code = kc & 0x0F;
-    for (int i = 0; i < 12; i++)
-        if (kNote[i] == code) {
-            double f = 261.6255653;
-            for (int j = 0; j < oct - 4; j++) f *= 2.0;
-            for (int j = 0; j < 4 - oct; j++) f /= 2.0;
-            return f * kSemi[i];
-        }
+    static const int kCode[12] = {0x00, 0x01, 0x02, 0x04, 0x05, 0x06,
+                                  0x08, 0x09, 0x0A, 0x0C, 0x0D, 0x0E};
+    const int oct = (kc >> 4) & 7;
+    const int code = kc & 0x0F;
+    for (int i = 0; i < 12; i++) {
+        if (kCode[i] != code) continue;
+        // 0x0E 是"下一八度的 C"，所以半音数 +1；绝对半音以 C4(=48) 为基准。
+        const int abs_semi = oct * 12 + i + 1;
+        return 261.6255653 * std::pow(2.0, (abs_semi - 48) / 12.0);
+    }
     return 0.0;
 }
 

@@ -36,6 +36,7 @@ out/**
 !out/**/README.md
 # 探针产物只是诊断中间件，不入库
 out/**/probes/
+out/tmpbuild/
 
 # 系统
 .DS_Store
