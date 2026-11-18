@@ -88,6 +88,38 @@ struct WaveBand {
     double band[4] = {0, 0, 0, 0};     // 四路相对能量（dB ≤ 0）
 };
 
+// 一条语调记录（espeak-ng-data/intonations，68 字节一条，见 synthesize.h 的 TUNE）。
+// 偏移按结构体顺序逐字节读出：
+//    24/25 prehead_start/end      26..29 stressed_env/drop, secondary_drop, unstressed_shape
+//    30    onset                  31/32 head_start/end   33 head_last   34/35 steps/extend
+//    36..41 unstr_start/end[3]（onset / head / last）
+//    42..44 nucleus0 env/max/min  45..47 nucleus1 env/max/min   48/49 tail_start/end
+// ★ 这些数是 **0..255 的 pitch 单位**，不是 Hz —— 由 SetPitch2()（wavegen.c:1150）
+//   换算成 Hz，公式见 phoneme2csm.cpp 的 kPitchUnitBaseHz/kPitchUnitHz。
+struct Tune {
+    std::string name;
+    int prehead_start = 0;
+    int prehead_end = 0;
+    int stressed_env = 0;
+    int stressed_drop = 0;
+    int secondary_drop = 0;
+    int onset = 255;
+    int head_start = 0;
+    int head_end = 0;
+    int head_last = 255;
+    int head_max_steps = 0;
+    int unstr_start[3] = {0, 0, 0};
+    int unstr_end[3] = {0, 0, 0};
+    int nuc0_env = 0;
+    int nuc0_max = 0, nuc0_min = 0;
+    int nuc1_env = 0;
+    int nuc1_max = 0, nuc1_min = 0;
+    int tail_start = 0, tail_end = 0;
+};
+
+// pitch 包络长度：LoadEnvelope/LoadEnvelope2 都写 ENV_LEN=128 字节（synthesize.h:452）
+static const size_t kEnvLen = 128;
+
 struct Phoneme {
     uint32_t mnemonic = 0;
     uint32_t phflags = 0;
@@ -398,6 +430,21 @@ public:
         //   不强制的话四路会挤在同一个半音上。
         double lo = std::max(120.0, b.e10);
         double hi = std::min(9000.0, b.e90);
+        // ★ KC 的上限是 4.19 kHz（oct 7 的 B）。/s/ 的 e10..e90 是 4264…7903 Hz，
+        //   四路会被全部夹到上限、变成"四个一模一样的高音"——整条 /s/ 塌成
+        //   一个 4.19 kHz 的哨音，谱上没有四路布点（wavcheck 的周期相关性也掉到 0.43）。
+        //   处理办法是 **保比例压缩** 而不是整体平移：把上沿压到 4.19 kHz，
+        //   下沿按原来的带宽比例反推（lo = hi·e10/e90）。
+        //     /s/  4264…7903 → 2262…4190      /S/ 2444…6105 → 1676…4190
+        //     /f/  1475…8215 →  752…4190      /h/ 不用压
+        //   这样 /s/ 的下沿仍在 2.2 kHz 以上（"嘶"），/f/ 仍是最宽的一条，
+        //   相对关系与 espeak 的原始谱一致。
+        constexpr double kKcCeilingHz = 4190.0;
+        if (hi > kKcCeilingHz) {
+            const double ratio = hi / lo;
+            hi = kKcCeilingHz;
+            lo = std::max(120.0, hi / std::max(1.05, ratio));
+        }
         if (hi < lo * 2.0) hi = lo * 2.0;
         for (int k = 0; k < 4; k++) {
             const double u = (k + 0.5) / 4.0;
@@ -419,8 +466,86 @@ public:
         return b;
     }
 
-    Seq ReadSeq(size_t addr) const {
-        Seq s;
+    // ── 语调表（espeak-ng-data/intonations）──────────────────────────────
+    // 68 字节一条，n_tunes = 文件长度 / sizeof(TUNE)（synthdata.c:129）。
+    // 非声调语言（en/ja）的音高**只**来自这张表 + CalcPitches()，我们拿它
+    // 复现 espeak 自己的句调；声调语言（cmn）走 CalcPitches_Tone()，
+    // 每个字的音高来自 Tone() 的 pitch 包络（见 PitchEnv），不是这张表。
+    bool LoadIntonations(const std::string& dir) {
+        std::vector<uint8_t> b;
+        if (!ReadAll(dir + "/intonations", &b)) return false;
+        const size_t kTuneSize = 68;
+        for (size_t o = 0; o + kTuneSize <= b.size(); o += kTuneSize) {
+            Tune t;
+            const char* nm = reinterpret_cast<const char*>(&b[o]);
+            t.name.assign(nm, strnlen(nm, 12));
+            t.prehead_start = b[o + 24];
+            t.prehead_end = b[o + 25];
+            t.stressed_env = b[o + 26];
+            t.stressed_drop = b[o + 27];
+            t.secondary_drop = b[o + 28];
+            t.onset = b[o + 30];
+            t.head_start = b[o + 31];
+            t.head_end = b[o + 32];
+            t.head_last = b[o + 33];
+            t.head_max_steps = b[o + 34];
+            for (int k = 0; k < 3; k++) {
+                t.unstr_start[k] = static_cast<int8_t>(b[o + 36 + k]);
+                t.unstr_end[k] = static_cast<int8_t>(b[o + 39 + k]);
+            }
+            t.nuc0_env = b[o + 42];
+            t.nuc0_max = b[o + 43];
+            t.nuc0_min = b[o + 44];
+            t.nuc1_env = b[o + 45];
+            t.nuc1_max = b[o + 46];
+            t.nuc1_min = b[o + 47];
+            t.tail_start = b[o + 48];
+            t.tail_end = b[o + 49];
+            tunes_.push_back(t);
+        }
+        return !tunes_.empty();
+    }
+    const std::vector<Tune>& tunes() const { return tunes_; }
+    int tune_index(const std::string& name) const {
+        for (size_t i = 0; i < tunes_.size(); i++)
+            if (tunes_[i].name == name) return static_cast<int>(i);
+        return -1;
+    }
+
+    // 音素的 pitch 包络（Tone(...) / PitchEnv(...) 里那个文件，128 字节 0..255）。
+    // 编译时 LoadEnvelope2 已经把 ENVELOPE 文本插值成 128 个字节，这里直接读。
+    // ★ 包络第 i 项是 0..255 的 pitch 单位，配合 pitch1/pitch2 决定这一段的音高曲线
+    //   （见 SetPitch/SetPitch2 与 DoPitch）。
+    std::vector<uint8_t> PitchEnv(uint16_t program) const {
+        std::vector<uint8_t> out;
+        if (program == 0) return out;
+        const size_t nwords = phonindex_.size() / 2;
+        size_t i = program;
+        int depth = 0;
+        for (int guard = 0; guard < 8192; guard++) {
+            if (i >= nwords) break;
+            const unsigned instn = U16(phonindex_, i * 2);
+            const unsigned hi = instn >> 12;
+            const unsigned lo = (instn >> 8) & 0xf;
+            if (hi == 9 && lo == 2) {  // i_PITCHENV
+                if (i + 1 >= nwords) break;
+                const size_t addr = ((instn & 0xf) << 16) + U16(phonindex_, (i + 1) * 2);
+                if (addr + kEnvLen <= phondata_.size())
+                    out.assign(phondata_.begin() + addr, phondata_.begin() + addr + kEnvLen);
+                return out;
+            }
+            if (hi == 9 && lo == 1 && i + 1 < nwords && depth < 4) {
+                i = ((instn & 0xf) << 16) + U16(phonindex_, (i + 1) * 2);
+                depth++;
+                continue;
+            }
+            if (instn == 0x0001) break;
+            i += static_cast<size_t>(NumInstnWords(i));
+        }
+        return out;
+    }
+
+    Seq ReadSeq(size_t addr) const {        Seq s;
         if (addr + 4 > phondata_.size()) return s;
         s.n_frames = phondata_[addr + 2];
         if (s.n_frames <= 0 || s.n_frames > 25) {
@@ -589,6 +714,7 @@ private:
     std::vector<uint8_t> phontab_, phonindex_, phondata_;
     std::vector<TableRef> tables_;
     std::vector<std::string> table_names_;
+    std::vector<Tune> tunes_;
 };
 
 }  // namespace espk

@@ -188,13 +188,16 @@ struct Token {
     int code = 0;
     std::string name;
     uint8_t type = 0;
-    uint8_t start_type = 0;  // 声调起点（espeak 的 0..100 刻度）
-    uint8_t end_type = 0;    // 声调终点
+    uint8_t start_type = 0;  // espeak 的 pitch 单位（0..255），Tone() 里的 min
+    uint8_t end_type = 0;    // 同上，Tone() 里的 max
     uint8_t std_length = 0;  // PHONEME_TAB.std_length：停顿是 mS/2，元音也是
+    uint8_t length_mod = 0;  // PHONEME_TAB.length_mod：查 length_mods 表的行/列
     int pause_ms = 0;        // >0 = 这是合成出来的"静音段"（标点引出的从句停顿）
+    bool is_clause = false;  // 这是 `-x` 输出里的换行 = 从句边界（要补标点停顿）
     bool has_tone = false;
     std::string tone_name;   // 声调标记本身（"1"/"2"/"3"/"4"/"214"…）
-    bool stressed = false;
+    uint16_t tone_program = 0;  // 声调音素在 phonindex 里的程序（取它的 pitch 包络）
+    int stress_level = 0;    // espeak 的 stresslevel：0 无标记 / 3 次重音(,) / 4 主重音(')
     bool newword = false;    // 该音素是词（中文里是"字"）的首音素
     bool tone_table = false; // 所在表是声调语言（cmn/yue/vi）
     int table = -1;          // 音素所在的表（可能来自 includes 链）
@@ -205,18 +208,151 @@ struct Seg {
     Token tok;
     double dur_ms = 0;
     double gap_ms = 0;       // 本段开始前的 prepause（静音），来自 espeak 的 prepause 表
-    double f0_start = 0;
-    double f0_mid = 0;
-    double f0_end = 0;
-    bool has_mid = false;
+    bool zero = false;       // 词边界（`_|`）：只参与语调/时长计算，不产生任何输出
+    bool clause = false;     // 从句边界（`-x` 的换行）：插标点停顿
     std::vector<espk::Frame> frames;
     bool wav_only = false;   // espeak 里这条音素只有 WAV、没有共振峰帧
     double wav_dbfs = -60.0; // 该 WAV 按 espeak 的增益链换算出的峰值 dBFS（有 WAV 时有效）
-    bool is_pause = false;    // 纯静音段（词边界、标点从句停顿）
+    bool is_pause = false;    // 纯静音段（标点从句停顿）
     // 这条 WAV 的谱形状（e10/e50/e90 + 平坦度）。只在 wav_only 时有意义：
-    // 无噪声方案要按它的 e10/e90 给 4 路自反馈通道布点。
+    // 无噪声方案要按它的 e10/e90 给四路自反馈通道布点。
     espk::WaveBand band;
+    espk::WaveInfo wav;       // WAV 块（长度/峰值），用来算 espeak 的擦音时长
+    // ── 由 espeak 的 CalcLengths / CalcPitches 端口算出来的结果 ───────────
+    int stress = 0;           // 0..7（8 = emphasized）
+    int amp = 20;             // espeak 的音量档（stress_amps[stress]）
+    int length_mod = 256;     // p->length：256 = 100%，帧长/擦音时长都乘它
+    std::vector<uint8_t> env; // 音高包络（128 × 0..255，espeak 的 pitch 单位）
+    int p1 = 55, p2 = 55;     // 包络两端对应的 pitch 单位（0..255）
+    double f0_start = 120;    // 段首/段尾的 F0（Hz），由包络端点换算，仅供打印与排版
+    double f0_end = 120;
 };
+
+// ── espeak 的语言级参数（逐条来自源码的表，不是拟合值）─────────────────────
+// stress_lengths / stress_amps：setlengths.c 的 CalcLengths 用它算元音时长与音量
+// lengthen_tonic / max_lengthmod：同上（tr_languages.c:297 与各语言分支）
+// length_mods / length_mods0：setlengths.c 的 length_mods_en / length_mods_en0
+// tunes：voice 文件的 `tunes` 行（en）或 `intonation N` → punct_to_tone[N]
+struct LangParams {
+    int stress_lengths[8] = {182, 140, 220, 220, 220, 240, 260, 280};
+    int stress_amps[8] = {18, 18, 20, 20, 20, 22, 22, 20};
+    int lengthen_tonic = 20;
+    int max_lengthmod = 500;
+    bool eoc_lengthen = true;   // !(stress_flags & S_NO_EOC_LENGTHEN)
+    const int* length_mods = nullptr;
+    const int* length_mods0 = nullptr;
+    int tune[6] = {0, 1, 2, 3, 0, 0};  // default_tunes（tr_languages.c:220）
+    bool tone_language = false;
+};
+
+// setlengths.c:750-777，逐字复制（10×10，行 = next2 的 length_mod，列 = next 的）
+const int kLengthModsEn[100] = {
+    100, 120, 100, 105, 100, 110, 110, 100,  95, 100,
+    105, 120, 105, 110, 125, 130, 135, 115, 125, 100,
+    105, 120,  75, 100,  75, 105, 120,  85,  75, 100,
+    105, 120,  85, 105,  95, 115, 120, 100,  95, 100,
+    110, 120,  95, 105, 100, 115, 120, 100, 100, 100,
+    105, 120, 100, 105,  95, 115, 120, 110,  95, 100,
+    105, 120, 100, 105, 105, 122, 125, 110, 105, 100,
+    105, 120, 100, 105, 105, 122, 125, 110, 105, 100,
+    105, 120,  95, 105, 100, 115, 120, 110, 100, 100,
+    100, 120, 100, 100, 100, 100, 100, 100, 100, 100};
+const int kLengthModsEn0[100] = {
+    100, 150, 100, 105, 110, 115, 110, 110, 110, 100,
+    105, 150, 105, 110, 125, 135, 140, 115, 135, 100,
+    105, 150,  90, 105,  90, 122, 135, 100,  90, 100,
+    105, 150, 100, 105, 100, 122, 135, 100, 100, 100,
+    105, 150, 100, 105, 105, 115, 135, 110, 105, 100,
+    105, 150, 100, 105, 105, 122, 130, 120, 125, 100,
+    105, 150, 100, 105, 110, 122, 125, 115, 110, 100,
+    105, 150, 100, 105, 105, 122, 135, 120, 105, 100,
+    105, 150, 100, 105, 105, 115, 135, 110, 105, 100,
+    100, 100, 100, 100, 100, 100, 100, 100, 100, 100};
+
+// 标点 → 语调组（tr_languages.c:328-336 的 punctuation_to_tone，只取前 6 行）
+//   行 = intonation_group，列 = 0 陈述 / 1 逗号 / 2 疑问 / 3 感叹
+const int kPunctToTone[6][6] = {
+    {0, 1, 2, 3, 0, 4},
+    {0, 1, 2, 3, 0, 4},
+    {5, 6, 2, 3, 0, 4},
+    {5, 7, 1, 3, 0, 4},
+    {8, 9, 10, 3, 0, 0},
+    {8, 8, 10, 3, 0, 0}};
+
+LangParams ParamsFor(const std::string& table) {
+    LangParams p;
+    p.length_mods = kLengthModsEn;
+    p.length_mods0 = kLengthModsEn0;
+    if (table == "cmn" || table == "yue" || table == "vi") {
+        // tr_languages.c:1668，stress_lengths_zh / stress_amps_zh
+        static const int len[8] = {230, 150, 230, 230, 230, 0, 240, 250};
+        static const int amp[8] = {22, 16, 22, 22, 22, 22, 22, 22};
+        for (int i = 0; i < 8; i++) { p.stress_lengths[i] = len[i]; p.stress_amps[i] = amp[i]; }
+        p.length_mods0 = p.length_mods;  // 不延长末音节
+        p.tone_language = true;
+        return p;
+    }
+    if (table == "en") {
+        static const int len[8] = {182, 140, 220, 220, 0, 0, 248, 275};
+        for (int i = 0; i < 8; i++) p.stress_lengths[i] = len[i];
+        return p;
+    }
+    // ja：voice 文件里只有 `intonation 4`，其余参数走默认
+    p.tune[0] = kPunctToTone[4][0];
+    p.tune[1] = kPunctToTone[4][1];
+    p.tune[2] = kPunctToTone[4][2];
+    p.tune[3] = kPunctToTone[4][3];
+    return p;
+}
+
+// ── 内置音高包络（intonation.c:65-209）───────────────────────────────────
+// 只搬我们真正用到的四个；其余索引回落到 fall。
+//   fall(0) / rise(2) 是线性斜坡（源码里就是 255*(i/127) 与它的反向，逐项复核过）
+//   frise(4) / frise2(6) 是硬编的曲线，逐字节照抄
+const uint8_t* BuiltinEnv(int ix) {
+    static const uint8_t kFall[128] = {
+        0xff, 0xfd, 0xfa, 0xf8, 0xf6, 0xf4, 0xf2, 0xf0, 0xee, 0xec, 0xea, 0xe8, 0xe6, 0xe4, 0xe2, 0xe0,
+        0xde, 0xdc, 0xda, 0xd8, 0xd6, 0xd4, 0xd2, 0xd0, 0xce, 0xcc, 0xca, 0xc8, 0xc6, 0xc4, 0xc2, 0xc0,
+        0xbe, 0xbc, 0xba, 0xb8, 0xb6, 0xb4, 0xb2, 0xb0, 0xae, 0xac, 0xaa, 0xa8, 0xa6, 0xa4, 0xa2, 0xa0,
+        0x9e, 0x9c, 0x9a, 0x98, 0x96, 0x94, 0x92, 0x90, 0x8e, 0x8c, 0x8a, 0x88, 0x86, 0x84, 0x82, 0x80,
+        0x7e, 0x7c, 0x7a, 0x78, 0x76, 0x74, 0x72, 0x70, 0x6e, 0x6c, 0x6a, 0x68, 0x66, 0x64, 0x62, 0x60,
+        0x5e, 0x5c, 0x5a, 0x58, 0x56, 0x54, 0x52, 0x50, 0x4e, 0x4c, 0x4a, 0x48, 0x46, 0x44, 0x42, 0x40,
+        0x3e, 0x3c, 0x3a, 0x38, 0x36, 0x34, 0x32, 0x30, 0x2e, 0x2c, 0x2a, 0x28, 0x26, 0x24, 0x22, 0x20,
+        0x1e, 0x1c, 0x1a, 0x18, 0x16, 0x14, 0x12, 0x10, 0x0e, 0x0c, 0x0a, 0x08, 0x06, 0x04, 0x02, 0x00};
+    static const uint8_t kRise[128] = {
+        0x00, 0x02, 0x04, 0x06, 0x08, 0x0a, 0x0c, 0x0e, 0x10, 0x12, 0x14, 0x16, 0x18, 0x1a, 0x1c, 0x1e,
+        0x20, 0x22, 0x24, 0x26, 0x28, 0x2a, 0x2c, 0x2e, 0x30, 0x32, 0x34, 0x36, 0x38, 0x3a, 0x3c, 0x3e,
+        0x40, 0x42, 0x44, 0x46, 0x48, 0x4a, 0x4c, 0x4e, 0x50, 0x52, 0x54, 0x56, 0x58, 0x5a, 0x5c, 0x5e,
+        0x60, 0x62, 0x64, 0x66, 0x68, 0x6a, 0x6c, 0x6e, 0x70, 0x72, 0x74, 0x76, 0x78, 0x7a, 0x7c, 0x7e,
+        0x80, 0x82, 0x84, 0x86, 0x88, 0x8a, 0x8c, 0x8e, 0x90, 0x92, 0x94, 0x96, 0x98, 0x9a, 0x9c, 0x9e,
+        0xa0, 0xa2, 0xa4, 0xa6, 0xa8, 0xaa, 0xac, 0xae, 0xb0, 0xb2, 0xb4, 0xb6, 0xb8, 0xba, 0xbc, 0xbe,
+        0xc0, 0xc2, 0xc4, 0xc6, 0xc8, 0xca, 0xcc, 0xce, 0xd0, 0xd2, 0xd4, 0xd6, 0xd8, 0xda, 0xdc, 0xde,
+        0xe0, 0xe2, 0xe4, 0xe6, 0xe8, 0xea, 0xec, 0xee, 0xf0, 0xf2, 0xf4, 0xf6, 0xf8, 0xfa, 0xfd, 0xff};
+    static const uint8_t kFrise[128] = {
+        0xff, 0xf4, 0xea, 0xe0, 0xd6, 0xcc, 0xc3, 0xba, 0xb1, 0xa8, 0x9f, 0x97, 0x8f, 0x87, 0x7f, 0x78,
+        0x71, 0x6a, 0x63, 0x5c, 0x56, 0x50, 0x4a, 0x44, 0x3f, 0x39, 0x34, 0x2f, 0x2b, 0x26, 0x22, 0x1e,
+        0x1a, 0x17, 0x13, 0x10, 0x0d, 0x0b, 0x08, 0x06, 0x04, 0x02, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00,
+        0x00, 0x00, 0x01, 0x02, 0x03, 0x04, 0x05, 0x07, 0x08, 0x0a, 0x0c, 0x0e, 0x10, 0x13, 0x15, 0x17,
+        0x1a, 0x1d, 0x1f, 0x22, 0x25, 0x28, 0x2c, 0x2e, 0x30, 0x32, 0x34, 0x36, 0x39, 0x3b, 0x3d, 0x40,
+        0x42, 0x45, 0x47, 0x4a, 0x4c, 0x4f, 0x51, 0x54, 0x57, 0x5a, 0x5d, 0x5f, 0x62, 0x65, 0x68, 0x6b,
+        0x6e, 0x71, 0x74, 0x78, 0x7b, 0x7e, 0x81, 0x85, 0x88, 0x8b, 0x8f, 0x92, 0x96, 0x99, 0x9d, 0xa0,
+        0xa4, 0xa8, 0xac, 0xaf, 0xb3, 0xb7, 0xbb, 0xbf, 0xc3, 0xc7, 0xcb, 0xcf, 0xd3, 0xd7, 0xdb, 0xe0};
+    static const uint8_t kFrise2[128] = {
+        0xff, 0xf9, 0xf4, 0xee, 0xe9, 0xe4, 0xdf, 0xda, 0xd5, 0xd0, 0xcb, 0xc6, 0xc1, 0xbd, 0xb8, 0xb3,
+        0xaf, 0xaa, 0xa6, 0xa1, 0x9d, 0x99, 0x95, 0x90, 0x8c, 0x88, 0x84, 0x80, 0x7d, 0x79, 0x75, 0x71,
+        0x6e, 0x6a, 0x67, 0x63, 0x60, 0x5d, 0x59, 0x56, 0x53, 0x50, 0x4d, 0x4a, 0x47, 0x44, 0x41, 0x3e,
+        0x3c, 0x39, 0x37, 0x34, 0x32, 0x2f, 0x2d, 0x2b, 0x28, 0x26, 0x24, 0x22, 0x20, 0x1e, 0x1c, 0x1a,
+        0x19, 0x17, 0x15, 0x14, 0x12, 0x11, 0x0f, 0x0e, 0x0d, 0x0c, 0x0a, 0x09, 0x08, 0x07, 0x06, 0x05,
+        0x05, 0x04, 0x03, 0x02, 0x02, 0x01, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+        0x00, 0x00, 0x00, 0x00, 0x00, 0x01, 0x01, 0x02, 0x02, 0x03, 0x04, 0x04, 0x05, 0x06, 0x07, 0x08,
+        0x09, 0x0a, 0x0b, 0x0c, 0x0e, 0x0f, 0x10, 0x12, 0x13, 0x15, 0x17, 0x18, 0x1a, 0x1c, 0x1e, 0x20};
+    switch (ix) {
+        case 2: return kRise;
+        case 4: return kFrise;
+        case 6: return kFrise2;
+        default: return kFall;
+    }
+}
 
 // 从音素串里切音素：用"当前表 + includes 链"的已知名字做最长匹配。
 // ★ 支持 **多语言混写**：espeak-ng 的 -x 输出在切换语言时插入 `(en)` / `(cmn)` /
@@ -225,6 +361,289 @@ struct Seg {
 //   现在遇到 `(名字)` 就切换活动表。
 // ★ 空格是词边界：en 的 -x 输出用空格分词但**不加** `_|`，中文/日文加 `_|`。
 //   两者都插一个"边界"伪音素（code = phonPAUSE_VSHORT = 23），下游统一处理。
+// ── pitch 单位 → Hz ──────────────────────────────────────────────────────
+// SetPitch2()（wavegen.c:1150）：
+//   base  = voice->pitch_base      = (80−9)<<12 = 290816
+//   range = voice->pitch_range     = (118−80)×108 = 4104
+//   pitch_base  = base + p1·range/2 = 290816 + p1·2052
+//   pitch_range = (p2−p1)·2052
+//   Hz<<12 = (env·pitch_range >> 8) + pitch_base
+// ⇒ 把 p 当连续量时代入 Hz = (290816 + 2052·p) / 4096，即 71.0 … 198.7 Hz。
+double PitchUnitToHz(double p) {
+    return (290816.0 + 2052.0 * p) / 4096.0;
+}
+
+// 音高包络取值：env[0..127] 是 0..255 的 pitch 单位，映射到 p1…p2（见上）。
+double PitchAt(const Seg& s, double u) {
+    const int ix = std::clamp(static_cast<int>(std::lround(u * (espk::kEnvLen - 1))), 0,
+                              static_cast<int>(espk::kEnvLen) - 1);
+    const int e = s.env.empty() ? 0 : s.env[static_cast<size_t>(ix)];
+    return s.p1 + e * (s.p2 - s.p1) / 256.0;
+}
+
+// ── CalcLengths 端口（setlengths.c:551-672）────────────────────────────────
+// 元音时长 = 帧长之和 × p->length/256，其中 p->length 由四层系数相乘得到。
+// 只对元音做；擦音/塞音的时长在分段时就按 WAV 块长度定好了（DoSample2）。
+void ApplyLengths(std::vector<Seg>* segs, const LangParams& lp) {
+    // ★ 175 wpm 时 x = speed_lookup[175−80] = speed_lookup[95] = 87（setlengths.c:68），
+    //   再乘 voice 的 speedf1/2/3 = 256/238/232（voices.c:312-314）：
+    //     len_speeds[0] = 87·256/256 = 87   （词末音节 = 主要音节）
+    //     len_speeds[1] = 87·238/256 = 80
+    //     len_speeds[2] = 87·232/256 = 78
+    //   ⚠ 表的注释是"每行第一个 wpm"，95 落在 "87,86,85,84,83 // 175" 这一行的
+    //     第一格，不是行尾。读成 218 会让整句长 2.5 倍。
+    const int len_speeds[3] = {87, 80, 78};
+    const int n = static_cast<int>(segs->size());    for (int i = 0; i < n; i++) {
+        Seg& s = (*segs)[i];
+        if (s.is_pause || s.tok.type != 2) continue;
+        if (s.frames.empty()) continue;
+
+        // more_syllables：本词里本音节之后还有几个元音（到词边界/从句为止）
+        int more_syllables = 0;
+        bool end_of_clause = false;
+        int j = i + 1;
+        for (; j < n; j++) {
+            const Seg& q = (*segs)[j];
+            if (q.is_pause) {
+                if (q.tok.is_clause) {
+                    end_of_clause = true;
+                    break;
+                }
+                if (q.tok.code == 23 || q.tok.code == 10 || q.tok.code == 11) break;  // 词边界
+                continue;
+            }
+            if (q.tok.type == 2) more_syllables++;
+        }
+
+        // next / next2 的 length_mod（跳过 0 时长的边界伪段，等价于 intonation 里的
+        // "if PAUSE_VSHORT is followed by a pause, then use that"）
+        auto ph_at = [&](int from, int nth) -> const Seg* {
+            for (int k = from; k < n; k++) {
+                const Seg& q = (*segs)[k];
+                if (q.is_pause && q.dur_ms < 1.0) continue;
+                if (--nth == 0) return &q;
+            }
+            return nullptr;
+        };
+        const Seg* nx = ph_at(i + 1, 1);
+        const Seg* nx2 = ph_at(i + 1, 2);
+        int next_mod = nx ? nx->tok.length_mod : 9;   // 9 = 词尾/停顿（LENGTH_MOD_LIMIT-1）
+        int next2_mod = nx2 ? nx2->tok.length_mod : 0;
+        if (next_mod >= 10) next_mod = 9;
+        if (next2_mod >= 10) next2_mod = 0;
+
+        int stress = std::clamp(s.stress, 0, 7);
+        if (stress <= 1) stress ^= 1;  // 交换 diminished / unstressed（setlengths.c:559）
+        int amp = lp.stress_amps[stress];
+        if (s.stress >= 8) amp = 25;   // emphasized
+        s.amp = amp;
+
+        int length_mod;
+        if (more_syllables == 0) {
+            length_mod = lp.length_mods0 ? lp.length_mods0[next2_mod * 10 + next_mod] : 100;
+        } else {
+            length_mod = lp.length_mods ? lp.length_mods[next2_mod * 10 + next_mod] : 100;
+        }
+        length_mod *= len_speeds[more_syllables == 0 ? 0 : (more_syllables == 1 ? 1 : 2)];
+        length_mod /= 128;
+
+        int slen = lp.stress_lengths[stress];
+        if (slen == 0) slen = lp.stress_lengths[6];
+        length_mod = length_mod * slen / 128;
+
+        // 从句末音节延长：越短的元音延长越多（setlengths.c:653-659）
+        if (end_of_clause && lp.eoc_lengthen) {
+            const int base_len = std::min(255, s.tok.std_length * 2);
+            length_mod = length_mod * (256 + (280 - base_len) / 3) / 256;
+        }
+        // 上限（tr_languages.c:296 的 max_lengthmod = 500，175 wpm 下再乘 len_speeds[0]）
+        const int cap = lp.max_lengthmod * len_speeds[0] / 128;
+        if (length_mod > cap) length_mod = cap;
+
+        s.length_mod = length_mod;
+        s.dur_ms = s.dur_ms * length_mod / 256.0;
+    }
+    // 元音被压缩后，帧内插值的总长也要跟着变（SampleFrames 用的是 u ∈ [0,1]，
+    // 与绝对时长无关，所以这里只改段时长即可）。
+}
+
+// ── 普通话音高（CalcPitches_Tone 的子集，intonation.c:766-912）────────────
+// 每个字的音高 = Tone() 的 min/max（pitch 单位）+ 那条 Tone 自己的 128 点包络。
+// 另外补上 espeak 做的三处变调（源码里写死在 CalcPitches_Tone 里）：
+//   214 + 214 → 前字 35       51 + 51 → 前字 53
+//   轻声 11 跟随前字：35→22、33→33、214→44
+struct ToneSlot {
+    int p1 = 55, p2 = 55;
+    std::vector<uint8_t> env;
+};
+
+bool LookupTone(const espk::Data& data, int table, const std::string& name, ToneSlot* out) {
+    int tb = -1, ix = -1;
+    if (!data.FindByName(table, name, &tb, &ix)) return false;
+    const espk::Phoneme p = data.Get(tb, ix);
+    out->p1 = p.start_type;
+    out->p2 = p.end_type;
+    out->env = data.PitchEnv(p.program);
+    if (out->env.size() != espk::kEnvLen)
+        out->env.assign(BuiltinEnv(0), BuiltinEnv(0) + espk::kEnvLen);
+    return true;
+}
+
+void ApplyTonesCmn(std::vector<Seg>* segs, const espk::Data& data, const LangParams& lp,
+                   int table) {
+    (void)lp;
+    // 先按声调名换算出实际要用的调（变调只改前一字的名字）
+    std::vector<std::string> use;
+    use.reserve(segs->size());
+    for (const Seg& s : *segs) use.push_back(s.tok.has_tone ? s.tok.tone_name : std::string());
+
+    for (size_t i = 0; i < segs->size(); i++) {
+        if ((*segs)[i].is_pause || (*segs)[i].tok.type != 2) continue;
+        const std::string& cur = use[i];
+        if (cur == "11" || cur.empty()) {
+            // 轻声：跟随前一个非轻声音节（跨词边界；源码只用上一个字）
+            for (size_t k = i; k-- > 0;) {
+                if ((*segs)[k].is_pause || use[k].empty() || use[k] == "11") continue;
+                if (use[k] == "35") use[i] = "22";
+                else if (use[k] == "33") use[i] = "33";
+                else if (use[k] == "214") use[i] = "44";
+                break;
+            }
+        }
+        // 前字变调
+        if (i + 1 < use.size()) {
+            if (use[i] == "214" && use[i + 1] == "214") use[i] = "35";
+            else if (use[i] == "51" && use[i + 1] == "51") use[i] = "53";
+        }
+    }
+
+    for (size_t i = 0; i < segs->size(); i++) {
+        Seg& s = (*segs)[i];
+        if (s.is_pause) continue;
+        if (s.tok.type != 2) {
+            // 声调只给元音；其余音素跟随前一段的终点，避免音高跳变
+            if (i > 0) {
+                s.p1 = (*segs)[i - 1].p2;
+                s.p2 = s.p1;
+                s.env.assign(espk::kEnvLen, 255);
+            }
+            continue;
+        }
+        std::string nm = use[i];
+        if (nm.empty()) nm = "55";  // 无标记 → 一声
+        ToneSlot ts;
+        if (!LookupTone(data, table, nm, &ts) && !LookupTone(data, table, "55", &ts)) {
+            ts.p1 = 50;
+            ts.p2 = 55;
+            ts.env.assign(BuiltinEnv(0), BuiltinEnv(0) + espk::kEnvLen);
+        }
+        s.p1 = ts.p1;
+        s.p2 = ts.p2;
+        s.env = ts.env;
+    }
+}
+
+// ── 英语/日语音高（CalcPitches / calc_pitches2，intonation.c:660-700）──────
+// 四段结构：prehead（第一个主重音之前）→ body（到调核）→ nucleus（调核）→ tail。
+// 调核是"最响的那一下"，它的落差（nucleus_max − nucleus_min）就是句子落下去的地方。
+void ApplyPitchesSyllable(std::vector<Seg>* segs, const espk::Data& data, const LangParams& lp,
+                          const std::string& table_name) {
+    (void)table_name;
+    std::vector<size_t> syl;
+    for (size_t i = 0; i < segs->size(); i++)
+        if (!(*segs)[i].is_pause && (*segs)[i].tok.type == 2) syl.push_back(i);
+    if (syl.empty()) return;
+
+    // 语调组：tune[] 里的值要么是 intonations 的索引（文件里有同名记录），
+    // 要么是硬编 tone_head/nucleus 的行号。en 的 `tunes s1 c1 q1 e1` 是前者。
+    int tune_ix = lp.tune[0];
+    for (int t = 0; t < 4; t++) {
+        // 我们只区分陈述/逗号/疑问/感叹四类，这里统一用陈述句的 tune；
+        // 从句边界通过 tail 的落差体现（见 §2.2）。
+        (void)t;
+    }
+    const std::vector<espk::Tune>& tunes = data.tunes();
+    const espk::Tune* T = nullptr;
+    if (tune_ix >= 0 && tune_ix < static_cast<int>(tunes.size())) T = &tunes[tune_ix];
+    static const espk::Tune kFallback = [] {
+        espk::Tune t;
+        t.prehead_start = 46; t.prehead_end = 57;
+        t.head_start = 78; t.head_end = 50;
+        t.nuc0_max = 64; t.nuc0_min = 8;
+        t.nuc1_max = 70; t.nuc1_min = 18;
+        t.tail_start = 24; t.tail_end = 12;
+        return t;
+    }();
+    if (!T) T = &kFallback;
+
+    // 重音位置：number_pre = 第一个主重音；tone_posn = 最后一个最高重音
+    int n_pre = static_cast<int>(syl.size());
+    int tone_posn = 0;
+    int max_stress = -1;
+    for (size_t k = 0; k < syl.size(); k++) {
+        const int st = (*segs)[syl[k]].stress;
+        if (st >= 4 && n_pre == static_cast<int>(syl.size())) n_pre = static_cast<int>(k);
+        if (st >= max_stress) {
+            max_stress = st;
+            tone_posn = static_cast<int>(k);
+        }
+    }
+    if (max_stress < 4) n_pre = static_cast<int>(syl.size());  // 没有主重音 → 全部当 prehead
+    const int tail_n = static_cast<int>(syl.size()) - tone_posn - 1;
+
+    auto set_pitch = [&](int k, int base, int drop, int env_ix) {
+        Seg& s = (*segs)[syl[static_cast<size_t>(k)]];
+        const int p2 = base;
+        const int p1 = base + std::abs(drop);
+        s.p1 = std::min(p1, p2);
+        s.p2 = std::max(p1, p2);
+        const int e = (drop < 0) ? 2 : env_ix;
+        s.env.assign(BuiltinEnv(e), BuiltinEnv(e) + espk::kEnvLen);
+    };
+
+    // prehead 梯度
+    for (int k = 0; k < n_pre; k++) {
+        const int span = T->prehead_end - T->prehead_start;
+        const int v = n_pre > 1 ? T->prehead_start + span * k / (n_pre - 1) : T->prehead_end;
+        set_pitch(k, v, -4, 0);
+    }
+    // body：主重音之间按 steps 均分 head_start → head_end
+    const int body_n = std::max(0, tone_posn - n_pre);
+    for (int k = n_pre; k < tone_posn; k++) {
+        const int span = T->head_end - T->head_start;
+        const int v = body_n > 1 ? T->head_start + span * (k - n_pre) / (body_n - 1) : T->head_end;
+        const int drop = std::max(9, std::abs(span) / std::max(1, body_n));  // drops_0 ≈ 9..23
+        set_pitch(k, v, drop, T->stressed_env);
+    }
+    // nucleus
+    {
+        const int k = std::clamp(tone_posn, 0, static_cast<int>(syl.size()) - 1);
+        const int hi = tail_n == 0 ? T->nuc0_max : T->nuc1_max;
+        const int lo = tail_n == 0 ? T->nuc0_min : T->nuc1_min;
+        const int env_ix = tail_n == 0 ? T->nuc0_env : T->nuc1_env;
+        Seg& s = (*segs)[syl[static_cast<size_t>(k)]];
+        s.p1 = std::min(lo, hi);
+        s.p2 = std::max(lo, hi);
+        s.env.assign(BuiltinEnv(env_ix), BuiltinEnv(env_ix) + espk::kEnvLen);
+    }
+    // tail 梯度
+    for (int k = tone_posn + 1; k < static_cast<int>(syl.size()); k++) {
+        const int span = T->tail_end - T->tail_start;
+        const int den = std::max(1, tail_n - 1);
+        const int v = T->tail_start + span * (k - tone_posn - 1) / den;
+        set_pitch(k, v, 4, 0);
+    }
+
+    // 非元音跟随前一段终点（避免音高跳变）
+    for (size_t i = 0; i < segs->size(); i++) {
+        Seg& s = (*segs)[i];
+        if (s.is_pause || s.tok.type == 2) continue;
+        s.p1 = (i > 0) ? (*segs)[i - 1].p2 : 55;
+        s.p2 = s.p1;
+        s.env.assign(espk::kEnvLen, 255);
+    }
+}
+
 std::vector<Token> ParsePhonemes(const std::string& s, const espk::Data& data, int table,
                                  int* unmatched) {
     std::vector<Token> out;
@@ -246,19 +665,11 @@ std::vector<Token> ParsePhonemes(const std::string& s, const espk::Data& data, i
         return cache[static_cast<size_t>(t)];
     };
 
-    auto push_boundary = [&]() {
-        Token b;
-        b.code = 23;  // phonPAUSE_VSHORT：词边界，本身不发声
-        b.name = "_|";
-        b.type = 0;
-        b.table = -1;
-        b.index_in_table = -1;
-        out.push_back(b);
-    };
-
     if (unmatched) *unmatched = 0;
     bool pending_stress = false;
+    int pending_stress_level = 0;  // 0 无 / 3 次重音 `,` / 4 主重音 `'`
     bool pending_boundary = false;
+    bool pending_clause = false;   // `-x` 的换行 = 从句边界
     int active = table;
     size_t i = 0;
     while (i < s.size()) {
@@ -273,13 +684,20 @@ std::vector<Token> ParsePhonemes(const std::string& s, const espk::Data& data, i
                 continue;
             }
         }
-        if (c == ' ' || c == '\t' || c == '\n' || c == '\r') {
+        if (c == '\n' || c == '\r') {
+            pending_clause = true;
+            pending_boundary = true;
+            i++;
+            continue;
+        }
+        if (c == ' ' || c == '\t') {
             pending_boundary = true;
             i++;
             continue;
         }
         if (c == '\'' || c == ',') {
             pending_stress = true;
+            pending_stress_level = (c == '\'') ? 4 : 3;
             i++;
             continue;
         }
@@ -299,10 +717,6 @@ std::vector<Token> ParsePhonemes(const std::string& s, const espk::Data& data, i
             for (const auto& nm : list) {
                 if (own_only && nm.second.first != tb) continue;
                 if (s.compare(i, nm.first.size(), nm.first) != 0) continue;
-            if (pending_boundary) {
-                push_boundary();
-                pending_boundary = false;
-            }
             espk::Phoneme p = data.Get(nm.second.first, nm.second.second);
             Token t;
             t.code = p.code;
@@ -311,21 +725,39 @@ std::vector<Token> ParsePhonemes(const std::string& s, const espk::Data& data, i
             t.start_type = p.start_type;
             t.end_type = p.end_type;
             t.std_length = p.std_length;
+            t.length_mod = p.length_mod;
             t.table = nm.second.first;
             t.index_in_table = nm.second.second;
-            t.stressed = pending_stress;
+            t.stress_level = pending_stress_level;
             // 声调音素：名字全数字且 type==stress 且 start_type 非 0
             // （cmn 的 Tone(p1,p2,env) 编译成 start_type/end_type）
             bool all_digit = !t.name.empty();
             for (char d : t.name)
                 if (d < '0' || d > '9') all_digit = false;
-            if (p.type == 1 && all_digit && p.start_type != 0) t.has_tone = true;
-            if (p.type == 2) pending_stress = false;
+            if (p.type == 1 && all_digit && p.start_type != 0) {
+                t.has_tone = true;
+                t.tone_program = p.program;
+            }
+            if (p.type == 2) { pending_stress = false; pending_stress_level = 0; }
             // ★ 混写时 espeak 会给外文词的元音也挂上中文声调数字（cmn 声库读英文
             //   就是 `h@55l'oU55`）。这类元音本身来自 en 表，不该套中文调型，
             //   否则英文单词会读成"一声"。所以按音素**自己所属的表**判断。
             const std::string& tn = data.table_names()[static_cast<size_t>(nm.second.first)];
             t.tone_table = (tn == "cmn" || tn == "yue" || tn == "vi");
+            // 词边界伪音素：espeak 的 `_|`（phonPAUSE_VSHORT，std_length=1 ⇒ 2 ms，
+            // 被 min_pause 抬到 5 ms）。连续出现（`_|` 后面紧跟空格）只保留一个。
+            if (pending_boundary && !(!out.empty() && out.back().type == 0)) {
+                Token b;
+                b.code = 23;
+                b.name = "_|";
+                b.type = 0;
+                b.std_length = 1;
+                b.length_mod = 5;
+                b.is_clause = pending_clause;
+                out.push_back(b);
+            }
+            pending_boundary = false;
+            pending_clause = false;
             out.push_back(t);
             i += nm.first.size();
             hit = true;
@@ -336,6 +768,16 @@ std::vector<Token> ParsePhonemes(const std::string& s, const espk::Data& data, i
             if (unmatched) (*unmatched)++;
             i++;
         }
+    }
+    if (pending_boundary) {
+        Token b;
+        b.code = 23;
+        b.name = "_|";
+        b.type = 0;
+        b.std_length = 1;
+        b.length_mod = 5;
+        b.is_clause = pending_clause;
+        out.push_back(b);
     }
     return out;
 }
@@ -889,35 +1331,6 @@ int RmsToTlOffset(double rms, double rms_peak) {
     return static_cast<int>(std::lround(db / 0.7526));
 }
 
-double ToneToSemi(int v) { return (v - 50) * 0.24; }
-
-// ── 普通话音高轮廓 ───────────────────────────────────────────────────────
-// ★ 不能用编译后的 start_type/end_type：`CompileToneSpec`（compiledata.c:1384）
-//   存的是 **min/max**，把升降方向丢了，方向靠 envelope/p_fall 这类包络数据决定。
-//   我们只读 phontab/phondata，不解析 envelope 数据文件，所以直接解析 **声调名**
-//   —— 它就是 espeak-ng `-x` 输出的赵元任五度标记（1..5，1 最低 5 最高）。
-//   五度 → 半音：(d − 3) × 2.5，即 1→−5、3→0、5→+5（整句跨度约 10 半音）。
-//   espeak-ng 用到的名字：11 / 21 / 214 / 22 / 33 / 35 / 44 / 51 / 53 / 55 / 1 / 2 / 3 / 4 / 5。
-//   两字符 = 起/终；三字符 = 起/中/终（三声 214 需要"降再升"的折线）。
-struct ToneShape {
-    double a = 0;  // 起点（半音）
-    double b = 0;  // 中点（仅 has_mid 时有效）
-    double c = 0;  // 终点
-    bool has_mid = false;
-};
-
-double ChaoDigit(char d) { return (static_cast<double>(d - '0') - 3.0) * 2.5; }
-
-ToneShape CmnTone(const std::string& name) {
-    std::string digits;
-    for (char c : name)
-        if (c >= '1' && c <= '5') digits.push_back(c);
-    if (digits.size() >= 3) return {ChaoDigit(digits[0]), ChaoDigit(digits[1]), ChaoDigit(digits[2]), true};
-    if (digits.size() == 2) return {ChaoDigit(digits[0]), 0.0, ChaoDigit(digits[1]), false};
-    if (digits.size() == 1) return {ChaoDigit(digits[0]), 0.0, ChaoDigit(digits[0]), false};
-    return {0.0, 0.0, 0.0, false};
-}
-
 }  // namespace
 
 int main(int argc, char** argv) {
@@ -1022,65 +1435,60 @@ int main(int argc, char** argv) {
     }
     AssignTones(&toks);
 
-    const bool tone_lang = (table_name == "cmn" || table_name == "yue" || table_name == "vi");
+    const LangParams lp = ParamsFor(table_name);
     std::printf("table=%s  phonemes=%zu  unmatched=%d  tone_language=%s\n", table_name.c_str(),
-                toks.size(), unmatched, tone_lang ? "yes" : "no");
+                toks.size(), unmatched, lp.tone_language ? "yes" : "no");
 
-    // ── 每个音素：帧 + 时长 + 音高轮廓 + 前后停顿 ──────────────────────────
-    // ★ 原来这里 `if (t.type == 0) continue;` 把所有停顿音素全丢掉，于是
-    //   "你好世界" 四个字连成一条不断的音带 —— 用户说的"字与字之间根本没有停顿"。
-    //   现在保留两类静音：
-    //     1) 词边界（`_|` = phonPAUSE_VSHORT，code 23）：espeak 自己也不发声，
-    //        它的作用就是让词之间不连读；这里按 0 ms 的段记录，实际间隔由下面
-    //        的 prepause 表给出（擦音/塞音起头才有 15…60 ms，元音起头几乎为 0）。
-    //     2) 标点/句末（`_:` `_` `_::` `_;_`）：std_length 就是 mS/2（phoneme.h:241），
-    //        乘 2 得 mS；再由 ClausePauseMs 补上从句停顿。
-    const double pause_factor = 0.77;  // 175 wpm 时 pause_factor/256 ≈ 196/256（setlengths.c:271）
-    std::vector<Seg> segs;
-    double t_cursor = 0;
-    uint8_t prev_type = 0;
-    bool word_initial = true;  // 下一个发声音素是不是词首
-    const std::vector<double> clause_pauses = ClausePauses(o.text);
+    // ── 段序列（一个音素一段，含停顿）──────────────────────────────────────
+    // ★ 三个 st_length 语义（phoneme.h:241）：
+    //     pause 音素：std_length 是 mS/2，`_|` 只有 1（≈2 ms，被 min_pause 抬到 5 ms）
+    //     元音      ：std_length 也是 mS/2，但真正的时长由 CalcLengths 算出
+    //     其它      ：0
+    const double pause_factor = 0.754;      // 175 wpm：speed.pause_factor/256（setlengths.c:271）
+    const double wav_factor = 0.824;        // 175 wpm：speed.wav_factor/256（setlengths.c:258）
+    const double clause_factor = 0.754;     // speed.clause_pause_factor，下限 16/256
+    const double min_pause_ms = 5.0;        // speed.min_pause（setlengths.c:156）
+
+    std::vector<double> clause_pauses = ClausePauses(o.text);
     size_t clause_ix = 0;
-    double clause_t0 = 0;  // 当前从句的起点（用于把降调按从句重置）
+    std::vector<Seg> segs;
+    bool word_initial = true;
+    uint8_t prev_type = 0;
     for (size_t i = 0; i < toks.size(); i++) {
         const Token& t = toks[i];
-        // 纯声调标记（已被前面的元音吸收）不单独成段
+
+        // 纯声调标记已被前面的元音吸收
         if (t.has_tone && t.type == 1) continue;
+        // `-`（code 20）/ `:`（code 12）这类 vowel2 记号只修饰前一个音素，
+        // 自己不是发声单位 —— 原来它们会掉进"WAV-only 辅音"分支，凭空多一段噪声。
+        if (t.type == 9) continue;
 
         if (t.type == 0) {
-            // 词边界：不产生声音，但把"下一个音素是词首"记下来
-            if (t.code == 23 || t.code == 10 || t.code == 11) {
-                word_initial = true;
-                continue;
-            }
-            // 真停顿：std_length 是 mS/2（phoneme.h:241）。std_length == 0 的停顿
-            // （`_|` code 23、base1 里那个叫 `1` 的 pause、`||` 等）在 espeak 里
-            // **不产生时长**，只起"断开链接"的作用 —— 不能给它兜底几百 ms，
-            // 否则每个词边界都会插入静音（混写英文时尤其明显）。
-            double ms = t.std_length * 2.0;
-            if (ms <= 0) {
-                // code 9 = phonPAUSE：句末。espeak 这里的长度根本不是 std_length，
-                // 而是标点的 CLAUSE_PAUSE（translate.c:1157/1883）。原文里的标点
-                // 在 phoneme 串里已经丢了，所以按出现顺序从原文补。
-                if (t.code != 9) {
-                    word_initial = true;
-                    continue;
-                }
-                ms = clause_pauses.empty() ? 10.0 : clause_pauses[clause_ix];
+            double ms = 0;
+            if (t.is_clause) {
+                // 从句边界：时长来自原文终止符（translate.c:1157 `(terminator & CLAUSE_PAUSE)*10`）
+                ms = clause_pauses.empty() ? 10.0 : clause_pauses[std::min(clause_ix, clause_pauses.size() - 1)];
                 if (clause_ix + 1 < clause_pauses.size()) clause_ix++;
+                ms = std::max(ms * clause_factor, 16.0);
+            } else {
+                ms = t.std_length * 2.0;
+                if (ms <= 0) {
+                    // `_|` 之外的 0 长停顿（`||` 等）只起"断开链接"作用
+                    if (t.code != 23) {
+                        word_initial = true;
+                        continue;
+                    }
+                    ms = 2.0;
+                }
+                ms = std::max(ms * pause_factor, min_pause_ms);
             }
-            ms *= pause_factor;
             Seg p;
             p.tok = t;
             p.is_pause = true;
             p.dur_ms = ms;
-            double f = segs.empty() ? o.f0_base : segs.back().f0_end;
-            p.f0_start = p.f0_end = f;
             segs.push_back(p);
-            std::printf("  gap  (pause %-4s code %2d) %5.0f ms\n", t.name.c_str(), t.code, ms);
-            t_cursor += ms;
-            clause_t0 = t_cursor;  // 从句边界：降调重新起算
+            std::printf("  gap  (%-3s code %2d) %5.1f ms%s\n", t.name.c_str(), t.code, ms,
+                        t.is_clause ? "  [clause]" : "");
             prev_type = 0;
             word_initial = true;
             continue;
@@ -1089,10 +1497,7 @@ int main(int argc, char** argv) {
         Seg s;
         s.tok = t;
         // ★ 清擦音（phFRICATIVE = 6）与塞音（phSTOP = 4）在 espeak 里 **只播 WAV**：
-        //   synthesize.c:1276-1281 `case phFRICATIVE: DoSample3(...)` 没有 DoSpect2；
-        //   塞音同理（:1246-1275）。它们的程序码里虽然也能找到 FMT 指令，但那是
-        //   给"浊化/前浊"分支用的，正常发声路径不走 —— 拿它当共振峰帧会把
-        //   /ts/ 读成一串嗡嗡的元音（zh_hecheng 开头那段"噪声 + 共振峰"就是这么来的）。
+        //   synthesize.c:1276-1281 `case phFRICATIVE: DoSample3(...)` 没有 DoSpect2。
         //   浊擦音（7）与浊塞音（5）才是 "FMT + addWav" 的混音，两者都要。
         const bool only_wave = (t.type == 4 || t.type == 6);
         if (!only_wave) {
@@ -1102,66 +1507,113 @@ int main(int argc, char** argv) {
                 s.frames = seq.frames;
             }
         }
-        s.dur_ms = PhonemeDurationMs(t, s.frames) / std::max(0.2, o.speed);
         s.wav_only = s.frames.empty() && !espk::IsVowel(t.type);
 
-        // espeak 的实际响度：有 WAV 的音素按 wavegen 的增益链换算峰值，
-        // 帧驱动的音素按帧 rms 换算（见 kRmsRef 的注释）。
+        // WAV 块：长度决定擦音/塞音的**时长**（DoSample2: std_length = wav_length），
+        // rms 决定电平。原来时长是写死的 90/50 ms，比 espeak 短 70%。
         uint8_t wparam = 0;
         const espk::WaveInfo w = data.Wave(t.table, t.index_in_table, &wparam);
+        s.wav = w;
         if (w.ok && w.rms > 0) {
             const double amp_pct = (wparam == 0) ? 100.0 : wparam;
             // wavegen.c:1007-1009 + voices.c:282 + wavegen.c:58 + synthesize.c:363
             const double gain = (23.0 * 60.0 / 1024.0) * (amp_pct / 100.0);
-            // ★ 用 **rms** 而不是 peak：噪声发生器是持续信号，两者要按同一口径比。
-            //   按 peak 算会把擦音抬得比元音还响（zh_hecheng 的 ts. 曾到 −18.6 dBFS，
-            //   而元音才 −22…−29），听起来就是"噪声盖住共振峰"。
-            //   espeak 自己：元音 rms ≈ −13 dBFS，擦音 WAV 的 rms ≈ −28…−33 dBFS。
             s.wav_dbfs = 20.0 * std::log10(w.rms * gain);
-            // 谱形状：无噪声方案按 e10..e90 给 4 路自反馈通道布点
             s.band = data.WaveSpectrum(t.table, t.index_in_table);
         }
 
-        if (t.tone_table && t.has_tone) {
-            const ToneShape sh = CmnTone(t.tone_name);
-            s.f0_start = o.f0_base * std::pow(2.0, sh.a / 12.0);
-            s.f0_mid = o.f0_base * std::pow(2.0, sh.b / 12.0);
-            s.f0_end = o.f0_base * std::pow(2.0, sh.c / 12.0);
-            s.has_mid = sh.has_mid;
-        } else if (t.type == 2) {
-            // ★ 降调必须封顶：按 1 半音/秒一路降下去，长句（>8 s）会掉到 50 Hz 以下，
-            //   既不像人声也吃掉 CSM 的基频范围。espeak 的降调是按**音节数/从句**重置的，
-            //   这里没有那层信息，就压到 −5 半音封底，并在从句边界（静音段）重置。
-            double decl = -1.0 * (t_cursor - clause_t0) / 1000.0;
-            if (decl < -5.0) decl = -5.0;
-            double stress = t.stressed ? 2.5 : 0.0;
-            s.f0_start = o.f0_base * std::pow(2.0, (decl + stress) / 12.0);
-            s.f0_end = o.f0_base * std::pow(2.0, decl / 12.0);
+        // prepause：词首的擦音/塞音/鼻音要先静一会儿（setlengths.c:420-520），
+        // control=1 走 wav_factor（synthesize.c:182）
+        s.gap_ms = PrepauseMs(prev_type, t, word_initial, i + 1 >= toks.size()) * wav_factor;
+
+        // 时长先按 espeak 的默认值填，CalcLengths 端口会覆盖元音
+        int frame_sum = 0;
+        for (const espk::Frame& f : s.frames) frame_sum += f.length;
+        if (!s.frames.empty()) {
+            s.dur_ms = frame_sum;  // 后乘 length_mod/256
+        } else if (s.wav.ok && s.wav.bytes > 0) {
+            // DoSample2：采样数 / 采样率 × wav_factor
+            const int bytes = static_cast<int>(s.wav.bytes);
+            const int samples = (s.wav.scale == 0) ? bytes / 2 : bytes;
+            const double rate = data.samplerate() > 0 ? data.samplerate() : 22050.0;
+            s.dur_ms = std::max(20.0, samples * 1000.0 / rate * wav_factor);
         } else {
-            double f = segs.empty() ? o.f0_base : segs.back().f0_end;
-            s.f0_start = s.f0_end = f;
+            s.dur_ms = PhonemeDurationMs(t, s.frames);
         }
+        s.stress = t.stress_level;
+        s.length_mod = t.length_mod ? 256 : 256;
 
-        // prepause：词首的擦音/塞音/鼻音要先静一会儿（setlengths.c:420-520）
-        s.gap_ms = PrepauseMs(prev_type, t, word_initial, i + 1 >= toks.size()) * pause_factor;
-
-        t_cursor += s.gap_ms + s.dur_ms;
         prev_type = t.type;
-        if (t.type != 1) word_initial = false;
+        word_initial = false;
         segs.push_back(s);
     }
-
     if (segs.empty()) {
         std::fprintf(stderr, "error: nothing to synthesize\n");
         return 1;
     }
 
-    // 句尾降调：最后一个元音再降 3 半音
-    for (size_t i = segs.size(); i-- > 0;) {
-        if (segs[i].tok.type == 2 && !segs[i].tok.has_tone) {
-            segs[i].f0_end *= std::pow(2.0, -3.0 / 12.0);
-            break;
+    // ── CalcLengths 端口：元音时长 = 帧长 × 四层系数（setlengths.c:551-672）──
+    // 逐项对齐：
+    //   length_mod = length_mods[next2.length_mod*10 + next.length_mod]
+    //              × len_speeds[音节在词内的位置] / 128
+    //              × stress_lengths[stress] / 128
+    //   + 从句末音节延长：(256 + (280 − std_length*2)/3)/256
+    ApplyLengths(&segs, lp);
+
+    // ★ 相邻静音段合并，太短的丢掉。
+    //   原来每个 `_|`（词边界）都单独成段，一段只有 2 ms（88 采样，远不到一个 F0 周期），
+    //   wavcheck 量到 −240 dB 的"空段"，又拿它和下一段比"必须不同"→ 假失败。
+    //   espeak 自己也是把连续的短停顿累加进同一个 DoPause 的。
+    {
+        std::vector<Seg> merged;
+        merged.reserve(segs.size());
+        for (const Seg& s : segs) {
+            if (s.is_pause && !merged.empty() && merged.back().is_pause) {
+                merged.back().dur_ms += s.dur_ms;
+                merged.back().tok.is_clause = merged.back().tok.is_clause || s.tok.is_clause;
+                continue;
+            }
+            merged.push_back(s);
         }
+        segs.clear();
+        for (const Seg& s : merged) {
+            if (s.is_pause && s.dur_ms < 15.0) continue;  // 短于一个 F0 周期，听不出来
+            segs.push_back(s);
+        }
+        if (segs.empty()) {
+            std::fprintf(stderr, "error: nothing to synthesize after pause merge\n");
+            return 1;
+        }
+    }
+
+    // ── 音高：三条分支（intonation.c:962-972）────────────────────────────
+    //   tone_language(cm) → CalcPitches_Tone：Tone() 的 min/max + Tone 的 pitch 包络
+    //   否则               → CalcPitches：intonations 表 + prehead/body/nucleus/tail
+    if (!data.LoadIntonations(o.data_dir))
+        std::fprintf(stderr,
+                     "  warn: cannot read %s/intonations -> falling back to a flat contour\n",
+                     o.data_dir.c_str());
+    if (lp.tone_language)
+        ApplyTonesCmn(&segs, data, lp, table);
+    else
+        ApplyPitchesSyllable(&segs, data, lp, table_name);
+
+    // 展开成 F0：每段一条 128 点包络（espeak 的 pitch 单位 → Hz）
+    for (size_t i = 0; i < segs.size(); i++) {
+        Seg& s = segs[i];
+        if (s.is_pause) {
+            s.f0_start = s.f0_end = (i > 0) ? segs[i - 1].f0_end : o.f0_base;
+            continue;
+        }
+        if (s.env.size() != espk::kEnvLen) {
+            s.env.assign(BuiltinEnv(0), BuiltinEnv(0) + espk::kEnvLen);
+            s.p1 = 55;
+            s.p2 = 55;
+        }
+        // 打印用的段首/段尾：包络第 0 点与第 127 点（fall 包络是 255→0，
+        // 所以"段首高、段尾低"要按包络算，不能直接用 p1/p2）
+        s.f0_start = PitchUnitToHz(PitchAt(s, 0.0));
+        s.f0_end = PitchUnitToHz(PitchAt(s, 1.0));
     }
 
     // ── 写出 VGM + CSV ───────────────────────────────────────────────────
@@ -1316,14 +1768,8 @@ int main(int argc, char** argv) {
 
         for (uint32_t k = 0; k < n_rec; k++) {
             const double u = (n_rec > 1) ? static_cast<double>(k) / (n_rec - 1) : 0.0;
-            // 三段折线：三声（214）需要"先降后升"，其余声调中点是直线内插
-            double f0;
-            if (s.has_mid) {
-                f0 = (u < 0.5) ? s.f0_start + (s.f0_mid - s.f0_start) * (u * 2.0)
-                               : s.f0_mid + (s.f0_end - s.f0_mid) * ((u - 0.5) * 2.0);
-            } else {
-                f0 = s.f0_start + (s.f0_end - s.f0_start) * u;
-            }
+            // 音高：espeak 的 128 点包络（0..255 pitch 单位）→ Hz
+            const double f0 = PitchUnitToHz(PitchAt(s, u));
             const uint16_t idx = TimerAIndex(f0);
 
             int tl[4] = {127, 127, 127, 127};

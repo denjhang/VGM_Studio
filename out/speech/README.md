@@ -16,19 +16,31 @@ out/speech/
 
 | 名字 | 语言 | 内容 | 时长 |
 |---|---|---|---|
-| `zh_nihaoshijie` | 中文 | 你好世界（二声 + 四声 + 四声） | 1.28 s |
-| `zh_hecheng` | 中文 | 中文语音合成（含 /tsʰ/ /ɕ/ 等擦音） | 1.84 s |
-| `en_hello` | 英文 | hello world | 0.95 s |
-| `en_sentence` | 英文 | synthetic speech from a chip（17 段） | 2.33 s |
-| `ja_konnichiwa` | 日文 | こんにちは | 1.19 s |
-| `ja_sentence` | 日文 | これはテストです | 2.13 s |
-| `mixed` | 中英日 | 混写在同一个文件（三段各用自己的声库） | 3.25 s |
-| `intro_zh` | 中文 | 这个项目让 CSM 真正说出话来。我们接入开源音素合成器来驱动它。 | 8.91 s |
-| `intro_en` | 英文 | This project makes the CSM speak. An open source phoneme synthesizer drives it. | 7.06 s |
-| `intro_ja` | 日文 | このぷろじぇくとは、えふえむちっぷの CSM を うごかします。…（假名写法） | 11.64 s |
+| `zh_nihaoshijie` | 中文 | 你好世界（二声 + 四声 + 四声） | 0.90 s |
+| `zh_hecheng` | 中文 | 中文语音合成（含 /tsʰ/ /ɕ/ 等擦音） | 1.36 s |
+| `en_hello` | 英文 | hello world | 0.61 s |
+| `en_sentence` | 英文 | synthetic speech from a chip（17 段） | 1.81 s |
+| `ja_konnichiwa` | 日文 | こんにちは | 0.71 s |
+| `ja_sentence` | 日文 | これはテストです | 1.10 s |
+| `mixed` | 中英日 | 混写在同一个文件（三段各用自己的声库） | 2.21 s |
+| `intro_zh` | 中文 | 这个项目让 CSM 真正说出话来。我们接入开源音素合成器来驱动它。 | 6.25 s |
+| `intro_en` | 英文 | This project makes the CSM speak. An open source phoneme synthesizer drives it. | 5.30 s |
+| `intro_ja` | 日文 | このぷろじぇくとは、えふえむちっぷの CSM を うごかします。…（假名写法） | 7.25 s |
 
 **两种模式全部 `wavcheck` ALL CHECKS PASS**（10 条 × 2 = 20 个用例）。
 整段 RMS 对齐，33 个辅音段的中位差 **−0.46 dB**，所以可以直接听辅音音色差别。
+
+★ **2026-11-18 起时长按 espeak 自己的 `CalcLengths` 重算**（见
+[`docs/ESPEAK-INTONATION-PORT.md`](../../docs/ESPEAK-INTONATION-PORT.md)），
+整句说话区间从"比 espeak 长 50%"收到"差 5~15%"：
+
+| 示例 | espeak | 现在 |
+|---|---|---|
+| 你好世界 | 0.96 s | 0.85 s |
+| hello world | 0.70 s | 0.57 s |
+| こんにちは | 0.71 s | 0.66 s |
+| これはテストです | 1.13 s | 1.05 s |
+| intro_en（全句） | 5.01 s | 5.30 s |
 
 ## 先听哪几个
 
@@ -53,6 +65,7 @@ out/speech/
 |---|---|---|
 | 2026-11-16 | `--cons fb`（四路自反馈混沌） | ❌ **否掉**："只是凭空增加了一些叽叽叫的声音，还不如噪音方案"。代码与参数已删除 |
 | 2026-11-18 | `noise/` 与 `csm/` 两版并排 | ✅ **两版都可用**，保留双路输出，不再继续调 |
+| 2026-11-18 | 语调与时长按 espeak 端口重算 | 待听 —— 时长已对齐（§上表），音高改用 espeak 的 pitch 单位与包络 |
 
 `csm/` 的已知听感差距（不是 bug，是芯片与 ROM 的共同限制）：`/s/` 是"嘶声的谐波版"，
 比真宽带噪声沙一点，因为 ROM 本身就只用四路正弦载波，KC 上限 4.19 kHz。
@@ -75,6 +88,7 @@ bash cli/tools/say3.sh intro csm    # 只重做三语自我介绍
 ## 原理与实测
 
 - [`docs/ESPEAK-CSM-PIPELINE.md`](../../docs/ESPEAK-CSM-PIPELINE.md) —— 整条流水线（共振峰映射、声调、包络、停顿、两种辅音模式）
+- [`docs/ESPEAK-INTONATION-PORT.md`](../../docs/ESPEAK-INTONATION-PORT.md) —— 语调与时长怎么从 espeak 的 `CalcPitches` / `CalcLengths` 端口过来
 - [`docs/CX5M-CONSONANT-RECIPE.md`](../../docs/CX5M-CONSONANT-RECIPE.md) —— ROM 的辅音配方（为什么 `csm/` 这样做）
 
 ## 历史位置
