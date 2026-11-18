@@ -7,15 +7,17 @@
 #   refs/libvgm/build/bin/vgm2wav.exe 已存在
 #
 # 用法：bash cli/tools/say3.sh                  # 两种辅音模式各跑 7 条
-#       bash cli/tools/say3.sh fb                # 只跑无噪声模式（4 路自反馈）
+#       bash cli/tools/say3.sh csm               # 只跑无噪声模式（4 路 CSM 载波）
 #       bash cli/tools/say3.sh noise             # 只跑 ch7 噪声模式
 #       bash cli/tools/say3.sh en "hello"        # 单条（语言 + 文本）
 #       bash cli/tools/say3.sh mix out/mix.txt   # 文本文件（中/英/日可混写）
 #       bash cli/tools/say3.sh intro             # out/intro/ 的三语自我介绍
 #
 # 辅音两种激励方式（--cons）：
-#   noise = ch7 的 LFSR 噪声发生器（YM2151 独有，最像 /s/，默认）
-#   fb    = ch4..ch7 四路 **算子自反馈混沌**（不用噪声通道，OPL/OPN 的 CSM 也能用）
+#   noise = ch7 的 LFSR 噪声发生器（YM2151 独有，中文效果好，默认）
+#   csm   = **复用 ch0..ch3 的同一组 CSM 载波**，按 WAV 谱的倾斜分配电平 ——
+#           这就是 CX5M ROM 的做法（docs/CX5M-CONSONANT-RECIPE.md），不依赖噪声通道。
+#   （旧的 fb = 四路算子自反馈混沌 已被听感否掉，参数已删除。）
 
 set -u
 
@@ -31,7 +33,7 @@ mkdir -p "$OUT"
 suffix_for() {
     case "$1" in
         noise) echo "" ;;
-        fb)    echo "_fb" ;;
+        csm)   echo "_csm" ;;
         *)     echo "_$1" ;;
     esac
 }
@@ -97,9 +99,9 @@ run_default() {
 
 case "${1:-}" in
     "")
-        run_default noise fb
+        run_default noise csm
         ;;
-    noise|fb|off)
+    noise|csm|off)
         run_default "$1"
         ;;
     mix)

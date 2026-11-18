@@ -60,7 +60,7 @@ out/
 
 | 目录 | 内容 |
 |---|---|
-| `out/intro/` | ★ 项目自我介绍，中 / 英 / 日各一条 VGM，另有 `_fb` 无噪声版（`phoneme2csm` 产出，见其 README） |
+| `out/intro/` | ★ 项目自我介绍，中 / 英 / 日各一条 VGM，另有 `_csm` 无噪声版（复用四路 CSM 载波，见其 README） |
 | `out/espeak/` | espeak-ng 驱动 CSM 的语音示例（七条 × 两种辅音模式，见其 README） |
 
 **为什么 31 Grass Maze 单独有一套**：它是唯一逐版调过的曲子——`.fur` 里的

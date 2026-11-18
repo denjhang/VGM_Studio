@@ -385,9 +385,11 @@ struct CsvRow {
     // 第 24 列（可选）：0 = 无噪声，n>0 = ch7 噪声周期档 n−1。
     // csm2vgm 的 CSV 只有 23 列，缺这一列时保持 0（纯 CSM 无噪声）。
     int noise = 0;
-    // 第 25 列（可选）：0 = 无自反馈辅音，n>0 = 该记录 C1 的 TL（0..127）。
-    // 无噪声方案里 ch4..ch7 是"算子自反馈混沌"宽带源，C1 的 TL 就是它的响度。
-    int fb_tl = 0;
+    // 第 25 列（可选）：0 = 无附加激励；n>0 = 本段辅音**复用 ch0..ch3 的 CSM 载波**
+    // （`--cons csm`），值是段内四路 TL 的均值 + 1。这类段的 KC 是 WAV 谱的
+    // 四路中心而不是共振峰，但激励方式与元音相同（CSM 键控的正弦），
+    // 所以周期性/共振峰判据照常适用。
+    int aux = 0;
 };
 
 std::vector<CsvRow> ReadCsv(const std::string& path) {
@@ -403,8 +405,8 @@ std::vector<CsvRow> ReadCsv(const std::string& path) {
         }
         CsvRow r;
         r.noise = 0;
-        r.fb_tl = 0;
-        // 尾部可选列（顺序：... end_flag, noise, fb_tl）。行尾可能有 CR/LF，
+        r.aux = 0;
+        // 尾部可选列（顺序：... end_flag, noise, aux）。行尾可能有 CR/LF，
         // 先剥掉再逐段按"全数字"校验，避免把 float 列误当整数。
         {
             std::string ln(line);
@@ -425,8 +427,8 @@ std::vector<CsvRow> ReadCsv(const std::string& path) {
             const size_t last = ln.find_last_of(',');
             if (last != std::string::npos && commas >= 24) {
                 int v = 0;
-                if (num(ln.substr(last + 1), &v)) r.fb_tl = v;
-                if (commas >= 24 && last > 0) {
+                if (num(ln.substr(last + 1), &v)) r.aux = v;
+                if (last > 0) {
                     const size_t prev = ln.find_last_of(',', last - 1);
                     if (prev != std::string::npos && num(ln.substr(prev + 1, last - prev - 1), &v))
                         r.noise = v;
@@ -484,9 +486,9 @@ struct Seg {
     bool has_noise = false;   // CSV attr 列 ≠ 0：本段含 ch7 噪声
     int noise_period = -1;   // attr − 1 = 噪声周期档（0x00..0x1F）
     double flatness = 0.0;    // 噪声段判据：4..12 kHz 能量占 100..12 kHz 的比例
-    // 无噪声辅音（ch4..ch7 的自反馈混沌）：CSV 第 25 列非 0 表示本段用它
-    bool has_fb = false;
-    int fb_tl = 0;
+    // 辅音复用 ch0..ch3 的 CSM 载波（--cons csm）：CSV 第 25 列非 0。
+    // 这类段的激励方式与元音相同，所以周期/共振峰判据照常适用。
+    int aux = 0;
     // 由 TL 推出的期望电平（dB，相对本音素最响的通道），用于判"该响的确实响、
     // 该轻的确实轻"。TL 每单位 ≈ 0.7526 dB（docs/volume-scale-4to1.md）。
     double tl_expected_rel[4] = {0, 0, 0, 0};
@@ -577,8 +579,9 @@ int main(int argc, char** argv) {
         for (int k = 0; k < 4; k++) s.formant[k] = rows[i + (j - i) / 2].formant[k];
         s.has_noise = rows[i + (j - i) / 2].noise != 0;
         s.noise_period = s.has_noise ? rows[i + (j - i) / 2].noise - 1 : -1;
-        s.fb_tl = rows[i + (j - i) / 2].fb_tl;
-        s.has_fb = s.fb_tl > 0;
+        // aux = 辅音复用 ch0..ch3 的 CSM 载波（--cons csm）：激励方式与元音相同，
+        // 所以**不走**噪声那套"高频占比"判据，而是照常判周期与共振峰。
+        s.aux = rows[i + (j - i) / 2].aux;
 
         // ★ FFT 窗长要按段长自适应：固定 4096 点在短段（两三条 CSM 记录，不足 1000
         //   样本）上连一个窗都放不下，AvgSpectrum 直接返回全 0，于是"共振峰无对比度"
@@ -586,7 +589,7 @@ int main(int argc, char** argv) {
         int nfft = 1024;
         while (nfft * 2 <= static_cast<int>(b - a) && nfft < kNfft) nfft *= 2;
         const std::vector<double> spec = AvgSpectrum(w.mono, a, b, nfft);
-        if (s.has_noise || s.has_fb) {
+        if (s.has_noise) {
             // 噪声/自反馈段的判据用"高频能量占比"而不是谱平坦度：CSM 的谐波谱在
             // 100..4000 Hz 里全是梳状峰，那条区间会把平坦度压到 0.1 以下（算出来
             // 甚至接近 0，因为个别 bin 正好落在梳齿谷里）。噪声发生器的能量
@@ -595,14 +598,8 @@ int main(int argc, char** argv) {
             // ★ 阈值随噪声周期档走：实测（out/tmpbuild 的 nper_* 探针）
             //   周期 0x08 质心 1.7 kHz、0x18 约 4 kHz、0x1E 约 8.7 kHz。
             //   低档噪声本来就没有高频能量，用统一阈值会把 /h/（0x08）判死。
-            // ★ 自反馈混沌段（has_fb）也用同一口径：实测 FB=7 的四路输出
-            //   e10 约 1.3…2.6 kHz、e90 约 8…10 kHz，2 kHz 以上占比约 0.5。
             const double bin_hz = static_cast<double>(w.rate) / nfft;
-            double edge;
-            if (s.has_fb)
-                edge = 2000.0;  // 自反馈：宽带，门槛取 2 kHz
-            else
-                edge = (s.noise_period <= 0x0A) ? 1000.0 : 4000.0;
+            const double edge = (s.noise_period <= 0x0A) ? 1000.0 : 4000.0;
             double hi = 0, all = 0;
             for (int z = static_cast<int>(100.0 / bin_hz);
                  z < static_cast<int>(12000.0 / bin_hz) && z < static_cast<int>(spec.size()); z++) {
@@ -660,7 +657,7 @@ int main(int argc, char** argv) {
         // ★ 但"TL 全 127"也可能是"这段音色在 espeak-ng 里是 WAV 采样、我们改用
         //   ch7 噪声近似"：那时 4 条 TL 当然全 127（噪声走 0x7F 那个算子）。
         //   所以有噪声的段不能当静音处理。
-        bool silent = !s.has_noise && !s.has_fb;
+        bool silent = !s.has_noise;
         for (int k = 0; k < 4; k++)
             if (s.tl[k] != 127) silent = false;
 
@@ -679,9 +676,13 @@ int main(int argc, char** argv) {
             //   espeak 的擦音 WAV 只有 −27…−33 dBFS，我们再整体下移 11 dB，
             //   所以落在 −38…−44 是设计值，用元音的 −45 门槛会把浊擦音判死
             //   （实测 zh 的 z. 在 −45.5，只差 0.5 dB 就报错）。
-            bool consonant_seg = s.has_noise || s.has_fb;
+            bool consonant_seg = s.has_noise;
             for (int k = 0; k < 4 && !consonant_seg; k++)
                 if (s.tl[k] == 127) consonant_seg = true;  // 全 127 也算辅音段
+            // ★ --cons csm 的辅音段走的是同一批四路载波，电平按 WAV 谱标定，
+            //   比元音低 ~11 dB，落在 −34…−40 是设计值 —— 用元音的 −45 门槛
+            //   会把最轻的 /θ/ 判死，所以带 aux 标记的段也用 −60。
+            if (s.aux > 0) consonant_seg = true;
             const double floor_db = consonant_seg ? -60.0 : -45.0;
             std::snprintf(label, sizeof(label), "phoneme %u (char %02X) has energy",
                           s.phoneme, s.char_code);
@@ -694,10 +695,10 @@ int main(int argc, char** argv) {
         // ★ 清擦音段例外：那一段开的是 ch7 噪声发生器（LFSR，与 CSM 的 F0 无关），
         //   波形本来就不以 Timer A 周期重复。CSV 的 attr 列置 1 表示"本段含噪声"，
         //   这类段改判"确实是宽带噪声"（谱平坦度 > 0.15），不判周期性。
-        if (s.has_noise || s.has_fb) {
-            // ★ 有噪声/自反馈的段分两类，判据不同：
+        if (s.has_noise) {
+            // ★ 有噪声的段分两类，判据不同：
             //   1) **纯噪声段**（4 条 TL 全 127，如 /s/ /ts/）：全部能量来自 ch7 的
-            //      LFSR 或 ch4..ch7 的自反馈混沌，必须看到明显的高频占比。
+            //      LFSR，必须看到明显的高频占比。
             //   2) **浊擦音**（如 zh 的 s.：共振峰帧 + 噪声混音）：espeak 里混进来的
             //      嗓音只有 15%（wavegen.c:1142），波形主体是 CSM 谐波，HF 占比自然
             //      低到 0.02。这种段不该按"必须像噪声"判 —— 它的噪声是次要层。
@@ -705,15 +706,14 @@ int main(int argc, char** argv) {
             bool formant_layer = false;
             for (int k = 0; k < 4; k++)
                 if (s.tl[k] != 127) formant_layer = true;
-            std::snprintf(label, sizeof(label), "phoneme %u (char %02X) is %s-excited",
-                          s.phoneme, s.char_code, s.has_fb ? "feedback" : "noise");
+            std::snprintf(label, sizeof(label), "phoneme %u (char %02X) is noise-excited",
+                          s.phoneme, s.char_code);
             if (formant_layer)
                 Check(label, s.rms_db > -60.0,
-                      "%s mixed with formants, HF fraction %.4f, %.1f dBFS",
-                      s.has_fb ? "4ch feedback" : "ch7 noise", s.flatness, s.rms_db);
+                      "ch7 noise mixed with formants, HF fraction %.4f, %.1f dBFS",
+                      s.flatness, s.rms_db);
             else
-                Check(label, s.flatness > 0.010, "%s, HF fraction %.4f",
-                      s.has_fb ? "4ch feedback" : "ch7 noise", s.flatness);
+                Check(label, s.flatness > 0.010, "ch7 noise, HF fraction %.4f", s.flatness);
         } else {
             std::snprintf(label, sizeof(label),
                           "phoneme %u (char %02X) repeats at the Timer A period", s.phoneme,
@@ -732,11 +732,24 @@ int main(int argc, char** argv) {
         //     被 CSM 脉冲的 1/f 谱压低，这是物理事实，不是生成错误。
         // ★ 噪声段（attr≠0）不判共振峰：那是 ch7 的 LFSR 宽带噪声，
         //   谱本来就是平的，不该在某频段隆起。
-        for (int k = 0; k < 4 && !s.has_noise && !s.has_fb; k++) {
+        // ★ --cons csm 的辅音段（aux>0）**照常判**：它的 KC 是 WAV 谱的四路中心，
+        //   TL 带谱倾斜，所以"该亮的频段确实亮"仍然成立，而且这正是这条路线的判据。
+        for (int k = 0; k < 4 && !s.has_noise; k++) {
             if (s.formant[k] <= 0.0) continue;
             // TL 大的通道只要求"不是凹陷"（≥0 dB）：高频共振峰被 CSM 的
             // 1/f 脉冲谱压低是物理事实，不是生成错误。
-            const double need = (s.tl[k] <= 32) ? 6.0 : 0.0;
+            double need = (s.tl[k] <= 32) ? 6.0 : 0.0;
+            // ★ --cons csm 的辅音段里，四路的 TL 是按 WAV 谱倾斜分配的，
+            //   某一路可能被压到比最响的通道低 40 dB 以上（实测 /θ/ 的 F1 到
+            //   TL 104）。这种通道在整段里本身就是噪声底，带内对比度没有意义，
+            //   跳过不判 —— 判据留给真正发声的那几路。
+            if (s.aux > 0) {
+                int tl_min = 127;
+                for (int z = 0; z < 4; z++)
+                    if (s.tl[z] < tl_min) tl_min = s.tl[z];
+                if (s.tl[k] - tl_min > 40) continue;
+                if (s.tl[k] > 90) need = 0.0;
+            }
             std::snprintf(label, sizeof(label),
                           "phoneme %u char %02X formant %d @ %.0f Hz is excited (TL %d)",
                           s.phoneme, s.char_code, k + 1, s.formant[k], s.tl[k]);

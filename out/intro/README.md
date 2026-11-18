@@ -6,18 +6,22 @@
 原理见 [`docs/ESPEAK-CSM-PIPELINE.md`](../../docs/ESPEAK-CSM-PIPELINE.md)，
 引擎选型见 [`docs/CX5M-CSM-ENGINE-CHOICE.md`](../../docs/CX5M-CSM-ENGINE-CHOICE.md)。
 
-每个语言有两个版本：**ch7 噪声**版（默认，YM2151 独有）与 **四路自反馈混沌**版
-（`_fb` 后缀，OPL/OPN 一类没有噪声通道的 CSM 也能用）。两版整段 RMS 保持一致，
-可以直接 A/B 听辅音音色。
+每个语言有两个版本：**ch7 噪声**版（默认，YM2151 独有，中文效果好）与
+**复用四路 CSM 载波**版（`_csm` 后缀，就是 CX5M ROM 的辅音做法 —— 只用
+`0x28..0x2B` + `0x60..0x63`，OPL/OPN 一类没有噪声通道的 CSM 也能用）。
+两版整段 RMS 保持一致，可以直接 A/B 听辅音音色。
+
+（旧的 `_fb` 后缀 = 四路算子自反馈混沌，**已被听感否掉并删除**；
+原因见 [`docs/CX5M-CONSONANT-RECIPE.md`](../../docs/CX5M-CONSONANT-RECIPE.md)。）
 
 | 文件 | 语言 | 文本 | 时长 | 峰值 / RMS | 自检 |
 |---|---|---|---|---|---|
 | `intro_zh.vgm/.wav/.csv` | 中文 | 这个项目让 CSM 真正说出话来。我们接入开源音素合成器来驱动它。 | 8.91 s | −11.7 / −26.0 dBFS | ALL CHECKS PASS |
-| `intro_zh_fb.*` | 中文（无噪声） | 同上 | 8.91 s | −11.7 / −25.9 dBFS | ALL CHECKS PASS |
+| `intro_zh_csm.*` | 中文（无噪声，四路 CSM 载波） | 同上 | 8.91 s | −11.7 / −26.0 dBFS | ALL CHECKS PASS |
 | `intro_en.vgm/.wav/.csv` | 英文 | This project makes the CSM speak. An open source phoneme synthesizer drives it. | 7.06 s | −10.6 / −25.9 dBFS | ALL CHECKS PASS |
-| `intro_en_fb.*` | 英文（无噪声） | 同上 | 7.06 s | −10.6 / −25.9 dBFS | ALL CHECKS PASS |
+| `intro_en_csm.*` | 英文（无噪声，四路 CSM 载波） | 同上 | 7.06 s | −10.6 / −25.9 dBFS | ALL CHECKS PASS |
 | `intro_ja.vgm/.wav/.csv` | 日文 | 这个项目让 CSM 真正说出话来（假名写法）：このぷろじぇくとは、えふえむちっぷの CSM を うごかします。おーぷんそーすの おんそがっせいきで、こえを だします。 | 11.64 s | −11.7 / −25.6 dBFS | ALL CHECKS PASS |
-| `intro_ja_fb.*` | 日文（无噪声） | 同上 | 11.64 s | −11.7 / −25.6 dBFS | ALL CHECKS PASS |
+| `intro_ja_csm.*` | 日文（无噪声，四路 CSM 载波） | 同上 | 11.64 s | −11.7 / −25.6 dBFS | ALL CHECKS PASS |
 
 ## 复现
 
@@ -45,11 +49,11 @@ for n in zh en ja; do
 done
 ```
 
-以上全部由脚本代劳（含日文假名写法与 `_fb` 版本）：
+以上全部由脚本代劳（含日文假名写法与 `_csm` 版本）：
 
 ```bash
 bash cli/tools/say3.sh intro noise   # 输出 out/intro/intro_{zh,en,ja}.*
-bash cli/tools/say3.sh intro fb      # 输出 out/intro/intro_{zh,en,ja}_fb.*
+bash cli/tools/say3.sh intro csm     # 输出 out/intro/intro_{zh,en,ja}_csm.*
 ```
 
 ## ★ 日语为什么用假名写

@@ -72,9 +72,11 @@ struct WaveInfo {
     double rms = 0.0;    // 有效值 / 32768
 };
 
-// 一个 WAV 的谱形状（用来给"无噪声擦音"布置 CSM 的 4 路自适应通道点位）。
+// 一个 WAV 的谱形状（用来给"CSM 四路载波"布置辅音的 KC 与电平）。
 //   e10/e50/e90 : 累计能量到 10% / 50% / 90% 的频率（Hz），是带宽的稳健描述
 //   flat        : 100..12000 Hz 的谱平坦度（0 = 纯音，1 = 白噪声）
+//   band[4]     : 四个"对数四等分中心"各自 1/3 倍频程内的能量，dB 相对最大值（≤0）。
+//                 这就是 ROM 那 4 路 TL 的"谱倾斜"来源：高频段能量低 → TL 更大。
 // 计算方法见 Spectrum()。用分位点而不是"几个谱峰"，因为擦音本来就没有峰。
 struct WaveBand {
     bool ok = false;
@@ -82,6 +84,8 @@ struct WaveBand {
     double e50 = 0.0;
     double e90 = 0.0;
     double flat = 0.0;
+    double center[4] = {0, 0, 0, 0};   // 四路 KC 的中心频率（Hz）
+    double band[4] = {0, 0, 0, 0};     // 四路相对能量（dB ≤ 0）
 };
 
 struct Phoneme {
@@ -385,6 +389,33 @@ public:
             b.flat = am > 0.0 ? std::exp(lg / static_cast<double>(q.size())) / am : 0.0;
         }
         b.ok = b.e10 > 0.0 && b.e50 > 0.0 && b.e90 > 0.0;
+        if (!b.ok) return b;
+
+        // ★ 四路布点 + 谱倾斜（ROM 的辅音就是这么做的：同一批 4 路载波，
+        //   谁高频谁轻）。中心取 e10..e90 的对数四等分中点：
+        //       lo·(hi/lo)^((k+0.5)/4),  k=0..3
+        //   跨度不足一个八度时强制拉到 2 倍 —— espeak 的 /h/ e10=e90≈108 Hz，
+        //   不强制的话四路会挤在同一个半音上。
+        double lo = std::max(120.0, b.e10);
+        double hi = std::min(9000.0, b.e90);
+        if (hi < lo * 2.0) hi = lo * 2.0;
+        for (int k = 0; k < 4; k++) {
+            const double u = (k + 0.5) / 4.0;
+            b.center[k] = lo * std::pow(hi / lo, u);
+        }
+        // 每路能量：中心上下 1/6 倍频程（≈ 一个 1/3 倍频程带）内的功率和
+        double e[4] = {0, 0, 0, 0};
+        for (size_t i = 1; i < acc.size(); i++) {
+            const double f = static_cast<double>(i) * bin_hz;
+            if (f < 100.0 || f > 12000.0) continue;
+            for (int k = 0; k < 4; k++) {
+                if (f >= b.center[k] * 0.9441 && f <= b.center[k] * 1.0595) e[k] += acc[i];
+            }
+        }
+        double emax = 0.0;
+        for (int k = 0; k < 4; k++) emax = std::max(emax, e[k]);
+        for (int k = 0; k < 4; k++)
+            b.band[k] = (emax > 0.0 && e[k] > 0.0) ? 10.0 * std::log10(e[k] / emax) : -40.0;
         return b;
     }
 
