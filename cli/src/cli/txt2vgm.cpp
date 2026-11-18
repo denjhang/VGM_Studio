@@ -1,10 +1,16 @@
-// phoneme2csm —— espeak-ng 的音素串 + 共振峰帧 → YM2151 CSM VGM（中/英/日）。
+// txt2vgm —— 文本 → YM2151 CSM 语音 VGM（中/英/日，声音角色可配置）。
 //
-// 数据来源（不复制 espeak-ng 的代码，只读它编译出来的数据文件与命令行输出）：
-//   * 音素串：espeak-ng -q -x 的输出（--phonemes 直接收，--text 时调外部进程拿）
-//   * 共振峰：espeak-ng-data/{phontab,phonindex,phondata}，见 espeak_data.h
-//   * 声调  ：cmn 的 Tone(p1,p2,...) 编译进 PHONEME_TAB 的 start_type/end_type
-//             （compiledata.c:1384-1390，取 min/max）
+// ★ 完整的进程内语音合成：文本进、VGM 出。不 fork espeak-ng.exe，不写临时 .bat。
+//   文本 → 音素串 / 停顿时长 / 语调类型由链进来的 libespeak-ng 直接给出
+//   （espeak_phonemize.h）；`--wav` 的试听 WAV 由 libvgm 在内存里渲染
+//   （VgmRender.h）；`--check` 复用 SpeechCheck.cpp（与 wavcheck 同一份判据）。
+//
+// 数据来源：
+//   * 音素串/停顿/语调：espeak_TextToPhonemesWithTerminator()
+//   * 共振峰与 WAV  ：espeak-ng-data/{phontab,phonindex,phondata}，见 espeak_data.h
+//   * 声调          ：cmn 的 Tone(p1,p2,...) 编译进 PHONEME_TAB 的 start_type/end_type
+//   * 声音角色      ：espeak 的 voice 文件（lang/* 与 voices/!v/*），见 espeak_voice.h
+//                     —— pitch / formant / stressAmp / intonation / tunes 全部照读
 //
 // 映射规则（由 docs/CX5M-CSM-ENGINE-CHOICE.md 的实测预算决定）：
 //   * F1..F4 → ch0..ch3 的 KC；KC 只有半音网格，每个共振峰取最近的合法 KC
@@ -13,10 +19,13 @@
 //   * 清擦音 → ch7 噪声发生器（0x0F bit7 + 低 5 位周期），幅度用帧 rms → TL
 //   * 一条 CSM 记录 = 一个 F0 周期，所以时间分辨率随 F0 变（芯片事实）
 //
-// 用法：
-//   phoneme2csm --data refs/espeak-ng/build/espeak-ng-data --lang cmn \
-//               --phonemes "ni35X'Au214" -o out/espeak/zh.vgm
-//   phoneme2csm --data ... --lang en --text "hello world" -o out/espeak/en.vgm
+// 用法（完整说明见 docs/TXT2VGM.md）：
+//   txt2vgm --data refs/espeak-ng/build/espeak-ng-data --voice cmn \
+//           --text "你好世界" -o out/a.vgm
+//   txt2vgm --data ... --voice en+f3 --text "hello" --speed 200 --wordgap 2 \
+//           -o out/b.vgm --wav --check
+//   txt2vgm --data ... --txt notes.txt --voice cmn -o out/c.vgm
+//   txt2vgm --list-voices
 //
 // 同时写同名 .csv（每条 CSM 记录的应然寄存器值），格式与 csm2vgm 一致。
 
@@ -37,7 +46,11 @@
 #include <shellapi.h>
 #endif
 
+#include "SpeechCheck.h"
+#include "VgmRender.h"
 #include "espeak_data.h"
+#include "espeak_phonemize.h"
+#include "espeak_voice.h"
 
 namespace {
 
@@ -305,6 +318,26 @@ LangParams ParamsFor(const std::string& table) {
     return p;
 }
 
+// 把 voice 文件里的语言参数叠到 LangParams 上（espeak 的顺序是
+// "先 SelectTranslator 定语言表，再读 voice 文件的 stressAmp/stressLength/
+//  intonation/tunes 覆盖"，见 voices.c:552-560 + langopts.c:106-170）。
+// ★ 这一步是"声音角色"的一半：f1/f5/anika 这些变体都写了 stressAdd，
+//   anika 甚至重写了整套 stressLength/stressAmp —— 不叠加就还是默认男声的节奏。
+void ApplyVoiceLangParams(const espk::VoiceParams& v, LangParams* lp) {
+    for (int i = 0; i < 8; i++) {
+        lp->stress_amps[i] = v.stress_amps[i];
+        lp->stress_lengths[i] = v.stress_lengths[i];
+    }
+    // `intonation N`：N 的 bit0-7 就是 intonation_group，选 punct_to_tone 的第 N 行
+    // （langopts.c:67-74）。N == 0 表示"照常看 tunes"，非 0 时用标点表。
+    if (v.intonation > 0) {
+        const int row = v.intonation & 0xFF;
+        if (row >= 0 && row < 6) {
+            for (int k = 0; k < 4; k++) lp->tune[k] = kPunctToTone[row][k];
+        }
+    }
+}
+
 // ── 内置音高包络（intonation.c:65-209）───────────────────────────────────
 // 只搬我们真正用到的四个；其余索引回落到 fall。
 //   fall(0) / rise(2) 是线性斜坡（源码里就是 255*(i/127) 与它的反向，逐项复核过）
@@ -362,38 +395,43 @@ const uint8_t* BuiltinEnv(int ix) {
 // ★ 空格是词边界：en 的 -x 输出用空格分词但**不加** `_|`，中文/日文加 `_|`。
 //   两者都插一个"边界"伪音素（code = phonPAUSE_VSHORT = 23），下游统一处理。
 // ── pitch 单位 → Hz ──────────────────────────────────────────────────────
-// SetPitch2()（wavegen.c:1150）：
-//   base  = voice->pitch_base      = (80−9)<<12 = 290816
-//   range = voice->pitch_range     = (118−80)×108 = 4104
-//   pitch_base  = base + p1·range/2 = 290816 + p1·2052
-//   pitch_range = (p2−p1)·2052
-//   Hz<<12 = (env·pitch_range >> 8) + pitch_base
-// ⇒ 把 p 当连续量时代入 Hz = (290816 + 2052·p) / 4096，即 71.0 … 198.7 Hz。
-double PitchUnitToHz(double p) {
-    return (290816.0 + 2052.0 * p) / 4096.0;
-}
+// SetPitch2()（wavegen.c:1150-1177）：
+//   base  = voice->pitch_base * pitch_adjust_tab[p]/128        （-p 参数）
+//   range = voice->pitch_range * R/50                          （--range 参数）
+//   base -= (range - pitch_range)*18
+//   Hz<<12 = (env·(p1 + (p2−p1)·v/256)·range/2 >> 8) + base
+// voice->pitch_base / pitch_range 来自 voice 文件的 `pitch a b`：
+//   pitch_base = (a−9)<<12、pitch_range = (b−a)*108（voices.c:610-611）
+// 默认 a=80 b=118 ⇒ 71.0 … 198.7 Hz，而 f3 的 `pitch 140 240` 就是把整句抬高约一个八度。
+espk::PitchCtx g_pitch;        // 由 --voice / --pitch / --range 决定，main() 里填
+const espk::VoiceParams* g_voice = nullptr;  // 共振峰缩放用（wavegen.c:1261-1274）
 
 // 音高包络取值：env[0..127] 是 0..255 的 pitch 单位，映射到 p1…p2（见上）。
-double PitchAt(const Seg& s, double u) {
+int EnvAt(const Seg& s, double u) {
     const int ix = std::clamp(static_cast<int>(std::lround(u * (espk::kEnvLen - 1))), 0,
                               static_cast<int>(espk::kEnvLen) - 1);
-    const int e = s.env.empty() ? 0 : s.env[static_cast<size_t>(ix)];
+    return s.env.empty() ? 0 : s.env[static_cast<size_t>(ix)];
+}
+
+double PitchAt(const Seg& s, double u) {
+    const double e = EnvAt(s, u);
     return s.p1 + e * (s.p2 - s.p1) / 256.0;
 }
+
+double HzAt(const Seg& s, double u) { return g_pitch.Hz(s.p1, s.p2, EnvAt(s, u)); }
 
 // ── CalcLengths 端口（setlengths.c:551-672）────────────────────────────────
 // 元音时长 = 帧长之和 × p->length/256，其中 p->length 由四层系数相乘得到。
 // 只对元音做；擦音/塞音的时长在分段时就按 WAV 块长度定好了（DoSample2）。
-void ApplyLengths(std::vector<Seg>* segs, const LangParams& lp) {
-    // ★ 175 wpm 时 x = speed_lookup[175−80] = speed_lookup[95] = 87（setlengths.c:68），
-    //   再乘 voice 的 speedf1/2/3 = 256/238/232（voices.c:312-314）：
-    //     len_speeds[0] = 87·256/256 = 87   （词末音节 = 主要音节）
-    //     len_speeds[1] = 87·238/256 = 80
-    //     len_speeds[2] = 87·232/256 = 78
+void ApplyLengths(std::vector<Seg>* segs, const LangParams& lp, const espk::SpeedParams& sp) {
+    // len_speeds 来自 SetSpeed()（setlengths.c:228-241）：
+    //   speeds[k] = speed_lookup[wpm−80] · speedf[k] / 256，speedf = {256,238,232}
+    // ★ 175 wpm 时 x = speed_lookup[95] = 87 ⇒ {87, 80, 78}。
     //   ⚠ 表的注释是"每行第一个 wpm"，95 落在 "87,86,85,84,83 // 175" 这一行的
     //     第一格，不是行尾。读成 218 会让整句长 2.5 倍。
-    const int len_speeds[3] = {87, 80, 78};
-    const int n = static_cast<int>(segs->size());    for (int i = 0; i < n; i++) {
+    const int* len_speeds = sp.len_speeds;
+    const int n = static_cast<int>(segs->size());
+    for (int i = 0; i < n; i++) {
         Seg& s = (*segs)[i];
         if (s.is_pause || s.tok.type != 2) continue;
         if (s.frames.empty()) continue;
@@ -462,6 +500,19 @@ void ApplyLengths(std::vector<Seg>* segs, const LangParams& lp) {
 
         s.length_mod = length_mod;
         s.dur_ms = s.dur_ms * length_mod / 256.0;
+
+        // ★ DoSpect2 的下限（synthesize.c:864-866、941-945）：
+        //   length_min = samplerate/70 = 315 samples ≈ 14.3 ms；
+        //   长元音（std_length >= LOPT_LONG_VOWEL_THRESHOLD = 95）再 ×2 ≈ 28.6 ms。
+        //   序列总长不足时按比例拉长。没有这一步，某些 voice 变体会把元音压到
+        //   2 ms（一个 F0 周期都不到）—— 实测 anika 的 stressLength 把
+        //   stress_lengths[4] 写成 4，`你好世界` 的三个元音全变成 2 ms 的记录，
+        //   波形上只剩一条脉冲，自检与听感都是坏的。
+        {
+            const bool long_vowel = (s.tok.std_length >= 95);
+            const double length_min_ms = (1000.0 / 70.0) * (long_vowel ? 2.0 : 1.0);
+            if (s.dur_ms > 0.0 && s.dur_ms < length_min_ms) s.dur_ms = length_min_ms;
+        }
     }
     // 元音被压缩后，帧内插值的总长也要跟着变（SampleFrames 用的是 u ∈ [0,1]，
     // 与绝对时长无关，所以这里只改段时长即可）。
@@ -806,92 +857,61 @@ double PhonemeDurationMs(const Token& t, const std::vector<espk::Frame>& frames)
 
 struct Options {
     std::string data_dir = "refs/espeak-ng/build/espeak-ng-data";
-    std::string lang = "cmn";
-    std::string table;
-    std::string phonemes;
-    std::string text;
-    std::string espeak = "refs/espeak-ng/build/src/espeak-ng.exe";
+    // espeak 的 voice 规格：语言名，可带变体后缀 `+f3` / `+anika`。
+    // 这就是"声音角色"的入口 —— 变体文件里的 pitch/formant/stressAmp/intonation
+    // 全套参数都会生效（见 espeak_voice.h）。
+    std::string voice = "cmn";
+    std::string table;        // 强制音素表（默认随 voice 的语言走）
+    std::string phonemes;     // 直接给音素串（调试用，跳过文本前端）
+    std::string text;         // 命令行文本
+    std::string txt;          // 文本文件（可中英日混写）
     std::string out;
-    double f0_base = 120.0;
-    double speed = 1.0;
-    int formant_gain = 8;
-    std::string txt;      // 输入文本文件（可中英日混写）
+    int speed_wpm = 175;      // espeak 的 -s：每分钟词数
+    int wordgap = 0;          // espeak 的 -g：词间停顿（1 单位 ≈ 10 ms）
+    int pitch_param = 50;     // espeak 的 -p：0..99，50 = 原音高
+    int range_param = 50;     // espeak 的 -R：0..99，50 = 原音域
+    int formant_gain = 8;     // 共振峰 → TL 的整体偏置
+    double f0_base = 120.0;   // 只有拿不到音高包络时用的兜底 F0
     bool noise = true;
     // 辅音激励方式（三选一）：
-    //   noise = ch7 的 LFSR 噪声发生器（默认，中文效果好，保号）
-    //   csm   = **同一组 ch0..ch3 的 CSM 载波**，按 espeak 那条 WAV 的谱倾斜分配电平
-    //           —— 这就是 CX5M ROM 的做法（docs/CX5M-CONSONANT-RECIPE.md）
+    //   noise = ch7 的 LFSR 噪声发生器（默认，中文效果好）
+    //   csm   = **同一组 ch0..ch3 的 CSM 载波**（CX5M ROM 的做法）
     //   off   = 辅音不出声（只为对照）
     bool cons_csm = false;
     bool cons_off = false;
+    bool wav = false;         // 同时渲染 .wav（libvgm 进程内）
+    bool check = false;       // 渲染后跑 SpeechCheck 自检
+    bool verbose = false;     // 打印每个音素段
 };
 
-// ★ 交给 cmd.exe 的两个坑（都实测踩过）：
-//   1) 路径要反斜杠：`"refs/espeak-ng/…/espeak-ng.exe"` 正斜杠加引号会被拆成 `refs` 一条命令。
-//   2) 整条命令不能以引号开头。`cmd /c "prog" args > out` 会把首尾两个引号吃掉，
-//      于是变成 `prog args > out`（prog 变成裸路径）或彻底错位。
-//   可靠做法：把命令写进临时 .bat，再 `call` 它 —— bat 里引号怎么用都不受影响。
-std::string WinPath(const std::string& p) {
-    std::string s = p;
-    for (char& c : s)
-        if (c == '/') c = '\\';
-    return s;
+// ── 文本前端（进程内 libespeak-ng）────────────────────────────────────────
+// ★ 这里曾经是"写临时 txt + 临时 .bat + system() 调 espeak-ng.exe + 读回
+//   临时输出"。改成链 libespeak-ng 之后：一次调用拿到音素串，而且顺带拿到
+//   **每个从句的停顿时长与语调类型**（terminator 位域），不用再回原文猜标点。
+//
+// Phonemizer 是重量级单例（espeak_Initialize 会装载全部音素表与词典），
+// 整个进程只初始化一次；切换 voice 只要 espeak_SetVoiceByName()。
+espk::Phonemizer* PhonemizerFor(const std::string& data_dir, std::string* err) {
+    static espk::Phonemizer* inst = nullptr;
+    static std::string inited_dir;
+    if (inst && inited_dir == data_dir) return inst;
+    delete inst;
+    inst = new espk::Phonemizer();
+    if (!inst->Init(data_dir, err)) {
+        delete inst;
+        inst = nullptr;
+        return nullptr;
+    }
+    inited_dir = data_dir;
+    return inst;
 }
 
-bool RunEspeakText(const Options& o, const std::string& voice, const std::string& text,
-                   std::string* phonemes) {
-    const std::string tmp_in = "out/espeak/_tmp_in.txt";
-    const std::string tmp_out = "out/espeak/_tmp_out.txt";
-    const std::string tmp_bat = "out/espeak/_run_espeak.bat";
-    FILE* f = std::fopen(tmp_in.c_str(), "wb");
-    if (!f) {
-        std::fprintf(stderr, "error: cannot write %s\n", tmp_in.c_str());
-        return false;
-    }
-    std::fwrite(text.data(), 1, text.size(), f);
-    std::fputc('\n', f);
-    std::fclose(f);
-
-    std::string data_parent = o.data_dir;
-    size_t slash = data_parent.find_last_of("/\\");
-    if (slash != std::string::npos)
-        data_parent = data_parent.substr(0, slash);
-    else
-        data_parent = ".";
-
-    const std::string inner = "\"" + WinPath(o.espeak) + "\" --path=\"" + WinPath(data_parent) +
-                              "\" -v " + voice + " -q -x" + (o.speed != 1.0 ? "" : "") +
-                              " -f \"" + WinPath(tmp_in) + "\" > \"" + WinPath(tmp_out) + "\"";
-    FILE* b = std::fopen(tmp_bat.c_str(), "wb");
-    if (!b) {
-        std::fprintf(stderr, "error: cannot write %s\n", tmp_bat.c_str());
-        return false;
-    }
-    std::fprintf(b, "@echo off\r\n%s\r\n", inner.c_str());
-    std::fclose(b);
-
-    const std::string cmd = "call \"" + WinPath(tmp_bat) + "\"";
-    int rc = std::system(cmd.c_str());
-    if (rc != 0) {
-        std::fprintf(stderr, "error: espeak-ng failed (rc=%d)\n  %s\n", rc, inner.c_str());
-        return false;
-    }
-    FILE* g = std::fopen(tmp_out.c_str(), "rb");
-    if (!g) return false;
-    phonemes->clear();
-    char buf[4096];
-    size_t n;
-    while ((n = std::fread(buf, 1, sizeof(buf), g)) > 0) phonemes->append(buf, n);
-    std::fclose(g);
-    while (!phonemes->empty() &&
-           (phonemes->back() == '\n' || phonemes->back() == '\r' || phonemes->back() == ' '))
-        phonemes->pop_back();
-    return true;
-}
-
-bool RunEspeak(const Options& o, std::string* phonemes) {
-    return RunEspeakText(o, o.lang, o.text, phonemes);
-}
+struct Phonemized {
+    std::string text;                  // 拼好的音素串（从句之间是换行）
+    std::vector<int> clause_pause_ms;  // 第 i 个从句之后该停多久
+    std::vector<int> clause_inton;     // 第 i 个从句的语调类型（0/1/2/3/4）
+    std::vector<std::string> runs;     // 混写时每段用的声库 + 文本（仅供打印）
+};
 
 // ── txt 混写支持 ─────────────────────────────────────────────────────────
 // 一个 .txt 里同时出现中文、英文、日文时，不能只用一个声库：
@@ -943,18 +963,26 @@ struct TextRun {
 
 // 切段规则：先按书写系统分组；空白与标点跟着当前段走（没有当前段就跟着下一段）。
 // 拉丁段用 **主声库**（cmn 会自己切 (en)，英文照样读对）；
-// 假名段用 ja；纯汉字段用 cmn。--lang ja 时反过来：汉字按日文读，拉丁仍走 ja 的子过程。
-std::vector<TextRun> SplitRuns(const std::string& text, const std::string& main_lang) {
+// 假名段用 ja；纯汉字段用 cmn。主声库是 ja 时反过来：汉字按日文读，拉丁仍走 ja 的子过程。
+// ★ 变体后缀（+f3）要跟到每个子声库上，否则女声在切段后就变回默认男声。
+std::vector<TextRun> SplitRuns(const std::string& text, const std::string& main_voice) {
     std::vector<TextRun> runs;
     std::string cur;
     Script cur_script = Script::LATIN;
     bool have_cur = false;
     std::string pending;  // 尚未归属的空白/标点
 
+    std::string main_lang = main_voice;
+    std::string variant;
+    const size_t plus = main_voice.find('+');
+    if (plus != std::string::npos) {
+        main_lang = main_voice.substr(0, plus);
+        variant = main_voice.substr(plus);
+    }
     auto voice_for = [&](Script sc) -> std::string {
-        if (sc == Script::KANA) return "ja";
-        if (sc == Script::CJK) return main_lang == "ja" ? "ja" : "cmn";
-        return main_lang;  // 拉丁：交给主声库（cmn 内部会切 en）
+        if (sc == Script::KANA) return "ja" + variant;
+        if (sc == Script::CJK) return (main_lang == "ja" ? "ja" : "cmn") + variant;
+        return main_voice;  // 拉丁：交给主声库（cmn 内部会切 en）
     };
     auto flush = [&]() {
         if (!cur.empty()) {
@@ -1002,15 +1030,36 @@ std::vector<TextRun> SplitRuns(const std::string& text, const std::string& main_
     return runs;
 }
 
-std::string BuildMixedPhonemes(const Options& o, std::vector<TextRun>* runs_out) {
-    const std::vector<TextRun> runs = SplitRuns(o.text, o.lang);
-    if (runs_out) *runs_out = runs;
-    std::string out;
+// ── 文本 → 音素串（进程内）────────────────────────────────────────────────
+// pure_latin=false 时按书写系统切段，每段用自己的声库，再把音素串拼起来；
+// 拼接口加 `(声库名)` 前缀，ParsePhonemes 会据此切换音素表。
+Phonemized PhonemizeText(const Options& o, const std::string& text) {
+    Phonemized out;
+    std::string err;
+    espk::Phonemizer* ph = PhonemizerFor(o.data_dir, &err);
+    if (!ph) {
+        std::fprintf(stderr, "error: %s\n", err.c_str());
+        return out;
+    }
+
+    const std::vector<TextRun> runs = SplitRuns(text, o.voice);
+    bool first = true;
     for (const TextRun& r : runs) {
-        std::string ph;
-        if (!RunEspeakText(o, r.voice, r.text, &ph)) return std::string();
-        if (!out.empty()) out += " _| ";
-        out += "(" + r.voice + ")" + ph;
+        if (!ph->SetVoice(r.voice, &err)) {
+            std::fprintf(stderr, "error: %s\n", err.c_str());
+            return out;
+        }
+        const std::vector<espk::Clause> cls = ph->Phonemize(r.text, r.voice);
+        for (const espk::Clause& c : cls) {
+            if (!first) out.text += "\n";
+            // ★ 混写时给每段加表名标记，ParsePhonemes 靠它切音素表
+            if (runs.size() > 1) out.text += "(" + c.voice + ")";
+            out.text += c.phonemes;
+            out.clause_pause_ms.push_back(c.pause_ms);
+            out.clause_inton.push_back(c.intonation);
+            first = false;
+        }
+        out.runs.push_back("[" + r.voice + "] " + r.text);
     }
     return out;
 }
@@ -1032,18 +1081,46 @@ bool ReadTextFile(const std::string& path, std::string* out) {
 
 void Usage() {
     std::printf(
-        "usage: phoneme2csm --data <espeak-ng-data> --lang cmn|en|ja\n"
-        "                   (--text \"你好\" | --phonemes \"ni35XA_u214\")\n"
-        "                   [--f0 120] [--speed 1.0] [--formant-gain 24]\n"
-        "                   [--cons noise|csm|off] [--espeak path] [-o out.vgm]\n"
+        "txt2vgm —— 文本 → YM2151 CSM 语音 VGM（进程内完成，无需外部 espeak-ng.exe）\n"
         "\n"
-        "  --cons noise  擦音/塞音用 ch7 噪声发生器（默认，YM2151 独有；中文效果好）\n"
-        "  --cons csm    擦音/塞音用 **同一组 ch0..ch3 的 CSM 载波**：按 espeak 那条 WAV\n"
-        "                的谱倾斜给四路分配电平（CX5M ROM 的做法，见\n"
-        "                docs/CX5M-CONSONANT-RECIPE.md；不依赖噪声通道）\n"
-        "  --cons off    辅音完全不出声（只为对照）\n"
+        "基本用法：\n"
+        "  txt2vgm --data <espeak-ng-data> --voice cmn --text \"你好世界\" -o out.vgm\n"
+        "  txt2vgm --data ... --voice en --txt notes.txt -o out.vgm --wav --check\n"
+        "  txt2vgm --list-voices           列出全部声音角色（voices/!v/*）\n"
         "\n"
-        "  ★ 旧的 `--cons fb`（四路算子自反馈混沌）已被听感否掉，参数不再接受。\n");
+        "输入（三选一）：\n"
+        "  --text \"文本\"        命令行文本（UTF-8，可直接给中文/日文）\n"
+        "  --txt FILE, -f FILE  文本文件，可中英日混写（按书写系统自动切声库）\n"
+        "  --phonemes \"ni35XA\"  直接给音素串（调试用，跳过文本前端）\n"
+        "\n"
+        "声音角色：\n"
+        "  --voice NAME         语言名或「语言+变体」：cmn / en / ja / cmn+f3 / en+anika …\n"
+        "                       变体定义在 espeak-ng-data/voices/!v/，里面有 pitch、\n"
+        "                       formant、stressAmp、intonation 等参数，全部照读。\n"
+        "                       数字变体也认：+1..+5 = m1..m5（男），+11..+15 = f1..f5（女）。\n"
+        "  --list-voices        列出可用变体\n"
+        "\n"
+        "语速与停顿：\n"
+        "  --speed WPM          语速，每分钟词数（默认 175；范围 80..450）\n"
+        "  --wordgap N          词/字之间额外停顿，1 单位 ≈ 10 ms（默认 0）\n"
+        "  --pitch P            音高 0..99（默认 50 = 原音高，越大越高）\n"
+        "  --range R            音域 0..99（默认 50 = 原音域，越大起伏越大）\n"
+        "\n"
+        "音色：\n"
+        "  --cons noise|csm|off 辅音激励方式（默认 noise）\n"
+        "      noise = ch7 的 LFSR 噪声发生器（YM2151 独有，中文效果好）\n"
+        "      csm   = 复用 ch0..ch3 的 CSM 载波（CX5M ROM 的做法，不依赖噪声通道）\n"
+        "      off   = 辅音不出声（只为对照）\n"
+        "  --formant-gain N     共振峰 → TL 的整体偏置（默认 8，越小越响）\n"
+        "  --f0 HZ              拿不到音高包络时的兜底基频（默认 120）\n"
+        "\n"
+        "输出：\n"
+        "  -o FILE              输出 VGM（同时写同名 .csv 寄存器表）\n"
+        "  --wav                再用 libvgm 渲染一份 .wav（进程内，不 fork vgm2wav）\n"
+        "  --check              渲染后跑自检（与 wavcheck 同一份判据），失败退出码 1\n"
+        "  --verbose            打印每个音素段的时长/记录数/F0\n"
+        "\n"
+        "  ★ `--cons fb`（四路算子自反馈混沌）已被听感否掉，参数不再接受。\n");
 }
 
 // 噪声周期档按音素挑（实测见 CX5M-CSM-ENGINE-CHOICE.md §1.5）：
@@ -1337,6 +1414,7 @@ int main(int argc, char** argv) {
     const std::vector<std::string> args = Utf8Args(argc, argv);
     const int nargs = static_cast<int>(args.size());
     Options o;
+    bool list_voices = false;
     for (int i = 1; i < nargs; i++) {
         std::string a = args[i];
         auto next = [&](const char* def) -> std::string {
@@ -1344,16 +1422,22 @@ int main(int argc, char** argv) {
             return def;
         };
         if (a == "--data") o.data_dir = next("");
-        else if (a == "--lang") o.lang = next("cmn");
+        else if (a == "--voice" || a == "--lang" || a == "-v") o.voice = next("cmn");
+        else if (a == "--list-voices") list_voices = true;
         else if (a == "--table") o.table = next("");
         else if (a == "--phonemes") o.phonemes = next("");
         else if (a == "--text") o.text = next("");
-        else if (a == "--espeak") o.espeak = next("");
         else if (a == "-o" || a == "--out") o.out = next("");
         else if (a == "--f0") o.f0_base = std::atof(next("120").c_str());
-        else if (a == "--speed") o.speed = std::atof(next("1").c_str());
+        else if (a == "--speed" || a == "-s") o.speed_wpm = std::atoi(next("175").c_str());
+        else if (a == "--wordgap" || a == "-g") o.wordgap = std::atoi(next("0").c_str());
+        else if (a == "--pitch" || a == "-p") o.pitch_param = std::atoi(next("50").c_str());
+        else if (a == "--range" || a == "-R") o.range_param = std::atoi(next("50").c_str());
         else if (a == "--formant-gain") o.formant_gain = std::atoi(next("8").c_str());
         else if (a == "--txt" || a == "-f") o.txt = next("");
+        else if (a == "--wav" || a == "--write-wav") o.wav = true;
+        else if (a == "--check") { o.wav = true; o.check = true; }
+        else if (a == "--verbose" || a == "-V") o.verbose = true;
         else if (a == "--no-noise") o.noise = false;
         else if (a == "--cons" || a == "--consonant") {
             const std::string v = next("noise");
@@ -1382,6 +1466,17 @@ int main(int argc, char** argv) {
             return 1;
         }
     }
+    if (list_voices) {
+        const std::vector<std::string> vs = espk::ListVariants(o.data_dir);
+        if (vs.empty()) {
+            std::fprintf(stderr, "error: no voices under %s/voices/!v\n", o.data_dir.c_str());
+            return 1;
+        }
+        std::printf("声音角色（--voice <语言>+<变体>）：\n");
+        for (const std::string& v : vs) std::printf("  %s\n", v.c_str());
+        std::printf("\n数字写法：+1..+5 = m1..m5（男声），+11..+15 = f1..f5（女声）\n");
+        return 0;
+    }
     if (o.phonemes.empty() && o.text.empty() && o.txt.empty()) {
         Usage();
         return 1;
@@ -1392,39 +1487,62 @@ int main(int argc, char** argv) {
         std::fprintf(stderr, "error: cannot load espeak-ng data from %s\n", o.data_dir.c_str());
         return 1;
     }
-    const std::string table_name = o.table.empty() ? o.lang : o.table;
+
+    // ── 读声音角色（语言 voice + 变体）───────────────────────────────────
+    // ★ 这一步必须在选音素表之前：table 默认取 voice 的语言。
+    espk::VoiceParams vp;
+    std::string verr;
+    if (!espk::ResolveVoice(o.data_dir, o.voice, &vp, &verr)) {
+        std::fprintf(stderr, "error: %s\n", verr.c_str());
+        std::fprintf(stderr, "       用 --list-voices 看可用的变体名\n");
+        return 1;
+    }
+    std::string lang_of_voice = o.voice;
+    {
+        const size_t plus = lang_of_voice.find('+');
+        if (plus != std::string::npos) lang_of_voice = lang_of_voice.substr(0, plus);
+    }
+    const std::string table_name = o.table.empty() ? lang_of_voice : o.table;
     const int table = data.table_index(table_name);
     if (table < 0) {
         std::fprintf(stderr, "error: no phoneme table named '%s'\n", table_name.c_str());
         return 1;
     }
 
+    // 音高上下文：voice 的 pitch_base/pitch_range + -p/-R 参数
+    g_pitch = espk::MakePitchCtx(vp, o.pitch_param, o.range_param);
+    g_voice = &vp;
+
+    const espk::SpeedParams sp = espk::SpeedFor(o.speed_wpm, vp.speed_percent);
+    std::printf("voice=%s  name='%s'  table=%s  pitch %d..%d (%d..%d Hz at -p %d -R %d)\n",
+                vp.identifier.c_str(), vp.name.c_str(), table_name.c_str(), vp.pitch1,
+                vp.pitch2, static_cast<int>(std::lround(g_pitch.Hz(0, 0, 0))),
+                static_cast<int>(std::lround(g_pitch.Hz(255, 255, 255))), o.pitch_param,
+                o.range_param);
+    std::printf("speed=%d wpm  len_speeds %d/%d/%d  wav %.3f  pause %.3f  wordgap %d\n",
+                sp.wpm, sp.len_speeds[0], sp.len_speeds[1], sp.len_speeds[2],
+                sp.wav_factor / 256.0, sp.pause_factor / 256.0, o.wordgap);
+
     // 输入三种来源：--phonemes（直接给音素串）> --text（命令行文本）> --txt（文件）
     // --txt 走"按书写系统切段 + 每段用自己的声库"，中/英/日可以混写在一个文件里。
-    if (!o.txt.empty()) {
-        std::string file_text;
-        if (!ReadTextFile(o.txt, &file_text)) {
-            std::fprintf(stderr, "error: cannot read %s\n", o.txt.c_str());
-            return 1;
-        }
-        o.text = file_text;
-        // 把换行转成分句（espeak 的换行 = 从句边界），其余原样
-        std::vector<TextRun> runs;
-        const std::string ph = BuildMixedPhonemes(o, &runs);
-        if (ph.empty()) {
-            std::fprintf(stderr, "error: espeak-ng produced no phonemes for %s\n", o.txt.c_str());
-            return 1;
-        }
-        for (const TextRun& r : runs)
-            std::printf("  run [%-4s] %s\n", r.voice.c_str(), r.text.c_str());
-        std::printf("phonemes = %s\n", ph.c_str());
-        o.phonemes = ph;
-    }
-
+    std::vector<int> clause_pause_ms;
     std::string phoneme_str = o.phonemes;
     if (phoneme_str.empty()) {
-        if (!RunEspeak(o, &phoneme_str)) return 1;
-        std::printf("phonemes = %s\n", phoneme_str.c_str());
+        if (!o.txt.empty()) {
+            if (!ReadTextFile(o.txt, &o.text)) {
+                std::fprintf(stderr, "error: cannot read %s\n", o.txt.c_str());
+                return 1;
+            }
+        }
+        const Phonemized ph = PhonemizeText(o, o.text);
+        if (ph.text.empty()) {
+            std::fprintf(stderr, "error: espeak produced no phonemes\n");
+            return 1;
+        }
+        for (const std::string& r : ph.runs) std::printf("  run %s\n", r.c_str());
+        std::printf("phonemes = %s\n", ph.text.c_str());
+        phoneme_str = ph.text;
+        clause_pause_ms = ph.clause_pause_ms;
     }
 
     int unmatched = 0;
@@ -1435,21 +1553,35 @@ int main(int argc, char** argv) {
     }
     AssignTones(&toks);
 
-    const LangParams lp = ParamsFor(table_name);
-    std::printf("table=%s  phonemes=%zu  unmatched=%d  tone_language=%s\n", table_name.c_str(),
-                toks.size(), unmatched, lp.tone_language ? "yes" : "no");
+    LangParams lp = ParamsFor(table_name);
+    ApplyVoiceLangParams(vp, &lp);
+    std::printf("phonemes=%zu  unmatched=%d  tone_language=%s  intonation_group=%d\n",
+                toks.size(), unmatched, lp.tone_language ? "yes" : "no", vp.intonation);
 
     // ── 段序列（一个音素一段，含停顿）──────────────────────────────────────
     // ★ 三个 st_length 语义（phoneme.h:241）：
     //     pause 音素：std_length 是 mS/2，`_|` 只有 1（≈2 ms，被 min_pause 抬到 5 ms）
     //     元音      ：std_length 也是 mS/2，但真正的时长由 CalcLengths 算出
     //     其它      ：0
-    const double pause_factor = 0.754;      // 175 wpm：speed.pause_factor/256（setlengths.c:271）
-    const double wav_factor = 0.824;        // 175 wpm：speed.wav_factor/256（setlengths.c:258）
-    const double clause_factor = 0.754;     // speed.clause_pause_factor，下限 16/256
-    const double min_pause_ms = 5.0;        // speed.min_pause（setlengths.c:156）
+    // 三个停顿系数全部来自 SetSpeed()（setlengths.c:246-278），随 --speed 变。
+    const double pause_factor = sp.pause_factor / 256.0;
+    const double wav_factor = sp.wav_factor / 256.0;
+    const double clause_factor = sp.clause_pause_factor / 256.0;
+    const double min_pause_ms = sp.min_pause;
+    // 词间额外停顿（espeak 的 -g）：espeak 在词边界的 PAUSE_LONG 上写
+    // `phlist.length = option_wordgap*14`（phonemelist.c:476），单位是 mS/2，
+    // 所以 1 单位 = 7 ms；文档里说"10 ms at the default speed"是粗略说法，
+    // 这里按源码取 7 ms，再按 wav_factor 缩放（参照 DoPause 的 control=1 路径）。
+    const double wordgap_ms = o.wordgap * 7.0 * wav_factor;
 
-    std::vector<double> clause_pauses = ClausePauses(o.text);
+    // 从句停顿：--phonemes 模式没有 terminator，回落到原文标点推断；
+    // 进程内模式直接用 espeak 给的值（含 CLAUSE_PAUSE_LONG 的 ×32）。
+    std::vector<double> clause_pauses;
+    if (!clause_pause_ms.empty()) {
+        for (int ms : clause_pause_ms) clause_pauses.push_back(ms);
+    } else {
+        clause_pauses = ClausePauses(o.text);
+    }
     size_t clause_ix = 0;
     std::vector<Seg> segs;
     bool word_initial = true;
@@ -1481,6 +1613,10 @@ int main(int argc, char** argv) {
                     ms = 2.0;
                 }
                 ms = std::max(ms * pause_factor, min_pause_ms);
+                // --wordgap：词/字边界的 `_|` 再加一段。espeak 的做法是把
+                // PAUSE_LONG 换成 PAUSE_SHORT 并写 length = wordgap*14（mS/2 单位），
+                // 也就是"替换"而不是"叠加"，但它只在 wordgap > 0 时才这样做。
+                if (o.wordgap > 0 && t.code == 23) ms += wordgap_ms;
             }
             Seg p;
             p.tok = t;
@@ -1558,7 +1694,7 @@ int main(int argc, char** argv) {
     //              × len_speeds[音节在词内的位置] / 128
     //              × stress_lengths[stress] / 128
     //   + 从句末音节延长：(256 + (280 − std_length*2)/3)/256
-    ApplyLengths(&segs, lp);
+    ApplyLengths(&segs, lp, sp);
 
     // ★ 相邻静音段合并，太短的丢掉。
     //   原来每个 `_|`（词边界）都单独成段，一段只有 2 ms（88 采样，远不到一个 F0 周期），
@@ -1612,8 +1748,8 @@ int main(int argc, char** argv) {
         }
         // 打印用的段首/段尾：包络第 0 点与第 127 点（fall 包络是 255→0，
         // 所以"段首高、段尾低"要按包络算，不能直接用 p1/p2）
-        s.f0_start = PitchUnitToHz(PitchAt(s, 0.0));
-        s.f0_end = PitchUnitToHz(PitchAt(s, 1.0));
+        s.f0_start = HzAt(s, 0.0);
+        s.f0_end = HzAt(s, 1.0);
     }
 
     // ── 写出 VGM + CSV ───────────────────────────────────────────────────
@@ -1762,14 +1898,17 @@ int main(int argc, char** argv) {
             }
             if (segs[nx].frames.empty()) break;
             const FrameSample f0s = SampleFrames(segs[nx].frames, 0.0);
-            for (int z = 0; z < 4; z++) glide_target[z] = f0s.ffreq[z];
+            for (int z = 0; z < 4; z++) {
+                glide_target[z] = f0s.ffreq[z];
+                if (g_voice) g_voice->ScaleFormant(o.pitch_param, z, &glide_target[z], nullptr);
+            }
             break;
         }
 
         for (uint32_t k = 0; k < n_rec; k++) {
             const double u = (n_rec > 1) ? static_cast<double>(k) / (n_rec - 1) : 0.0;
             // 音高：espeak 的 128 点包络（0..255 pitch 单位）→ Hz
-            const double f0 = PitchUnitToHz(PitchAt(s, u));
+            const double f0 = HzAt(s, u);
             const uint16_t idx = TimerAIndex(f0);
 
             int tl[4] = {127, 127, 127, 127};
@@ -1785,18 +1924,24 @@ int main(int argc, char** argv) {
                 const int rms_off = RmsToTlOffset(fs.rms, rms_peak);
                 for (int z = 0; z < 4; z++) {
                     double hz = fs.ffreq[z];
+                    double hgt = fs.fheight[z];
+                    // ★ 声音角色的共振峰缩放（voices.c 的 `formant` 行）：
+                    //   freq 全乘 freq_x256/256（再加 freqadd），height 乘 height_x256/256。
+                    //   女声变体把 F1..F3 抬 10~35%、F4 以上降一点，这就是"音色不同"的
+                    //   主要来源。不做这一步，所有变体听起来都还是同一个低沉男声。
+                    if (g_voice) g_voice->ScaleFormant(o.pitch_param, z, &hz, &hgt);
                     // ★ CSM 的谱只有 F0 的谐波，没有任何能量落在 F0 以下。
                     //   espeak 的某些辅音（如 en 的 /t/）F1 只有 116 Hz，比 F0 还低，
                     //   直接映射过去就是"共振峰在基频之下"，整段几乎无声。
                     //   所以把低于 1.25·F0 的共振峰抬到 1.25·F0（合成器常规做法）。
                     if (hz > 0 && hz < 1.25 * f0) hz = 1.25 * f0;
-                    if (hz < 60.0 || fs.fheight[z] <= 0.5) {
+                    if (hz < 60.0 || hgt <= 0.5) {
                         tl[z] = 127;
                         continue;
                     }
                     kc[z] = HzToKc(hz);
                     const int g = o.formant_gain + (voiced_fric ? 18 : 0) + rms_off;
-                    tl[z] = HeightToTl(static_cast<int>(std::lround(fs.fheight[z])), g);
+                    tl[z] = HeightToTl(static_cast<int>(std::lround(hgt)), g);
                 }
                 // 帧序号仅用于 CSV 溯源
                 int total = 0;
@@ -1903,5 +2048,44 @@ int main(int argc, char** argv) {
     std::printf("vgm = %s  (%zu bytes, %u samples, %.2f s)\n", out.c_str(), bytes.size(),
                 vgm.samples(), vgm.samples() / static_cast<double>(kSampleRate));
     std::printf("csv = %s  (%u records)\n", csv_path.c_str(), record_no);
+
+    // ── 试听 WAV + 自检（都在进程内）──────────────────────────────────────
+    if (o.wav || o.check) {
+        std::string perr;
+        const std::vector<int16_t> pcm = speech::RenderVgm(bytes, kSampleRate, &perr);
+        if (pcm.empty()) {
+            std::fprintf(stderr, "error: render failed: %s\n", perr.c_str());
+            if (o.check) return 1;
+        } else {
+            std::string wav_path = out;
+            size_t d2 = wav_path.find_last_of('.');
+            if (d2 != std::string::npos) wav_path = wav_path.substr(0, d2);
+            wav_path += ".wav";
+            if (!speech::WriteWav16Stereo(wav_path, pcm, kSampleRate)) {
+                std::fprintf(stderr, "error: cannot write %s\n", wav_path.c_str());
+                if (o.check) return 1;
+            } else {
+                std::printf("wav = %s  (%zu frames, %.2f s)\n", wav_path.c_str(),
+                            pcm.size() / 2, pcm.size() / 2.0 / kSampleRate);
+            }
+            if (o.check) {
+                speech::Wav w;
+                std::string rerr;
+                if (!speech::ReadWav(wav_path, &w, &rerr)) {
+                    std::fprintf(stderr, "error: %s\n", rerr.c_str());
+                    return 1;
+                }
+                const std::vector<speech::CsvRow> rows = speech::ReadCsv(csv_path);
+                const speech::CheckResult cr = speech::RunChecks(w, rows);
+                std::printf("\n--- self check (%d checks) ---\n", cr.checks);
+                std::fputs(cr.report.c_str(), stdout);
+                if (cr.failures) {
+                    std::fprintf(stderr, "check FAILED: %d of %d checks\n", cr.failures,
+                                 cr.checks);
+                    return 1;
+                }
+            }
+        }
+    }
     return 0;
 }

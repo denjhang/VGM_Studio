@@ -37,6 +37,8 @@ out/**
 # 探针产物只是诊断中间件，不入库
 out/**/probes/
 out/tmpbuild/
+# 脚本运行的临时文件（say4.sh 的混写 txt、探针中间产物）
+out/tmp/
 # phoneme2csm 调外部 espeak-ng 时的临时文件
 out/espeak/_*
 

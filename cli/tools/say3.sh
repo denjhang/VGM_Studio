@@ -6,6 +6,7 @@
 #   refs/espeak-ng/build/src/espeak-ng.exe 已编译（见 docs/ESPEAK-CSM-PIPELINE.md）
 #   refs/libvgm/build/bin/vgm2wav.exe 已存在
 #   bash cli/tools/build_v1.sh                  # 只在要出 v1 时才需要
+#   bash cli/tools/build_v2.sh                  # 只在要出 v2 时才需要（v3 改写后 v2 要按 commit 取）
 #
 # 用法：
 #   bash cli/tools/say3.sh                       # 两版 × 两种辅音模式，全部重做
@@ -47,12 +48,13 @@ DATA=refs/espeak-ng/build/espeak-ng-data
 BUILD=./cli/build
 SPEECH=out/speech
 V1BIN=out/tmpbuild/v1/phoneme2csm_v1.exe
+V2BIN=out/tmpbuild/v2/phoneme2csm_v2.exe
 ALL_VERS="v1 v2"
 
 bin_for() {
     case "$1" in
         v1) echo "$V1BIN" ;;
-        *)  echo "$BUILD/phoneme2csm.exe" ;;
+        v2) echo "$V2BIN" ;;
     esac
 }
 
@@ -64,7 +66,9 @@ outdir_for() {
 need_bin() {
     local b; b=$(bin_for "$1")
     if [ ! -x "$b" ]; then
-        printf 'error: %s 不存在。先跑 bash cli/tools/build_v1.sh\n' "$b" >&2
+        local hint=build_v1.sh
+        [ "$1" != "v1" ] && hint=build_v2.sh
+        printf 'error: %s 不存在。先跑 bash cli/tools/%s\n' "$b" "$hint" >&2
         return 1
     fi
     return 0

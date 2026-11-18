@@ -129,14 +129,70 @@ target_link_libraries(fuitool PRIVATE vgmcore furnace_fui)
 # CX5M CSM 语音：ROM 音素表 → YM2151 CSM VGM。只用标准库，不链 vgmcore。
 add_executable(csm2vgm src/cli/csm2vgm.cpp)
 
-# WAV 有效性自检：自己解 RIFF、自己做 FFT，只用标准库。
+# ── 语音：espeak-ng 静态库 + 自检 + 进程内渲染 + txt2vgm ─────────────────────
+#
+# ★ 直链 libespeak-ng 的**静态库**：音素串、停顿时长、语调类型都在进程内拿到，
+#   不再 system() 调 espeak-ng.exe + 临时 .bat / 临时 txt。
+#   静态库来自 docs/ESPEAK-CSM-PIPELINE.md §10 的 cmake 构建（BUILD_SHARED_LIBS=OFF）。
+set(ESPEAK_BUILD "${CMAKE_CURRENT_SOURCE_DIR}/../refs/espeak-ng/build")
+set(ESPEAK_LIB "${ESPEAK_BUILD}/src/libespeak-ng/libespeak-ng.a")
+set(ESPEAK_UCD "${ESPEAK_BUILD}/src/ucd-tools/libucd.a")
+if(NOT EXISTS "${ESPEAK_LIB}")
+    message(FATAL_ERROR
+        "libespeak-ng.a 还没编译。先跑：\n"
+        "  cd refs/espeak-ng && cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release "
+        "-DBUILD_SHARED_LIBS=OFF && ninja -C build\n"
+        "（详见 docs/ESPEAK-CSM-PIPELINE.md §10）")
+endif()
+
+add_library(espeak_static STATIC IMPORTED)
+set_target_properties(espeak_static PROPERTIES
+    IMPORTED_LOCATION "${ESPEAK_LIB}"
+    INTERFACE_INCLUDE_DIRECTORIES "${CMAKE_CURRENT_SOURCE_DIR}/../refs/espeak-ng/src/include"
+    # 静态库要把 ESPEAK_API 展开成 dllexport 才能链到符号（否则是 dllimport）
+    INTERFACE_COMPILE_DEFINITIONS "LIBESPEAK_NG_EXPORT=1"
+)
+
+add_library(ucd_static STATIC IMPORTED)
+set_target_properties(ucd_static PROPERTIES IMPORTED_LOCATION "${ESPEAK_UCD}")
+
+# SpeechCheck：CSM 语音 WAV 的验收判据（wavcheck 与 txt2vgm --check 共用一份）
+add_library(speechcheck STATIC src/cli/SpeechCheck.cpp)
+target_include_directories(speechcheck PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/src/cli)
+
+# VgmRender：libvgm 的 VGMPlayer + PlayerA，把内存 VGM 渲成 16bit 立体声 PCM
+add_library(vgmrender STATIC src/cli/VgmRender.cpp)
+target_include_directories(vgmrender PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/src/cli)
+target_link_libraries(vgmrender PUBLIC libvgm::vgm-player libvgm::vgm-utils)
+
+# 文本 → CSM VGM 的完整合成器（进程内音素化 + 进程内渲染 + 自检）
+add_executable(txt2vgm src/cli/txt2vgm.cpp)
+target_include_directories(txt2vgm PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src/cli)
+target_link_libraries(txt2vgm PRIVATE speechcheck vgmrender espeak_static ucd_static)
+if(WIN32)
+    target_link_libraries(txt2vgm PRIVATE kernel32 user32 gdi32 winspool shell32 ole32
+        oleaut32 uuid comdlg32 advapi32)
+endif()
+
+# WAV 有效性自检（命令行外壳；判据在 speechcheck 里，与 txt2vgm --check 同一份）
 add_executable(wavcheck src/cli/wavcheck.cpp)
+target_include_directories(wavcheck PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src/cli)
+target_link_libraries(wavcheck PRIVATE speechcheck)
 
 # espeak-ng 已编译语音数据（phontab/phonindex/phondata）→ 音素表 + 帧序列 CSV。
 add_executable(espk_dump src/cli/espk_dump.cpp)
 
-# espeak-ng 音素串 / 帧数据 → YM2151 CSM VGM（中/英/日）。只用标准库。
-add_executable(phoneme2csm src/cli/phoneme2csm.cpp)
+# 旧版入口（保留：README/历史脚本仍引用 phoneme2csm。
+# ★ v2 的源码不再复制一份，直接复用 txt2vgm.cpp —— 它们是同一个程序，
+#   phoneme2csm 只是把旧的 --lang 参数映射到 --voice。
+add_executable(phoneme2csm src/cli/txt2vgm.cpp)
+target_include_directories(phoneme2csm PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src/cli)
+target_compile_definitions(phoneme2csm PRIVATE TXT2VGM_COMPAT_NAME=1)
+target_link_libraries(phoneme2csm PRIVATE speechcheck vgmrender espeak_static ucd_static)
+if(WIN32)
+    target_link_libraries(phoneme2csm PRIVATE kernel32 user32 gdi32 winspool shell32 ole32
+        oleaut32 uuid comdlg32 advapi32)
+endif()
 
 # 宏引擎单元测试（纯内存，无外部文件）
 add_executable(macro_test tests/macro_engine_test.cpp)

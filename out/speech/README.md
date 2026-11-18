@@ -1,32 +1,43 @@
-# `out/speech/` —— espeak-ng 驱动 CSM 的三语语音（两版 × 两种辅音模式）
+# `out/speech/` —— espeak-ng 驱动 CSM 的三语语音（三代 × 两种辅音模式）
 
 **这里是所有语音 VGM 的唯一位置。** 目录按 **版本 / 辅音模式** 两级分，
-**同一句文本在四个目录里文件名完全相同**，直接 A/B 对比即可：
+**同一句文本在各目录里文件名完全相同**，直接 A/B 对比即可：
 
 ```
 out/speech/
-├── v1/                 旧版（43e3221 之前）：音高按五度名画半音折线、时长取帧长之和
+├── v1/                 第一版（43e3221 之前）：音高按五度名画半音折线、时长取帧长之和
 │   ├── noise/          有噪音版 —— ch7 的 LFSR 噪声发生器（--cons noise，YM2151 独有）
 │   └── csm/            没噪音版 —— 复用 ch0..ch3 四路 CSM 载波（--cons csm，CX5M ROM 的做法）
-└── v2/                 新版：音高与时长按 espeak 的 CalcPitches / CalcLengths 端口重算
-    ├── noise/
-    └── csm/
+├── v2/                 第二版：音高与时长按 espeak 的 CalcPitches / CalcLengths 端口重算
+│   ├── noise/
+│   └── csm/
+└── v3/                 ★ 第三版：完整的进程内合成器 txt2vgm（文本→VGM→WAV→自检）
+    ├── noise/          与 v2/noise 同名同文本（可直接对比"进程内重写"有没有改坏）
+    ├── csm/            与 v2/csm 同名同文本
+    ├── voices/         声音角色演示：zh_default/m1/m3/f1/f3/anika、en_default/m1/f2
+    ├── speed/          语速演示：zh_120 / 175 / 250 / 350 wpm
+    └── wordgap/        词/字间隔演示：zh_gap0/2/5、en_gap0/3
 ```
 
 每个名字都有三件套：`.vgm`（寄存器流）、`.wav`（libvgm 渲染，直接听）、
 `.csv`（每条 CSM 记录的应然寄存器值）。
 
-## 两版的差别（听的时候对照看）
+## 三代的差别（听的时候对照看）
 
-| | v1（旧） | v2（新） |
-|---|---|---|
-| 音高刻度 | 自己拟的半音，`--f0 120` 为基准 | espeak 的 0..255 pitch 单位（71…199 Hz） |
-| 普通话调型 | 赵元任五度名 → 半音折线（跨约 10 半音） | `Tone()` 的 min/max + 128 点包络（**只占 4.6 半音**） |
-| 普通话变调 | 无 | 三声连读 `214+214→35`、双四声 `51+51→53`、轻声跟随前字 |
-| 英语/日语语调 | 全局 −1 半音/秒 + 句末 −3 半音 | `intonations` 表的 prehead → body → **nucleus** → tail 四段 |
-| 元音时长 | 帧长之和 | `CalcLengths` 四层乘法（length_mods × len_speeds × stress_lengths × 从句末延长） |
-| 擦音/塞音时长 | 写死 90 / 50 ms | WAV 块长度 × 0.824（实测 /s/ ≈ 160 ms） |
-| 停顿 | 一律 ×0.77 | wav_factor / pause_factor / clause_pause_factor 分档 |
+| | v1（第一版） | v2（第二版） | v3（第三版） |
+|---|---|---|---|
+| 音高刻度 | 自己拟的半音，`--f0 120` 为基准 | espeak 的 0..255 pitch 单位（71…199 Hz） | 同 v2，另加 voice 的 `pitch a b` 与 `--pitch`/`--range` |
+| 普通话调型 | 赵元任五度名 → 半音折线（跨约 10 半音） | `Tone()` 的 min/max + 128 点包络（**只占 4.6 半音**） | 同 v2 |
+| 普通话变调 | 无 | 三声连读 `214+214→35`、双四声 `51+51→53`、轻声跟随前字 | 同 v2 |
+| 英语/日语语调 | 全局 −1 半音/秒 + 句末 −3 半音 | `intonations` 表的 prehead → body → **nucleus** → tail 四段 | 同 v2，但停顿/语调类型直接取 espeak 的 terminator 位域 |
+| 元音时长 | 帧长之和 | `CalcLengths` 四层乘法 | 同 v2，另加 `DoSpect2` 的 `samplerate/70` 下限 |
+| 擦音/塞音时长 | 写死 90 / 50 ms | WAV 块长度 × 0.824 | 同 v2 |
+| 停顿 | 一律 ×0.77 | wav_factor / pause_factor / clause_pause_factor 分档 | 同上，三个系数随 `--speed` 变 |
+| 音素化 | 外部 `espeak-ng.exe` + 临时 .bat | 同 v1 | **进程内链 `libespeak-ng.a`** |
+| 声音角色 | 只有默认男声 | 只有默认男声 | **105 个变体**（`--voice cmn+f3`，pitch+formant 全生效） |
+| 语速/词间隔 | 固定 175 wpm | 固定 175 wpm | `--speed 80..450`、`--wordgap`、`--pitch`、`--range` |
+| 试听 WAV | 外部 `vgm2wav.exe` | 同 v1 | 进程内 libvgm 渲染（`--wav`） |
+| 自检 | 外部 `wavcheck.exe` | 同 v1 | `--check` 一次跑完（同一份 `SpeechCheck.cpp`） |
 
 实测整句说话区间（2% 能量开口）：
 
@@ -80,6 +91,7 @@ out/speech/
 | 2026-11-16 | `--cons fb`（四路自反馈混沌） | ❌ **否掉**："只是凭空增加了一些叽叽叫的声音，还不如噪音方案"。代码与参数已删除 |
 | 2026-11-18 | `v1` 的 noise 与 csm 并排 | ✅ **两版都可用**（当时没有版本目录，就是现在的 `v1/`） |
 | 2026-11-18 | `v2`（语调与时长按 espeak 端口重算） | ⏳ **待听** —— 时长已对齐 espeak（见上表），音高改用 pitch 单位与包络 |
+| 2026-11-19 | `v3`（进程内重写 + 声音角色/语速/词间隔） | ⏳ **待听** —— `noise`/`csm` 与 v2 是同文本同参数，可先听 `voices/` 那 9 条挑角色 |
 
 `csm/` 的已知听感差距（不是 bug，是芯片与 ROM 的共同限制）：`/s/` 是"嘶声的谐波版"，
 比真宽带噪声沙一点，因为 ROM 本身就只用四路正弦载波，KC 上限 4.19 kHz。
@@ -90,8 +102,20 @@ out/speech/
 ```bash
 export PATH="/d/msys64/mingw64/bin:$PATH"
 
-# 一次性：把旧版（43e3221 之前）的 phoneme2csm 从 git 历史里取出来单独编译
-bash cli/tools/build_v1.sh
+# ── v3（当前主线）：一个进程跑完，不需要任何前置步骤 ──────────────────
+ninja -C cli/build txt2vgm wavcheck
+bash cli/tools/say4.sh              # noise+csm+voices+speed+wordgap，38 条
+bash cli/tools/say4.sh voices       # 只做声音角色演示
+bash cli/tools/say4.sh speed        # 只做语速演示
+bash cli/tools/say4.sh wordgap      # 只做词/字间隔演示
+cli/build/txt2vgm.exe --list-voices # 列出全部 105 个声音角色
+
+# 单条（★ 语速/词间隔/声音角色都是命令行参数）
+cli/build/txt2vgm.exe --data refs/espeak-ng/build/espeak-ng-data     --voice cmn+f3 --speed 220 --wordgap 2 --text "你好世界"     -o out/speech/v3/voices/x.vgm --check
+
+# ── v1/v2（历史版）：源码已随 v3 重写而分叉，必须从 git 历史取出来单独编 ──
+bash cli/tools/build_v1.sh          # v1 = 43e3221 之前
+bash cli/tools/build_v2.sh          # v2 = a61eda9（v3 重写之前的那一版）
 
 bash cli/tools/say3.sh              # v1/v2 × noise/csm，全部重做
 bash cli/tools/say3.sh v2           # 只做新版（两版并排对比时常用）
@@ -108,9 +132,11 @@ bash cli/tools/ab_speech.sh zh_nihaoshijie    # 只看一条
 需要 `refs/espeak-ng/build/{src/espeak-ng.exe,espeak-ng-data/}`（编译见
 [`docs/ESPEAK-CSM-PIPELINE.md`](../../docs/ESPEAK-CSM-PIPELINE.md) §10）。
 
-★ **v1 的源码不复制进仓库**：它和 `43e3221` 那一版逐字节相同，
-`build_v1.sh` 用 `git show 43e3221:cli/src/cli/phoneme2csm.cpp` 取出来编译到
-`out/tmpbuild/v1/`（不入库）。这样仓库里只有一份源码，历史版本也不会漂移。
+★ **v1/v2 的源码都不复制进仓库**：它们和 `43e3221` / `a61eda9` 那两版逐字节相同，
+`build_v1.sh` / `build_v2.sh` 用 `git show <commit>:cli/src/cli/phoneme2csm.cpp`
+取出来编译到 `out/tmpbuild/{v1,v2}/`（不入库）。这样仓库里只有一份源码，
+历史版本也不会漂移。`cli/build/phoneme2csm.exe` 仍然存在，但它是 `txt2vgm.cpp`
+编出来的兼容名字（`--lang` 当 `--voice` 用），**不是** v2 的行为。
 
 ## 怎么听（建议顺序）
 
@@ -127,6 +153,7 @@ bash cli/tools/ab_speech.sh zh_nihaoshijie    # 只看一条
 - [`docs/ESPEAK-CSM-PIPELINE.md`](../../docs/ESPEAK-CSM-PIPELINE.md) —— 整条流水线（共振峰映射、声调、包络、停顿、两种辅音模式）
 - [`docs/ESPEAK-INTONATION-PORT.md`](../../docs/ESPEAK-INTONATION-PORT.md) —— v2 改的那部分：语调与时长怎么从 espeak 的 `CalcPitches` / `CalcLengths` 端口过来
 - [`docs/CX5M-CONSONANT-RECIPE.md`](../../docs/CX5M-CONSONANT-RECIPE.md) —— ROM 的辅音配方（为什么 `csm/` 这样做）
+- [`docs/TXT2VGM.md`](../../docs/TXT2VGM.md) —— v3 的完整合成器：命令行、声音角色怎么解析、语速/词间隔、进程内渲染与自检、许可证口径变化
 
 ## 历史位置
 
@@ -135,5 +162,6 @@ bash cli/tools/ab_speech.sh zh_nihaoshijie    # 只看一条
 | 2026-11-17 | `out/espeak/`（7 条，`_csm` 后缀区分模式）+ `out/intro/`（3 条自我介绍） |
 | 2026-11-18 | `out/speech/{noise,csm}/`（按模式分目录，文件名不带后缀） |
 | 2026-11-18 晚 | `out/speech/{v1,v2}/{noise,csm}/`（加版本这一维，旧版改名成 `v1`） |
+| 2026-11-19 | `out/speech/v3/{noise,csm,voices,speed,wordgap}/`（完整进程内合成器 `txt2vgm`，新增声音角色/语速/词间隔三组专项演示） |
 
 `out/espeak/` 现在只剩 `*_frames.csv`（espeak-ng 的完整音素帧表）与临时文件。

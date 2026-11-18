@@ -617,18 +617,40 @@ phonemes = (cmn)ni35X'Au214_| _| (cmn)(en)h@55l'oU55(cmn)_| _| (cmn)s.'i.51_| tS
 
 ## 10. 命令速查
 
+★ **v3 起主线是 `txt2vgm`**（完整的进程内合成：文本→VGM→WAV→自检），
+完整说明见 [`TXT2VGM.md`](TXT2VGM.md)。下面保留 v1/v2 的复现命令。
+
 ```bash
-export PATH="/d/msys64/mingw64/bin:$PATH"     # 否则 cc1plus 找不到 libz-1.dll
+export PATH="/d/msys64/mingw64/bin:$PATH"     # 否则找不到 libz-1.dll
 
 # 一次性：编译 espeak-ng（只需一次）
+#   ★ 必须关掉 BUILD_SHARED_LIBS —— txt2vgm 要静态链 libespeak-ng.a
 cd refs/espeak-ng
 cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release \
+      -DBUILD_SHARED_LIBS=OFF \
       -DUSE_MBROLA=OFF -DUSE_LIBPCAUDIO=OFF -DUSE_ASYNC=OFF -DUSE_SPEECHPLAYER=OFF
 ninja -C build espeak-ng          # 只编主程序，tests 有 rmdir 的 Windows 编译错误
 cd ../..
 
-# 一次性：把旧版（43e3221 之前）的 phoneme2csm 从 git 历史取出来编译（新旧对比用）
-bash cli/tools/build_v1.sh
+# 编本仓库的语音工具
+ninja -C cli/build txt2vgm wavcheck
+
+# ── v3：一个进程跑完 ────────────────────────────────────────────────
+cli/build/txt2vgm.exe --data refs/espeak-ng/build/espeak-ng-data \
+    --voice cmn --text "你好世界" -o out/a.vgm --wav --check
+cli/build/txt2vgm.exe --list-voices                       # 全部声音角色
+
+# 声音角色 / 语速 / 词间隔
+cli/build/txt2vgm.exe --data ... --voice cmn+f3 --text "你好世界" -o b.vgm
+cli/build/txt2vgm.exe --data ... --voice cmn --speed 250 --text "你好世界" -o c.vgm
+cli/build/txt2vgm.exe --data ... --voice cmn --wordgap 3 --text "你好世界" -o d.vgm
+
+# 整套演示（noise+csm+voices+speed+wordgap，38 条全 PASS）
+bash cli/tools/say4.sh
+
+# ── v1/v2：从 git 历史取出来单独编（v3 改了源码，不能再直接编）──────
+bash cli/tools/build_v1.sh        # v1 = 43e3221 之前（五度折线音高）
+bash cli/tools/build_v2.sh        # v2 = a61eda9（espeak 语调/时长端口）
 
 # 一条命令：两版 × 两种辅音模式 × 10 条
 bash cli/tools/say3.sh
@@ -672,8 +694,10 @@ refs/espeak-ng/build/src/espeak-ng.exe --path=refs/espeak-ng/build -v cmn -q -x 
 
 ## 11. 还差什么（诚实清单）
 
-1. **英语/日语的语调只是近似**。真值在 espeak-ng 的音节层 `CalcPitches()` 与
-   `intonation` 数据里，本工具没解（那需要 `-X` 的调试轨迹或链接它的库）。
+1. ~~英语/日语的语调只是近似~~ —— v2 已按 `CalcPitches()` + `intonations` 数据端口
+   （见 [`ESPEAK-INTONATION-PORT.md`](ESPEAK-INTONATION-PORT.md)）；v3 起停顿与语调类型
+   直接从 `espeak_TextToPhonemesWithTerminator()` 的 terminator 位域读，不再靠标点猜。
+   仍缺的是 `stresslevel == 6` 的多语调组切分与 `head_extend` 溢出处理（见该文 §5.3）。
 2. **爆破音只有噪声 burst**，没有真实的闭塞-破裂时序（espeak 的 WAV 里本来有）。
 3. **鼻音没有反共振零点** —— 芯片限制，`m/n/ŋ` 只能近似成低 F1 元音。
 4. **共振峰只有半音网格**（±24 音分），`/u/→/i/` 这类细滑音做不了。
@@ -704,10 +728,20 @@ refs/espeak-ng/build/src/espeak-ng.exe --path=refs/espeak-ng/build -v cmn -q -x 
 
 ## 12. 许可证边界
 
-本仓库是 MIT。espeak-ng 是 **GPL-3.0**，所以这里只做两件事：
+本仓库是 MIT。espeak-ng 是 **GPL-3.0**。v1/v2 的边界是干净的：
 
 - **当外部命令行工具调用**（`espeak-ng.exe ... -x`，读它的**文本输出**）；
 - **只读它编译出来的数据文件**（`phontab/phonindex/phondata`），布局来自源码但代码全部自写。
 
 `refs/espeak-ng/` 是独立的上游仓库（自带 `.git`，`.gitignore` 整体排除），
-与本仓库不构成链接关系。`espk_dump` / `phoneme2csm` 一行 espeak-ng 代码都没链。
+v1/v2 的 `phoneme2csm` / `espk_dump` 一行 espeak-ng 代码都没链。
+
+★★ **v3 改变了这一点**：`txt2vgm` 直接静态链 `libespeak-ng.a` —— 为了让停顿时长
+与语调类型能从 `espeak_TextToPhonemesWithTerminator()` 的 terminator 位域里读出来，
+而不是回原文按标点猜。因此 **`txt2vgm.exe` 这个可执行文件整体落在 GPL-3.0 下**，
+分发时要一并提供源码。仓库本来就已经链了 Furnace 的 `instrument.cpp`（GPL-2.0+），
+整体口径没变，但"语音工具完全没链 GPL 代码"这句话从 v3 起不再成立。
+详见 [`TXT2VGM.md`](TXT2VGM.md) §10。
+
+不想链的话：`--phonemes` 仍然可以直接吃 `espeak-ng.exe -q -x` 的输出，
+只是会丢掉 terminator 里的停顿/语调信息（退回 `ClausePauses()` 的标点推断）。
