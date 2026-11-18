@@ -60,12 +60,17 @@ out/
 
 | 目录 | 内容 |
 |---|---|
-| ★ `out/speech/noise/` | **有噪音版语音**（ch7 的 LFSR 噪声，YM2151 独有，中文效果好）：7 条示例 + 3 条自我介绍 |
-| ★ `out/speech/csm/` | **没噪音版语音**（复用 ch0..ch3 四路 CSM 载波，CX5M ROM 的做法）：同一批文本，文件名完全相同 |
+| ★ `out/speech/v1/{noise,csm}/` | **旧版语音**（五度折线音高 + 帧长之和时长）：7 条示例 + 3 条自我介绍，两种辅音模式 |
+| ★ `out/speech/v2/{noise,csm}/` | **新版语音**（音高与时长按 espeak 的 `CalcPitches`/`CalcLengths` 端口重算）：同一批文本，文件名完全相同 |
 | `out/espeak/` | 只剩 espeak-ng 的音素帧表（`*_frames.csv`）与临时文件；语音产物已全部移到 `out/speech/` |
 
-两版语音都是 **2026-11-18 听感验收通过的成品**（`noise/` 中文更自然，`csm/` 给没有
-噪声通道的芯片用），不再继续调音。
+四个语音目录里**文件名完全一样**（`zh_nihaoshijie.vgm` 等），所以新旧、噪音/无噪音
+都能直接 A/B；索引见 [`out/speech/README.md`](speech/README.md)。
+`v1/noise` 与 `v1/csm` 是 **2026-11-18 听感验收通过的成品**；`v2/` 是之后的语调时长改造，
+**尚未听感验收**。
+
+`v1` 的源码不入库（与 `43e3221` 逐字节相同），用 `bash cli/tools/build_v1.sh`
+从 git 历史取出来编译到 `out/tmpbuild/v1/`。
 
 **为什么 31 Grass Maze 单独有一套**：它是唯一逐版调过的曲子——`.fur` 里的
 19 个目标音色、所有宏、`note:/vol:/noteoff:` 参数都是对着它调的。

@@ -448,8 +448,9 @@ bash cli/tools/say3.sh csm        # 只跑无噪声版（复用 ch0..ch3 的 CSM
 bash cli/tools/say3.sh intro csm  # 三语自我介绍
 ```
 
-★ **产物统一在 `out/speech/{noise,csm}/`**，两边文件名完全相同（目录名即模式名，
-不再有 `_csm` 后缀），索引见 [`out/speech/README.md`](../out/speech/README.md)。
+★ **产物统一在 `out/speech/{v1,v2}/{noise,csm}/`**（版本 / 模式两级目录），
+四个目录里文件名完全相同，所以新旧与噪音/无噪音都能直接 A/B，
+索引见 [`out/speech/README.md`](../out/speech/README.md)。
 
 （下面是 fb 时代的旧表，保留作历史对照；`_fb` 产物已删除。）
 
@@ -492,7 +493,7 @@ bash cli/tools/say3.sh intro csm  # 三语自我介绍
 常幅 TL ⇒ 段 RMS(dBFS) = kCsmLevelRef + 10·log10(Σ 10^(−0.7526·TL_k/10))
 ```
 
-`kCsmLevelRef` 由已有成品（`out/speech/*/*.wav` 的 178 个元音段，固定斜率 1 拟合）
+`kCsmLevelRef` 由已有成品（`out/speech/v1/noise/*.wav` 的 178 个元音段，固定斜率 1 拟合）
 反解为 −7.4 dB。它只决定绝对电平，不影响四路之间的比例 —— 所以谱倾斜是真的、
 响度是可控的。
 
@@ -519,7 +520,8 @@ bash cli/tools/say3.sh intro csm  # 三语自我介绍
 | `--cons noise`（ch7 LFSR） | 2026-11-18 | ✅ 可用（中文更自然） |
 | `--cons csm`（复用四路载波） | 2026-11-18 | ✅ 可用（用于没有噪声通道的目标芯片） |
 
-所以 `out/speech/{noise,csm}/` 两套产物都保留。`csm/` 的 `/s/` 偏"沙"是已知限制
+所以 `out/speech/v1/{noise,csm}/` 两套产物都保留（现在是 `v1/` 里的两份）。
+`csm/` 的 `/s/` 偏"沙"是已知限制
 （见 §11 第 9–11 条），不是待修的 bug。
 
 ---
@@ -625,25 +627,32 @@ cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release \
 ninja -C build espeak-ng          # 只编主程序，tests 有 rmdir 的 Windows 编译错误
 cd ../..
 
-# 一条命令：两种辅音模式 × 7 条（noise 与 csm）
+# 一次性：把旧版（43e3221 之前）的 phoneme2csm 从 git 历史取出来编译（新旧对比用）
+bash cli/tools/build_v1.sh
+
+# 一条命令：两版 × 两种辅音模式 × 10 条
 bash cli/tools/say3.sh
 
-# 只跑一种辅音模式
-bash cli/tools/say3.sh noise        # ch7 的 LFSR 噪声（YM2151 独有，中文效果好）
-bash cli/tools/say3.sh csm          # 复用 ch0..ch3 的 CSM 载波（ROM 做法，OPL/OPN 也能用）
+# 只跑一版
+bash cli/tools/say3.sh v2           # 新版（语调/时长按 espeak 端口重算）
+bash cli/tools/say3.sh v1           # 旧版（五度折线音高 + 帧长之和）
 
-# 三语自我介绍（out/speech/{noise,csm}/intro_*）
-bash cli/tools/say3.sh intro noise
-bash cli/tools/say3.sh intro csm
+# 只跑一种辅音模式（默认两版都跑，末尾可加版本）
+bash cli/tools/say3.sh noise v2     # ch7 的 LFSR 噪声（YM2151 独有，中文效果好）
+bash cli/tools/say3.sh csm v2       # 复用 ch0..ch3 的 CSM 载波（ROM 做法，OPL/OPN 也能用）
 
-# 单条
-bash cli/tools/say3.sh cmn "今天天气很好"
-bash cli/tools/say3.sh en  "the quick brown fox"
+# 三语自我介绍（out/speech/v2/{noise,csm}/intro_*）
+bash cli/tools/say3.sh intro noise v2
+bash cli/tools/say3.sh intro csm v2
+
+# 单条：语言 文本 名字 模式 版本
+bash cli/tools/say3.sh cmn "今天天气很好" tianqi noise v2
+bash cli/tools/say3.sh en  "the quick brown fox" fox noise v2
 
 # 文本文件（中/英/日 可混写在同一个文件里，按书写系统自动切声库）
-bash cli/tools/say3.sh mix out/mix.txt mixed
+bash cli/tools/say3.sh mix out/mix.txt mixed cmn noise v2
 ./cli/build/phoneme2csm.exe --data refs/espeak-ng/build/espeak-ng-data \
-    --lang cmn --txt out/mix.txt -o out/speech/noise/mixed.vgm
+    --lang cmn --txt out/mix.txt -o out/speech/v2/noise/mixed.vgm
 
 # 只看音素串（不合成）
 refs/espeak-ng/build/src/espeak-ng.exe --path=refs/espeak-ng/build -v cmn -q -x -f 文件.txt
