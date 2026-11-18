@@ -56,12 +56,13 @@ out/
         └── reference/             ← 与版本无关的参照物（OPM/OPLL 的 mid）
 ```
 
-**不属于某首曲子的两个目录**（生成器直接产出的语音，见各自 README）：
+**不属于某首曲子的目录**：
 
 | 目录 | 内容 |
 |---|---|
-| `out/intro/` | ★ 项目自我介绍，中 / 英 / 日各一条 VGM，另有 `_csm` 无噪声版（复用四路 CSM 载波，见其 README） |
-| `out/espeak/` | espeak-ng 驱动 CSM 的语音示例（七条 × 两种辅音模式，见其 README） |
+| ★ `out/speech/noise/` | **有噪音版语音**（ch7 的 LFSR 噪声，YM2151 独有，中文效果好）：7 条示例 + 3 条自我介绍 |
+| ★ `out/speech/csm/` | **没噪音版语音**（复用 ch0..ch3 四路 CSM 载波，CX5M ROM 的做法）：同一批文本，文件名完全相同 |
+| `out/espeak/` | 只剩 espeak-ng 的音素帧表（`*_frames.csv`）与临时文件；语音产物已全部移到 `out/speech/` |
 
 **为什么 31 Grass Maze 单独有一套**：它是唯一逐版调过的曲子——`.fur` 里的
 19 个目标音色、所有宏、`note:/vol:/noteoff:` 参数都是对着它调的。

@@ -435,10 +435,13 @@ M1/C1 的 TL 写成 127（`MuteFeedback`）。不加这一步的后果很具体�
 ### 6.7 结果：两种模式并排
 
 ```bash
-bash cli/tools/say3.sh            # noise + csm 各 7 条
+bash cli/tools/say3.sh            # noise + csm 各 10 条
 bash cli/tools/say3.sh csm        # 只跑无噪声版（复用 ch0..ch3 的 CSM 载波）
-bash cli/tools/say3.sh intro csm  # 三语自我介绍（out/intro/*_csm.*）
+bash cli/tools/say3.sh intro csm  # 三语自我介绍
 ```
+
+★ **产物统一在 `out/speech/{noise,csm}/`**，两边文件名完全相同（目录名即模式名，
+不再有 `_csm` 后缀），索引见 [`out/speech/README.md`](../out/speech/README.md)。
 
 （下面是 fb 时代的旧表，保留作历史对照；`_fb` 产物已删除。）
 
@@ -451,6 +454,9 @@ bash cli/tools/say3.sh intro csm  # 三语自我介绍（out/intro/*_csm.*）
 | こんにちは | −25.9 | −25.9 | 两版都 PASS |
 | これはテストです | −25.5 | −25.5 | 两版都 PASS |
 | 中英日混写 | −25.6 | −25.6 | 两版都 PASS |
+| intro_zh | −26.0 | −26.0 | 两版都 PASS |
+| intro_en | −25.9 | −25.9 | 两版都 PASS |
+| intro_ja | −25.6 | −25.6 | 两版都 PASS |
 
 ---
 
@@ -478,7 +484,7 @@ bash cli/tools/say3.sh intro csm  # 三语自我介绍（out/intro/*_csm.*）
 常幅 TL ⇒ 段 RMS(dBFS) = kCsmLevelRef + 10·log10(Σ 10^(−0.7526·TL_k/10))
 ```
 
-`kCsmLevelRef` 由已有成品（`out/espeak/*.wav` 的 178 个元音段，固定斜率 1 拟合）
+`kCsmLevelRef` 由已有成品（`out/speech/*/*.wav` 的 178 个元音段，固定斜率 1 拟合）
 反解为 −7.4 dB。它只决定绝对电平，不影响四路之间的比例 —— 所以谱倾斜是真的、
 响度是可控的。
 
@@ -605,7 +611,7 @@ bash cli/tools/say3.sh
 bash cli/tools/say3.sh noise        # ch7 的 LFSR 噪声（YM2151 独有，中文效果好）
 bash cli/tools/say3.sh csm          # 复用 ch0..ch3 的 CSM 载波（ROM 做法，OPL/OPN 也能用）
 
-# 三语自我介绍（out/intro/）
+# 三语自我介绍（out/speech/{noise,csm}/intro_*）
 bash cli/tools/say3.sh intro noise
 bash cli/tools/say3.sh intro csm
 
@@ -616,7 +622,7 @@ bash cli/tools/say3.sh en  "the quick brown fox"
 # 文本文件（中/英/日 可混写在同一个文件里，按书写系统自动切声库）
 bash cli/tools/say3.sh mix out/mix.txt mixed
 ./cli/build/phoneme2csm.exe --data refs/espeak-ng/build/espeak-ng-data \
-    --lang cmn --txt out/mix.txt -o out/espeak/mixed.vgm
+    --lang cmn --txt out/mix.txt -o out/speech/noise/mixed.vgm
 
 # 只看音素串（不合成）
 refs/espeak-ng/build/src/espeak-ng.exe --path=refs/espeak-ng/build -v cmn -q -x -f 文件.txt
