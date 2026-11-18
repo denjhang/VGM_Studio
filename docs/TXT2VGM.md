@@ -1,8 +1,13 @@
 # TXT2VGM —— 完整的文本 → CSM 语音 VGM 合成器
 
-> 2026-11-19。`cli/src/cli/txt2vgm.cpp` 把原来"三步外部命令"的流程收成一个进程：
+> 2026-11-19（v4 更新）。`cli/src/cli/txt2vgm.cpp` 把原来"三步外部命令"的流程收成一个进程：
 > 文本进、VGM 出，中途不 fork 任何外部程序，也不需要临时 `.bat` / 临时 txt。
-> 同时补上了**声音角色**（espeak 的 voice 变体）与**语速 / 词间隔**这几个一直缺的参数。
+> 同时补上了**声音角色**（espeak 的 voice 变体）与**语速 / 词间隔 / 通道数**这几个一直缺的参数。
+>
+> **v4 相对 v3 的改动**（全部来自试听反馈）：
+> 默认语速 175 → **120 wpm**；ch7 噪声整体**减半**（−11 → −17 dB，与 CSM 辅音电平解耦）；
+> `--wordgap` 改 **10 ms/单位**且不再乘 `wav_factor`（原来几乎听不出区别）；
+> 输出**文件名带朗读文本**；新增 **`--channels 4|8`**（8 通道会强制关噪声 —— 噪声占 ch7 的 C2）。
 
 ## 1. 为什么改
 
@@ -47,9 +52,16 @@ cli/build/txt2vgm.exe --data refs/espeak-ng/build/espeak-ng-data \
     --voice cmn+f3 --text "你好世界" --speed 220 --wordgap 2 \
     -o out/b.vgm --check
 
+# 8 通道（拿到 F5/F6 两条额外谐波；噪声自动关闭，辅音改用 CSM 载波）
+cli/build/txt2vgm.exe --data refs/espeak-ng/build/espeak-ng-data \
+    --voice cmn --text "你好世界" --channels 8 -o out/c.vgm --check
+
 # 看有哪些声音角色
 cli/build/txt2vgm.exe --list-voices
 ```
+
+输出文件名默认带朗读文本：上面第一条实际写出 `out/a_你好世界.vgm`
+（同名 `.csv`；加 `--wav` 时 `.wav` 也同名）。`--no-tag` 可关掉。
 
 | 参数 | 含义 | 默认 |
 |---|---|---|
@@ -59,14 +71,16 @@ cli/build/txt2vgm.exe --list-voices
 | `--text "…"` | 命令行文本（UTF-8） | — |
 | `--txt FILE`, `-f` | 文本文件，可中英日混写 | — |
 | `--phonemes "…"` | 直接给音素串（调试用，跳过文本前端） | — |
-| `--speed WPM`, `-s` | 语速，每分钟词数 | 175 |
-| `--wordgap N`, `-g` | 词/字之间额外停顿，1 单位 ≈ 7 ms（见 §5.2） | 0 |
+| `--speed WPM`, `-s` | 语速，每分钟词数 | **120** |
+| `--wordgap N`, `-g` | 词/字之间额外停顿，1 单位 = 10 ms（见 §5.2） | 0 |
 | `--pitch P`, `-p` | 音高 0..99（50 = 原音高） | 50 |
 | `--range R`, `-R` | 音域 0..99（50 = 原音域） | 50 |
 | `--cons noise\|csm\|off` | 辅音激励方式 | noise |
+| `--channels 4\|8`, `-c` | 共振峰通道数（8 时自动关噪声，见 §5.3） | 4 |
 | `--formant-gain N` | 共振峰 → TL 整体偏置 | 8 |
 | `--f0 HZ` | 拿不到音高包络时的兜底基频 | 120 |
 | `-o FILE` | 输出 VGM（同时写同名 `.csv`） | — |
+| `--no-tag` | 输出文件名**不**拼朗读文本（默认拼，见 §5.4） | 关 |
 | `--wav` | 再用 libvgm 渲染一份 `.wav` | 关 |
 | `--check` | 渲染后跑自检（隐含 `--wav`），失败退出码 1 | 关 |
 | `--verbose`, `-V` | 打印每个音素段 | 关 |
@@ -171,21 +185,103 @@ clause_pause_factor = max(pause_factor, 16)
 
 | wpm | len_speeds | wav | pause | 时长 |
 |---|---|---|---|---|
-| 120 | 158/146/143 | 1.105 | 1.371 | 1.32 s |
+| **120（默认）** | 158/146/143 | 1.105 | 1.371 | 1.32 s |
 | 175 | 87/80/78 | 0.824 | 0.754 | 0.90 s |
-| 250 | 41/38/37 | 0.617 | 0.355 | 0.60 s |
-| 350 | 10/9/9 | 0.473 | 0.086 | 0.40 s |
+| 250 | 41/38/37 | 0.617 | 0.355 | 0.61 s |
+| 350 | 10/9/9 | 0.473 | 0.086 | 0.48 s |
 
 > ⚠ `speed_lookup` 的注释是"**每行第一个 wpm**"（`87,86,85,84,83, // 175`），
 > 175 wpm 取到的是这一行的**第一格** 87，不是 218。读错会让整句长 2.5 倍。
 
+**默认值是 120**：175 那一版试听反馈是"语速太快了"，120 wpm 下每个字的
+元音长度系数从 87 抬到 158（≈1.8 倍），词末停顿也从 0.75 抬到 1.37，
+听感接近正常语速的朗读。
+
 ### 5.2 `--wordgap`
 
 espeak 的 `-g` 只在 `option_wordgap > 0` 时生效，做法是
-`phlist.length = option_wordgap*14`（`phonemelist.c:476`，单位是 mS/2 ⇒ **1 单位 = 7 ms**），
-这里按源码取 7 ms 并乘 `wav_factor`（`DoPause` 的 `control=1` 路径）。
+`phlist.length = option_wordgap*14`（`phonemelist.c:476`，单位是 mS/2）。
+源码按 mS/2 算是 7 ms/单位，但 espeak 自己的手册写的是 "units of 10mS"。
 
-实测 `你好世界`（两个词边界）：`--wordgap 0` = 0.90 s、`2` = 0.95 s、`5` = 1.01 s。
+★ **v4 起统一按 10 ms/单位，且不再乘 `wav_factor`**。两处改动都是听感反馈驱动的：
+
+* 旧版 7 ms/单位 再乘 `wav_factor`，175 wpm 下只有 0.824，
+  用户报"wordgap 几乎听不出区别"；
+* 现在给的数就是听到的毫秒数，可直接预期、可复现，也不再随语速漂移。
+
+实测 `你好世界`（两个词边界，120 wpm 基准 1.32 s）：
+`--wordgap 0` = 1.32 s、`2` = **1.40 s**、`5` = **1.48 s**，每单位 ≈ 40 ms 总长
+（两个边界 × 2 × 10 ms）。放到慢语速下听，字与字之间已经有明确的"断开"。
+
+### 5.3 `--channels 4|8`：能不能拿到 espeak 的完整谐波
+
+espeak 的 `DoSpect2` 一共合成 **9 个峰**（`wavegen.c:1256-1265`）：
+`peaks[0..6]` 来自帧数据的 F1..F7，`peaks[7]` 和 `peaks[8]` 是**固定频率**
+`7800·freq[7]` 与 `9000·freq[8]`（"空气感"预留峰，帧里没有对应字段）。
+
+KC 的合法频率上限是 oct 7 的 B ≈ **4190 Hz**（`KcToHz(0x7E)`）。由此：
+
+| `--channels` | 搬的峰 | 实际有效的路数 |
+|---|---|---|
+| 4（默认，ROM 形态） | F1..F4 | 4 |
+| 8 | F1..F7 + 7800 | F1..F6（F7=7200、7800 都在天花板之上） |
+
+所以答案是：**8 通道能多拿到 F5、F6 两条真实谐波**，再加两路注定落空的
+7200/7800 Hz —— 拿不到"完整 9 个峰"，因为后三个峰物理上超出了 YM2151 的
+KC 范围。实测 F5/F6 的 `fheight` 只有 20~45（F2 是 90+），TL 落在 50~70，
+贡献的是**明亮度/空气感**而不是响度；主观上比 4 通道更"清楚、不闷"。
+
+两个实现要点（都是踩过的坑）：
+
+1. **超过 4190 Hz 的峰丢掉，不夹到上限**。夹上去会把 F6/F7/7800 三段能量
+   全堆在 4.19 kHz 上，几个"一模一样的高音"互相拍频，整段周期性被破坏
+   （实测 `/s./` 的周期相关性 0.9 → 0.5）。
+2. **CSM 辅音的功率求解要排除"死带"**。`Spectrum()` 对完全没能量的一段写
+   −120 dB，`CsmPlanFor()` 见 `band < −45 dB` 就关掉那一路、且不参与功率分摊；
+   否则它白分走一份目标功率，其余活路被一起压轻。
+
+8 通道的通道分配是 ch0..ch7，CSV 也随之变成 `tl0..tl7 / kc0..kc7 / f1..f8`
+外加一列 `nch`（自检据此决定判几路）。
+
+### 5.3.1 ★ 8 通道**不能**用噪声
+
+用户的印象是对的，而且是芯片结构决定的：YM2151 的噪声发生器没有独立输出，
+它在 `chan7_calc()` 里把噪声直接加到 **ch7** 的输出上：
+
+```c
+// refs/libvgm/emu/cores/ym2151.c:1416  chan7_calc()
+env = volume_calc(op+3);   /* C2 */
+...
+// 1459-1466
+if (PSG->noise & 0x80) {
+    ...
+    PSG->chanout[7] += ((PSG->noise_rng & 0x10000) ? noiseout : -noiseout);
+}
+```
+
+ch7 又是最后一个 FM 通道。也就是说 **ch7 要么当第 8 路载波、要么当噪声源，
+不可能同时**。所以 `--channels 8` 会强制 `--cons csm` 并打印一行说明：
+
+```
+note: --channels 8 -> noise off (noise shares ch7's C2 output), consonants use CSM carriers
+```
+
+（`--cons noise` 与 `--channels 8` 同时给时，后者说了算。）
+
+### 5.4 输出文件名带朗读文本
+
+听感反馈："下次输出的时候，要把这个文本带到文件名上，否则我都不知道他在念什么"。
+现在是默认行为：`-o out/a.vgm --text "你好世界"` → `out/a_你好世界.vgm`
+（`--no-tag` 关掉）。规则：
+
+* 只保留完整 UTF-8 字符（不切半个汉字），最多 48 字节；
+* 换行、空格与 Windows 非法字符（`\/:*?"<>|`）折成单个 `_`；
+* 拼在扩展名之前，`.vgm` / `.csv` / `.wav` 三件套同名。
+
+★ 这一步顺带逼出一个真 bug：Windows 的 `fopen` 把路径当 **ANSI 代码页**（中文
+系统是 GBK），UTF-8 的中文文件名会被存成 `浣犲ソ涓栫晫.vgm`（文件名本身坏掉）。
+所有文件现在都走 `cli/src/cli/Utf8Path.h` 的 `utf8::Fopen`（
+`MultiByteToWideChar(CP_UTF8)` + `_wfopen`）。
 
 ## 6. 进程内渲染与自检
 
@@ -196,9 +292,9 @@ espeak 的 `-g` 只在 `option_wordgap > 0` 时生效，做法是
 * **自检**：判据全部在 `SpeechCheck.cpp`（从 `wavcheck` 的 `main` 里抽出来的库），
   `wavcheck.exe` 和 `txt2vgm --check` 调同一份代码。
 
-## 7. 自检判据这一轮的三处修正
+## 7. 自检判据这一轮的修正
 
-这三处都是"量测极限"而不是生成错误，但原来的判据会把正确波形判死：
+这几处都是"量测极限 / 设计选择"而不是生成错误，但原来的判据会把正确波形判死：
 
 1. **峰值挑选改为"最接近期望周期的强峰"**。
    周期信号在 T、2T、T/2 处都有峰：直接取 max 会锁到 2T（en 的 `3:` 在 lag 505 与 644
@@ -209,38 +305,64 @@ espeak 的 `-g` 只在 `option_wordgap > 0` 时生效，做法是
 3. **周期容差按段分档**：`n_rec<=3` → ±15%、`--cons csm` 辅音段 → ±15%
    （段尾故意把 KC 滑向后接元音，波形本就逐周期变形）、F0 跨度 > 15% → ±12%。
    搜索区间也要跟着放宽，否则"容差 ±15%"而"搜索 ±8%"时永远找不到范围内的峰。
+4. **噪声段的能量门槛从 −60 放到 −66 dBFS**。噪音整体减半之后（见 §7.1），
+   最轻的清辅音（`/h/`、`/T/`）落在 −62 dBFS 附近 —— 这是**设计选择**不是
+   生成错误，所以判据跟着设计走。`--cons csm` 的辅音段没有这条修正，仍是 −60。
+5. **8 通道的第 5..8 路单独判**（`k >= 4`）：espeak 的 `fheight` 在这些峰上只有
+   20~45（F2 是 90+），本来就比 F1/F2 低 25~40 dB。对数谱的中位数被 F1/F2 的
+   谐波抬得很高，用"高于中位数"去卡必然失败，改成"绝对电平不能沉到 −48 dB re peak"；
+   `TL == 127`（这一路在帧里本来就没振幅）与辅音段直接跳过。
 
 另外补了一条生成侧的下限：`DoSpect2`（`synthesize.c:864-866`）要求帧序列总长
 ≥ `samplerate/70` ≈ 14.3 ms，长元音（`std_length >= 95`）再 ×2。
 没有它，`anika` 变体的 `stressLength` 会把元音压到 **2 ms**（不到一个 F0 周期），
 波形上只剩一条脉冲。
 
+### 7.1 噪音整体减半，且与 CSM 辅音电平解耦
+
+两档修正量原来是同一个常量（`kConsonantTrimDb = −11`），现在拆成两个：
+
+| 用途 | 常量 | 理由 |
+|---|---|---|
+| `--cons noise`（ch7 噪声） | `kNoiseTrimDb = −17.0` | −11 再减半 6 dB（听感反馈） |
+| `--cons csm`（载波辅音） | `kCsmTrimDb = −11.0` | 保持"比元音低 11 dB"的原始比值 |
+
+测不到 WAV 时的兜底值也一起下移：噪声 −48 dBFS（原 −42），CSM −42（不变）。
+
+为什么要解耦：噪声是**宽带能量**，主观响度远高于同 dBFS 的几路纯音；把两者绑在一起，
+要么噪声盖住共振峰，要么 CSM 辅音轻到听不见。拆开之后两条路各自可调，
+不再互相牵制 —— 这也是 8 通道能用 CSM 辅音、4 通道保持噪声辅音的前提。
+
 ## 8. 产物与演示脚本
 
 `cli/tools/say4.sh`：
 
 ```bash
-bash cli/tools/say4.sh            # v3 全部（noise + csm + voices + speed + wordgap）
+bash cli/tools/say4.sh            # v3 全部（noise + csm + voices + speed + wordgap + channels）
 bash cli/tools/say4.sh noise      # 只做 noise 模式
 bash cli/tools/say4.sh csm        # 只做无噪声模式
 bash cli/tools/say4.sh voices     # 声音角色演示（默认/m1/m3/f1/f3/anika）
 bash cli/tools/say4.sh speed      # 语速演示（120/175/250/350 wpm）
 bash cli/tools/say4.sh wordgap    # 词/字间隔演示
+bash cli/tools/say4.sh channels   # 4 通道 vs 8 通道
 bash cli/tools/say4.sh one cmn "你好" 名字 noise
 ```
 
-产物落 `out/speech/v3/`，每条都是 `.vgm` + `.wav` + `.csv` 三件套：
+产物落 `out/speech/v3/`，每条都是 `.vgm` + `.wav` + `.csv` 三件套。
+**文件名自带朗读文本**（如 `zh_nihaoshijie_你好世界.vgm`），听的时候不用查表：
 
 ```
 out/speech/v3/
-├── noise/    10 条（与 v1/v2 的 noise 同名，可直接 A/B）
+├── noise/    10 条（与 v1/v2 的 noise 同名同句，可直接 A/B）
 ├── csm/      10 条（同上）
 ├── voices/   9 条（zh_default/m1/m3/f1/f3/anika、en_default/m1/f2）
 ├── speed/    4 条（zh_120/175/250/350wpm）
-└── wordgap/  5 条（zh_gap0/2/5、en_gap0/3）
+├── wordgap/  5 条（zh_gap0/2/5、en_gap0/3）
+├── ch4/      4 条（--channels 4，F1..F4 + 噪声辅音）
+└── ch8/      4 条（--channels 8，F1..F7，自动改用 CSM 辅音）
 ```
 
-38 条全部 `RESULT: ALL CHECKS PASS`。
+46 条全部 `RESULT: ALL CHECKS PASS`。
 
 ## 9. 历史版本的复现
 

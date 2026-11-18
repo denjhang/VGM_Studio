@@ -113,20 +113,40 @@ demo_wordgap() {
     done
 }
 
+# 4 通道 vs 8 通道：同一句话、同一音色，只有共振峰路数不同。
+# ★ 8 通道必须关噪声（噪声占 ch7 的 C2），所以 8 通道那一组会自动降级为
+#   --cons csm；目录名直接写清楚，听的时候不用记参数。
+demo_channels() {
+    local d4="$OUT/ch4" d8="$OUT/ch8"
+    echo "──────── 通道数演示：4 路 F1-F4 vs 8 路 F1-F7 ────────"
+    run "$d4" zh_nihaoshijie --voice cmn --text "你好世界" --cons noise --channels 4
+    run "$d8" zh_nihaoshijie --voice cmn --text "你好世界" --channels 8
+    run "$d4" zh_hecheng     --voice cmn --text "中文语音合成" --cons noise --channels 4
+    run "$d8" zh_hecheng     --voice cmn --text "中文语音合成" --channels 8
+    run "$d4" en_hello       --voice en  --text "hello world" --cons noise --channels 4
+    run "$d8" en_hello       --voice en  --text "hello world" --channels 8
+    run "$d4" ja_konnichiwa  --voice ja  --text "こんにちは" --cons noise --channels 4
+    run "$d8" ja_konnichiwa  --voice ja  --text "こんにちは" --channels 8
+}
+
 case "${1:-all}" in
-    all)    demo_cons noise; demo_cons csm; demo_voices; demo_speed; demo_wordgap ;;
-    noise)  demo_cons noise ;;
-    csm)    demo_cons csm ;;
-    voices) demo_voices ;;
-    speed)  demo_speed ;;
-    wordgap) demo_wordgap ;;
+    all)
+        demo_cons noise; demo_cons csm; demo_voices; demo_speed; demo_wordgap
+        demo_channels
+        ;;
+    noise)    demo_cons noise ;;
+    csm)      demo_cons csm ;;
+    voices)   demo_voices ;;
+    speed)    demo_speed ;;
+    wordgap)  demo_wordgap ;;
+    channels) demo_channels ;;
     one)
         shift
         lang="$1"; text="$2"; name="$3"; cons="${4:-noise}"; shift 4
         run "$OUT/$cons" "$name" --voice "$lang" --text "$text" --cons "$cons" "$@"
         ;;
     *)
-        echo "usage: $0 [all|noise|csm|voices|speed|wordgap|one <lang> <text> <name> <cons>]" >&2
+        echo "usage: $0 [all|noise|csm|voices|speed|wordgap|channels|one <lang> <text> <name> <cons>]" >&2
         exit 1
         ;;
 esac

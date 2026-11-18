@@ -47,6 +47,7 @@
 #endif
 
 #include "SpeechCheck.h"
+#include "Utf8Path.h"
 #include "VgmRender.h"
 #include "espeak_data.h"
 #include "espeak_phonemize.h"
@@ -866,7 +867,7 @@ struct Options {
     std::string text;         // 命令行文本
     std::string txt;          // 文本文件（可中英日混写）
     std::string out;
-    int speed_wpm = 175;      // espeak 的 -s：每分钟词数
+    int speed_wpm = 120;      // espeak 的 -s：每分钟词数（听感定稿：120 比 175 清楚）
     int wordgap = 0;          // espeak 的 -g：词间停顿（1 单位 ≈ 10 ms）
     int pitch_param = 50;     // espeak 的 -p：0..99，50 = 原音高
     int range_param = 50;     // espeak 的 -R：0..99，50 = 原音域
@@ -879,6 +880,13 @@ struct Options {
     //   off   = 辅音不出声（只为对照）
     bool cons_csm = false;
     bool cons_off = false;
+    // 共振峰通道数：4（默认，CX5M ROM 的形态）或 8（把 F5..F7 也搬出来）。
+    // ★ 8 通道必须关噪声：YM2151 的噪声走 **ch7** 的 C2 输出
+    //   （ym2151.c:1416 chan7_calc，env = volume_calc(op+3); /* C2 */，
+    //    1459-1466 `if (noise & 0x80) chanout[7] += ±noiseout`），
+    //   所以 ch7 不可能同时是载波和噪声源。8 通道时自动降级为 --cons csm。
+    int channels = 4;
+    bool tag_name = true;     // 把朗读文本写进输出文件名
     bool wav = false;         // 同时渲染 .wav（libvgm 进程内）
     bool check = false;       // 渲染后跑 SpeechCheck 自检
     bool verbose = false;     // 打印每个音素段
@@ -1065,7 +1073,7 @@ Phonemized PhonemizeText(const Options& o, const std::string& text) {
 }
 
 bool ReadTextFile(const std::string& path, std::string* out) {
-    FILE* f = std::fopen(path.c_str(), "rb");
+    FILE* f = utf8::Fopen(path, "rb");
     if (!f) return false;
     out->clear();
     char buf[4096];
@@ -1101,7 +1109,7 @@ void Usage() {
         "  --list-voices        列出可用变体\n"
         "\n"
         "语速与停顿：\n"
-        "  --speed WPM          语速，每分钟词数（默认 175；范围 80..450）\n"
+        "  --speed WPM          语速，每分钟词数（默认 120；范围 80..450）\n"
         "  --wordgap N          词/字之间额外停顿，1 单位 ≈ 10 ms（默认 0）\n"
         "  --pitch P            音高 0..99（默认 50 = 原音高，越大越高）\n"
         "  --range R            音域 0..99（默认 50 = 原音域，越大起伏越大）\n"
@@ -1109,13 +1117,20 @@ void Usage() {
         "音色：\n"
         "  --cons noise|csm|off 辅音激励方式（默认 noise）\n"
         "      noise = ch7 的 LFSR 噪声发生器（YM2151 独有，中文效果好）\n"
-        "      csm   = 复用 ch0..ch3 的 CSM 载波（CX5M ROM 的做法，不依赖噪声通道）\n"
+        "      csm   = 复用 CSM 载波（CX5M ROM 的做法，不依赖噪声通道）\n"
         "      off   = 辅音不出声（只为对照）\n"
+        "  --channels 4|8, -c N 共振峰通道数（默认 4）。\n"
+        "      4 = F1..F4（CX5M ROM 的形态）；8 = 把 F5..F7 也搬出来，谐波更完整。\n"
+        "      ★ 8 通道必须关噪声：YM2151 的噪声直接加在 ch7 的 C2 输出上\n"
+        "        （ym2151.c chan7_calc），ch7 不可能同时当载波和噪声源，\n"
+        "        所以 --channels 8 会自动降级为 --cons csm。\n"
         "  --formant-gain N     共振峰 → TL 的整体偏置（默认 8，越小越响）\n"
         "  --f0 HZ              拿不到音高包络时的兜底基频（默认 120）\n"
         "\n"
         "输出：\n"
         "  -o FILE              输出 VGM（同时写同名 .csv 寄存器表）\n"
+        "                       默认把朗读文本拼进文件名：a.vgm → a_你好世界.vgm\n"
+        "  --no-tag             文件名不带朗读文本\n"
         "  --wav                再用 libvgm 渲染一份 .wav（进程内，不 fork vgm2wav）\n"
         "  --check              渲染后跑自检（与 wavcheck 同一份判据），失败退出码 1\n"
         "  --verbose            打印每个音素段的时长/记录数/F0\n"
@@ -1136,7 +1151,7 @@ int NoisePeriodFor(const std::string& name) {
 }
 
 bool WriteFile(const std::string& path, const std::vector<uint8_t>& b) {
-    FILE* f = std::fopen(path.c_str(), "wb");
+    FILE* f = utf8::Fopen(path, "wb");
     if (!f) {
         std::fprintf(stderr, "error: cannot write %s\n", path.c_str());
         return false;
@@ -1188,12 +1203,33 @@ void WriteTeardown(VgmWriter* vgm) {
 //   的注释写得很直白："Each frame includes its RMS amplitude value, so to set a
 //   new RMS just adjust the formant amplitudes by the appropriate ratio"）。
 //   我们原来完全没用 rms，于是每个字是一块平的电平 —— 用户听到的"字字连读"。
+// 共振峰通道上限：YM2151 一共 8 个 FM 通道（ch0..ch7），每个通道在 ALG=7 下
+// 贡献一路"纯正弦"（C2 输出）。所以最多同时搬 8 条谱线。
+constexpr int kMaxCh = 8;
+// KC 的物理天花板：oct 7 的 B ≈ 4190 Hz（`KcToHz(0x7E)`）。
+// ★ 超过它的峰必须 **丢掉而不是夹到上限** —— 夹会把几条不同的谐波堆到同一个
+//   频率上互相拍频，整段周期性被破坏（实测 /s./ 的周期相关性从 0.9 掉到 0.5）。
+constexpr double kKcCeilingHz = 4190.0;
+
 struct FrameSample {
     double ffreq[7] = {0, 0, 0, 0, 0, 0, 0};
     double fheight[8] = {0, 0, 0, 0, 0, 0, 0, 0};
     double rms = 0.0;
     bool ok = false;
 };
+
+// 取第 z 路共振峰的频率。espeak 一共 9 个峰（wavegen.c:1256-1265）：
+//   z = 0..6 → ffreq[z]（F1..F7，来自帧数据）
+//   z = 7    → **固定 7800 Hz**（peaks[7].freq = 7800*v->freq[7]）
+//   z = 8    → 固定 9000 Hz
+// 后两个是 espeak 为"空气感"预留的固定高频峰，帧里没有对应字段。
+// 8 通道模式下我们只能给到 z = 7（7800 Hz），而它已经在 KC 天花板之上，
+// 于是实际有效的路数是 6（F1..F6）—— 这仍比 4 路多出 F5/F6 两条真实谐波。
+double FrameFreq(const FrameSample& fs, int z) {
+    if (z >= 0 && z < 7) return fs.ffreq[z];
+    if (z == 7) return 7800.0;
+    return 0.0;
+}
 
 FrameSample SampleFrames(const std::vector<espk::Frame>& fr, double u) {
     FrameSample out;
@@ -1224,8 +1260,7 @@ FrameSample SampleFrames(const std::vector<espk::Frame>& fr, double u) {
     return out;
 }
 
-// ── 每个字的音量包络 ─────────────────────────────────────────────────────
-// 帧里的 rms 是 **总能量**（spect.c:217 GetFrameRms：把 9 个峰合成谐波谱后求
+// ── 每个字的音量包络 ─────────────────────────────────────────────────────// 帧里的 rms 是 **总能量**（spect.c:217 GetFrameRms：把 9 个峰合成谐波谱后求
 // 平方和再开方），而我们只搬 F1..F4 的 fheight，fheight 的落差远小于 rms 的落差：
 //   cmn a 的 4 帧 rms = 50 / 104 / 80 / 30（≈ −6.4/−0.6/−2.3/−11 dB re 峰值）
 //   同一批帧的 h1..h4 = 30/44/45/37 …（只有 −3.5 dB 落差）
@@ -1349,47 +1384,74 @@ int NoiseTlForLevel(double dbfs) {
     return std::clamp(tl, 0, 127);
 }
 
-// ── 无噪声辅音（--cons csm）：复用同一组 ch0..ch3 的 CSM 载波 ──────────────
+// ── 无噪声辅音（--cons csm）：复用同一批 CSM 载波（4 或 8 路）─────────────
 // 依据 `docs/CX5M-CONSONANT-RECIPE.md`：CX5M ROM 的语音路径只写
 // `0x60..0x63`（4 路 TL）与 `0x28..0x2B`（4 路 KC），**没有噪声、没有 FB**。
-// 辅音就是"同一批 4 路载波整体调轻 + KC 拉开 + 逐帧滑进元音"。
+// 辅音就是"同一批载波整体调轻 + KC 拉开 + 逐帧滑进元音"。
 //
 // 本工具的对应做法（espeak 的擦音没有共振峰帧，只有一条 WAV）：
-//   * KC  ：取那条 WAV 谱的 e10..e90 对数四等分中心（`WaveBand::center`）
-//   * 倾斜：四段 1/3 倍频程能量（`WaveBand::band`，dB ≤ 0）→ 每路 TL 偏置
-//   * 响度：整段功率对齐到与噪声版同一个目标 dBFS，两种模式可 A/B
+//   * KC  ：取那条 WAV 谱的 e10..e90 对数等分中心（`WaveBand::center`）
+//   * 倾斜：每段 1/3 倍频程能量（`WaveBand::band`，dB ≤ 0）→ 每路 TL 偏置
+//   * 响度：整段功率对齐到目标 dBFS，两种模式可 A/B
 //   * 滑音：段内 KC 从谱中心线性滑向后接元音第一帧的共振峰（ROM 的 locus 特征）
 struct CsmPlan {
+    static const int kMax = 8;
     bool ok = false;
-    double hz[4] = {0, 0, 0, 0};
-    int tl[4] = {127, 127, 127, 127};
+    int n = 4;
+    double hz[kMax] = {0, 0, 0, 0, 0, 0, 0, 0};
+    int tl[kMax] = {127, 127, 127, 127, 127, 127, 127, 127};
 };
 
-// 4 路等幅时：段 RMS(dBFS) = kCsmLevelRef + 10·log10(Σ 10^(−0.7526·TL_k/10))
+// n 路等幅时：段 RMS(dBFS) = kCsmLevelRef + 10·log10(Σ 10^(−0.7526·TL_k/10))
 // kCsmLevelRef 由已有成品实测反解（`out/espeak/*.wav` 的 178 个元音段，
-// 固定斜率 1 拟合），只影响绝对电平，不影响四路之间的比例。
+// 固定斜率 1 拟合），只影响绝对电平，不影响各路之间的比例。
 constexpr double kCsmLevelRef = -7.4;
 
-CsmPlan CsmPlanFor(const espk::WaveBand& b, double target_dbfs) {
+// 一路"死带"（那条 WAV 在这个频段里本来就没能量）不该参与功率求和，
+// 否则它会按 σ 分摊走一部分目标功率，剩下的活路被一起压轻。
+// 判据：相对最响那一路低 45 dB 以上 ⇒ 听不见，直接关掉（TL 127、Hz 记 0）。
+constexpr double kDeadBandDb = -45.0;
+
+CsmPlan CsmPlanFor(const espk::WaveBand& b, double target_dbfs, int nch) {
     CsmPlan p;
     if (!b.ok || b.center[0] <= 0) return p;
-    for (int k = 0; k < 4; k++) p.hz[k] = b.center[k];
+    p.n = std::clamp(nch, 1, CsmPlan::kMax);
+    if (p.n > b.n) p.n = b.n;  // 谱只算了 b.n 路
 
     // 谱倾斜 → TL 偏置（能量低的那一路更轻）。band[k] ≤ 0 dB。
-    double tilt[4];
-    for (int k = 0; k < 4; k++)
-        tilt[k] = std::clamp(-b.band[k] / 0.7526, 0.0, 60.0);
+    bool live[CsmPlan::kMax] = {false, false, false, false, false, false, false, false};
+    double tilt[CsmPlan::kMax] = {0, 0, 0, 0, 0, 0, 0, 0};
+    for (int k = 0; k < p.n; k++) {
+        p.hz[k] = b.center[k];
+        live[k] = b.band[k] > kDeadBandDb && b.center[k] > 0.0;
+        tilt[k] = live[k] ? std::clamp(-b.band[k] / 0.7526, 0.0, 60.0) : 0.0;
+        if (!live[k]) {
+            p.hz[k] = 0.0;
+            p.tl[k] = 127;
+        }
+    }
 
-    // 解 base：Σ 10^(−0.7526·(base+tilt_k)/10) = P
+    // 解 base：Σ_live 10^(−0.7526·(base+tilt_k)/10) = P
     double want = target_dbfs;
     if (want < -70.0) want = -46.0;
     const double p_total = std::pow(10.0, (want - kCsmLevelRef) / 10.0);
-    double s = 0.0;
-    for (int k = 0; k < 4; k++) s += std::pow(10.0, -0.7526 * tilt[k] / 10.0);
+    double s = 0.0, pscale = 0.0;
+    for (int k = 0; k < p.n; k++) {
+        if (!live[k]) continue;
+        const double g = std::pow(10.0, -0.7526 * tilt[k] / 10.0);
+        s += g;
+        pscale += 1.0;
+    }
     if (s <= 0.0 || p_total <= 0.0) return p;
-    const double base = -10.0 / 0.7526 * std::log10(p_total / s);
-    for (int k = 0; k < 4; k++)
-        p.tl[k] = std::clamp(static_cast<int>(std::lround(base + tilt[k])), 0, 127);
+    // ★ 4 路与 8 路的口径统一：按 **每路平均功率** 折算，不是"总功率恒定"。
+    //   8 路时能听到的高频谐波更多、整体更亮，主观上就比 4 路响；这里让每路
+    //   保持同一电平，于是总功率自然增加 —— 这正符合"8 通道拿到完整谐波"的预期。
+    const double ref_n = 4.0;
+    const double p_each = p_total / ref_n;
+    const double base = -10.0 / 0.7526 * std::log10(p_each / (s / pscale));
+    for (int k = 0; k < p.n; k++)
+        if (live[k])
+            p.tl[k] = std::clamp(static_cast<int>(std::lround(base + tilt[k])), 0, 127);
     p.ok = true;
     return p;
 }
@@ -1406,6 +1468,83 @@ int RmsToTlOffset(double rms, double rms_peak) {
     if (ratio < 0.06) ratio = 0.06;  // 最多压 24 dB，再低就没声了（espeak 的尾部也只是渐弱）
     const double db = -20.0 * std::log10(ratio);
     return static_cast<int>(std::lround(db / 0.7526));
+}
+
+// ── CSV 输出（表头驱动，4/8 通道共用一套代码）──────────────────────────────
+// 列序：record,phoneme,char,block,attr,frame,tl0..tl{n-1},kc0..kc{n-1},
+//       timerA_index,f0_hz,f1_hz..f{n}_hz,start_sample,period_samples,end_flag,
+//       noise,aux,nch
+// ★ nch 列是新增的：SpeechCheck 靠它知道要判几路共振峰（老文件缺这列时按 4 处理）。
+std::string CsvHeader(int nch) {
+    std::string s;
+    s += "record,phoneme,char,block,attr,frame";
+    for (int k = 0; k < nch; k++) s += ",tl" + std::to_string(k);
+    for (int k = 0; k < nch; k++) s += ",kc" + std::to_string(k);
+    s += ",timerA_index,f0_hz";
+    for (int k = 0; k < nch; k++) s += ",f" + std::to_string(k + 1) + "_hz";
+    s += ",start_sample,period_samples,end_flag,noise,aux,nch\n";
+    return s;
+}
+
+std::string CsvLine(unsigned record, unsigned phoneme, int code, unsigned block, unsigned attr,
+                    int frame, const int* tl, const uint8_t* kc, int nch, int idx, double f0,
+                    unsigned start, unsigned period, int end_flag, int noise, int aux) {
+    std::string s;
+    char head[128];
+    std::snprintf(head, sizeof(head), "%u,%u,%02X,%04X,%02X,%d", record, phoneme,
+                  static_cast<unsigned>(code), block, attr, frame);
+    s += head;
+    for (int k = 0; k < nch; k++) {
+        std::snprintf(head, sizeof(head), ",%d", tl[k]);
+        s += head;
+    }
+    for (int k = 0; k < nch; k++) {
+        std::snprintf(head, sizeof(head), ",%u", static_cast<unsigned>(kc[k]));
+        s += head;
+    }
+    std::snprintf(head, sizeof(head), ",%d,%.1f", idx, f0);
+    s += head;
+    for (int k = 0; k < nch; k++) {
+        std::snprintf(head, sizeof(head), ",%.1f", KcToHz(kc[k]));
+        s += head;
+    }
+    std::snprintf(head, sizeof(head), ",%u,%u,%d,%d,%d,%d\n", start, period, end_flag, noise, aux,
+                  nch);
+    s += head;
+    return s;
+}
+
+// ── 输出文件名里带上朗读文本 ──────────────────────────────────────────────
+// 听感反馈："下次输出的时候，要把这个文本带到文件名上，否则我都不知道他在念什么"。
+// 规则：取文本的前若干**完整 UTF-8 字符**（不切半个汉字），把换行/空白/路径非法
+// 字符统一换成 `_`，再插在扩展名之前。`--no-tag` 可关掉。
+std::string PathSafeTag(const std::string& text, size_t max_bytes = 48) {
+    std::string out;
+    size_t i = 0;
+    bool last_us = false;
+    while (i < text.size()) {
+        const unsigned char c = static_cast<unsigned char>(text[i]);
+        size_t len = 1;
+        if (c >= 0xF0) len = 4;
+        else if (c >= 0xE0) len = 3;
+        else if (c >= 0xC0) len = 2;
+        if (i + len > text.size()) break;
+        const std::string one = text.substr(i, len);
+        i += len;
+        // 空白与 Windows 文件名非法字符一律折成单个 `_`
+        bool bad = (len == 1) && (c <= 0x20 || c == '\\' || c == '/' || c == ':' || c == '*' ||
+                                  c == '?' || c == '"' || c == '<' || c == '>' || c == '|');
+        if (bad) {
+            if (!last_us && !out.empty()) out += '_';
+            last_us = true;
+            continue;
+        }
+        if (out.size() + len > max_bytes) break;
+        out += one;
+        last_us = false;
+    }
+    while (!out.empty() && out.back() == '_') out.pop_back();
+    return out;
 }
 
 }  // namespace
@@ -1429,7 +1568,7 @@ int main(int argc, char** argv) {
         else if (a == "--text") o.text = next("");
         else if (a == "-o" || a == "--out") o.out = next("");
         else if (a == "--f0") o.f0_base = std::atof(next("120").c_str());
-        else if (a == "--speed" || a == "-s") o.speed_wpm = std::atoi(next("175").c_str());
+        else if (a == "--speed" || a == "-s") o.speed_wpm = std::atoi(next("120").c_str());
         else if (a == "--wordgap" || a == "-g") o.wordgap = std::atoi(next("0").c_str());
         else if (a == "--pitch" || a == "-p") o.pitch_param = std::atoi(next("50").c_str());
         else if (a == "--range" || a == "-R") o.range_param = std::atoi(next("50").c_str());
@@ -1460,6 +1599,15 @@ int main(int argc, char** argv) {
         else if (a == "-h" || a == "--help") {
             Usage();
             return 0;
+        } else if (a == "--channels" || a == "-c") {
+            const int n = std::atoi(next("4").c_str());
+            if (n != 4 && n != 8) {
+                std::fprintf(stderr, "error: --channels wants 4 or 8, got %d\n", n);
+                return 1;
+            }
+            o.channels = n;
+        } else if (a == "--no-tag") {
+            o.tag_name = false;
         } else {
             std::fprintf(stderr, "unknown argument: %s\n", a.c_str());
             Usage();
@@ -1480,6 +1628,21 @@ int main(int argc, char** argv) {
     if (o.phonemes.empty() && o.text.empty() && o.txt.empty()) {
         Usage();
         return 1;
+    }
+
+    // ★ 8 通道 ⇒ 必须关噪声。YM2151 的噪声发生器不是独立通道：它在
+    //   chan7_calc 里把噪声直接加进 ch7 的输出
+    //   （refs/libvgm/emu/cores/ym2151.c:1416 `chan7_calc`、
+    //    1459-1466 `if (PSG->noise & 0x80) PSG->chanout[7] += ±noiseout`），
+    //   而 ch7 又是最后一个 FM 通道。所以 ch7 不可能同时当第 8 路载波和噪声源。
+    //   8 通道时自动降级为 --cons csm（辅音复用载波），并明确告知。
+    if (o.channels == 8 && o.noise) {
+        o.noise = false;
+        o.cons_csm = true;
+        o.cons_off = false;
+        std::fprintf(stderr,
+                     "note: --channels 8 -> noise off (noise shares ch7's C2 output), "
+                     "consonants use CSM carriers\n");
     }
 
     espk::Data data;
@@ -1569,10 +1732,13 @@ int main(int argc, char** argv) {
     const double clause_factor = sp.clause_pause_factor / 256.0;
     const double min_pause_ms = sp.min_pause;
     // 词间额外停顿（espeak 的 -g）：espeak 在词边界的 PAUSE_LONG 上写
-    // `phlist.length = option_wordgap*14`（phonemelist.c:476），单位是 mS/2，
-    // 所以 1 单位 = 7 ms；文档里说"10 ms at the default speed"是粗略说法，
-    // 这里按源码取 7 ms，再按 wav_factor 缩放（参照 DoPause 的 control=1 路径）。
-    const double wordgap_ms = o.wordgap * 7.0 * wav_factor;
+    // `phlist.length = option_wordgap*14`（phonemelist.c:476），单位是 mS/2。
+    // ★ 听感反馈："wordgap 几乎听不出区别" —— 旧的 7 ms/单位再乘 wav_factor
+    //   （120 wpm 下 1.105，看似更大，实际在 175 wpm 时只有 0.824）总量太小。
+    //   现在按 espeak 自己 `-g` 的文档口径取 **10 ms/单位**（正好也是它手册里写的
+    //   "units of 10mS"），并且**不再**乘 wav_factor —— 用户给的数就是听到的毫秒数
+    //   除以 10，可预期、可复现。
+    const double wordgap_ms = o.wordgap * 10.0;
 
     // 从句停顿：--phonemes 模式没有 terminator，回落到原文标点推断；
     // 进程内模式直接用 espeak 给的值（含 CLAUSE_PAUSE_LONG 的 ×32）。
@@ -1655,7 +1821,9 @@ int main(int argc, char** argv) {
             // wavegen.c:1007-1009 + voices.c:282 + wavegen.c:58 + synthesize.c:363
             const double gain = (23.0 * 60.0 / 1024.0) * (amp_pct / 100.0);
             s.wav_dbfs = 20.0 * std::log10(w.rms * gain);
-            s.band = data.WaveSpectrum(t.table, t.index_in_table);
+            // 谱形状按本次要用的路数算（4 或 8），这样 center/band 与实际写入的
+            // 通道一一对应；4 通道时仍取 e10..e90 的**四等分**，与旧产物逐字节一致。
+            s.band = data.WaveSpectrum(t.table, t.index_in_table, o.channels);
         }
 
         // prepause：词首的擦音/塞音/鼻音要先静一会儿（setlengths.c:420-520），
@@ -1758,12 +1926,14 @@ int main(int argc, char** argv) {
 
     std::string csv;
     csv.reserve(1 << 16);
-    // 第 24 列 noise：0 = 无噪声，n>0 = ch7 噪声周期档 n−1
-    // 第 25 列 aux  ：0 = 无附加激励，n>0 = 本段辅音复用 ch0..ch3 的 CSM 载波
-    //                 （--cons csm），值是段内四路 TL 中位数 + 1
-    csv += "record,phoneme,char,block,attr,frame,tl0,tl1,tl2,tl3,kc0,kc1,kc2,kc3,"
-           "timerA_index,f0_hz,f1_hz,f2_hz,f3_hz,f4_hz,start_sample,period_samples,end_flag,"
-           "noise,aux\n";
+    // 本文件实际搬几路共振峰：--channels 4 → F1..F4；8 → F1..F7（F7 是 7800 Hz，
+    // 在 KC 天花板之上，实际有效 F1..F6）。
+    const int nband = std::clamp(o.channels, 4, kMaxCh);
+    // 最后三列：noise = 0 无噪声 / n>0 = ch7 噪声周期档 n−1；
+    //           aux   = 0 无附加激励 / n>0 = 本段辅音复用这批 CSM 载波
+    //                   （--cons csm），值是段内各路 TL 中位数 + 1；
+    //           nch   = 本文件用了几路共振峰（4 或 8），自检据此决定判几路。
+    csv += CsvHeader(nband);
 
     unsigned record_no = 0;
     unsigned phoneme_id = 0;
@@ -1772,7 +1942,7 @@ int main(int argc, char** argv) {
         const Token& t = s.tok;
 
         // ── 静音段：词间空隙与标点停顿 ────────────────────────────────────
-        // 做法就是"4 路 TL 全 0x7F + 关噪声"，芯片只留 Timer A 在跑（CSM 仍在
+        // 做法就是"全部 TL 全 0x7F + 关噪声"，芯片只留 Timer A 在跑（CSM 仍在
         // 键控、但所有载波都被 TL 关掉），所以是真正的静音，且不额外增加状态。
         if (s.is_pause) {
             const double f0 = s.f0_start;
@@ -1781,21 +1951,21 @@ int main(int argc, char** argv) {
                 static_cast<uint32_t>(std::max(1.0, std::round(s.dur_ms / 1000.0 * f0)));
             if (o.noise) vgm.Reg(0x0F, 0x00);
             vgm.Reg(0x7F, 0x7F);
+            int tl0[kMaxCh];
+            uint8_t kc0[kMaxCh];
+            for (int z = 0; z < kMaxCh; z++) {
+                tl0[z] = 127;
+                kc0[z] = 0x00;
+            }
             for (uint32_t k = 0; k < n_rec; k++) {
                 vgm.Reg(0x10, static_cast<uint8_t>((idx >> 2) & 0xFF));
                 vgm.Reg(0x11, static_cast<uint8_t>((idx & 3) | (k + 1 == n_rec ? 0x80 : 0)));
-                for (int z = 0; z < 4; z++) vgm.Reg(static_cast<uint8_t>(0x60 + z), 0x7F);
+                for (int z = 0; z < nband; z++) vgm.Reg(static_cast<uint8_t>(0x60 + z), 0x7F);
                 vgm.Reg(0x14, 0x9F);
                 const uint32_t per = PeriodSamples(f0);
-                char buf[320];
-                std::snprintf(buf, sizeof(buf),
-                              "%u,%u,%02X,%04X,%02X,%d,%d,%d,%d,%d,%u,%u,%u,%u,%u,%.1f,"
-                              "%.1f,%.1f,%.1f,%.1f,%u,%u,%d,%u,%d",
-                              record_no, phoneme_id, t.code, 0u, 0u, 0, 127, 127, 127, 127,
-                              0u, 0u, 0u, 0u, idx, f0, 0.0, 0.0, 0.0, 0.0, vgm.samples(), per,
-                              (k + 1 == n_rec) ? 1 : 0, 0u, 0);
-                csv += buf;
-                csv += "\n";
+                csv += CsvLine(record_no, phoneme_id, t.code, 0u, 0u, 0, tl0, kc0, nband, idx, f0,
+                               static_cast<unsigned>(vgm.samples()), per,
+                               (k + 1 == n_rec) ? 1 : 0, 0, 0);
                 vgm.Wait(per);
                 record_no++;
             }
@@ -1821,21 +1991,21 @@ int main(int argc, char** argv) {
                 std::max(1.0, std::round(s.gap_ms / 1000.0 * s.f0_start)));
             if (o.noise) vgm.Reg(0x0F, 0x00);
             vgm.Reg(0x7F, 0x7F);
+            int tl0[kMaxCh];
+            uint8_t kc0[kMaxCh];
+            for (int z = 0; z < kMaxCh; z++) {
+                tl0[z] = 127;
+                kc0[z] = 0x00;
+            }
             for (uint32_t k = 0; k < gn; k++) {
                 vgm.Reg(0x10, static_cast<uint8_t>((gidx >> 2) & 0xFF));
                 vgm.Reg(0x11, static_cast<uint8_t>((gidx & 3) | (k + 1 == gn ? 0x80 : 0)));
-                for (int z = 0; z < 4; z++) vgm.Reg(static_cast<uint8_t>(0x60 + z), 0x7F);
+                for (int z = 0; z < nband; z++) vgm.Reg(static_cast<uint8_t>(0x60 + z), 0x7F);
                 vgm.Reg(0x14, 0x9F);
                 const uint32_t per = PeriodSamples(s.f0_start);
-                char buf[320];
-                std::snprintf(buf, sizeof(buf),
-                              "%u,%u,%02X,%04X,%02X,%d,%d,%d,%d,%d,%u,%u,%u,%u,%u,%.1f,"
-                              "%.1f,%.1f,%.1f,%.1f,%u,%u,%d,%u,%d",
-                              record_no, phoneme_id, 0u, 0u, 0u, 0, 127, 127, 127, 127, 0u, 0u,
-                              0u, 0u, gidx, s.f0_start, 0.0, 0.0, 0.0, 0.0, vgm.samples(), per,
-                              (k + 1 == gn) ? 1 : 0, 0u, 0);
-                csv += buf;
-                csv += "\n";
+                csv += CsvLine(record_no, phoneme_id, 0, 0u, 0u, 0, tl0, kc0, nband, gidx,
+                               s.f0_start, static_cast<unsigned>(vgm.samples()), per,
+                               (k + 1 == gn) ? 1 : 0, 0, 0);
                 vgm.Wait(per);
                 record_no++;
             }
@@ -1866,21 +2036,26 @@ int main(int argc, char** argv) {
         // 擦音的绝对电平（RMS 口径，与元音同口径比较）：
         //   espeak 的擦音 WAV 乘完增益链（×1.348）之后 rms 约 −27…−33 dBFS，
         //   而 **espeak 自己的元音** rms 约 −13 dBFS ⇒ 擦音比元音低 14…20 dB。
-        //   ★ 但我们的元音落在 −22…−29 dBFS（实测中位 ≈ −24），比 espeak 低约 11 dB
+        //   ★ 我们的元音落在 −22…−29 dBFS（实测中位 ≈ −24），比 espeak 低约 11 dB
         //     —— 因为 CSM 只搬 F1..F4 四路载波，拿不到 espeak 那 8 个峰的完整谐波和。
-        //     如果噪声照 espeak 的**绝对**电平写，它就只比我们的元音低 2 dB，
-        //     听感上仍然是"噪声盖住共振峰"（实测：修完线性律后 ts. −26.7、
-        //     元音 −23…−29，几乎齐平）。所以把擦音一起下移 11 dB，
-        //     保住的是 **比值**（espeak 里擦音比元音低 ~21 dB），这才是用户要的
-        //     "照它的比值标定"。
-        constexpr double kConsonantTrimDb = -11.0;
-        double noise_dbfs = s.wav_dbfs + kConsonantTrimDb;
-        if (s.wav_dbfs <= -60.0) noise_dbfs = -42.0;  // 测不到 WAV 时：比元音低 ~17 dB
+        //   ★ 两档修正量必须**解耦**（v4 起）：
+        //     - CSM 辅音（--cons csm）：仍按"我们的元音比 espeak 低 11 dB"下移 11 dB，
+        //       这样它与元音的比值和 espeak 里一致。
+        //     - ch7 噪声（--cons noise）：听感反馈"噪音音量太大，应该整体减半"。
+        //       减半 = −6 dB，在原来的 −11 dB 之上再叠 6 dB ⇒ −17 dB。
+        //       噪声是宽带能量，主观响度远高于同 dBFS 的四路纯音，所以它要比
+        //       CSM 辅音更轻才对；解耦之后两条路各自可调，不再互相牵制。
+        constexpr double kCsmTrimDb = -11.0;    // CSM 载波辅音（与元音同口径）
+        constexpr double kNoiseTrimDb = -17.0;  // ch7 噪声（元音 −11 dB 后再减半）
+        double csm_dbfs = s.wav_dbfs + kCsmTrimDb;
+        if (s.wav_dbfs <= -60.0) csm_dbfs = -42.0;  // 测不到 WAV 时：比元音低 ~17 dB
+        double noise_dbfs = s.wav_dbfs + kNoiseTrimDb;
+        if (s.wav_dbfs <= -60.0) noise_dbfs = -48.0;  // 测不到 WAV 时：比元音低 ~23 dB
 
-        // 无噪声辅音（--cons csm）：ch0..ch3 这同一批 CSM 载波改由 WAV 谱决定，
-        // 按 ROM 的做法给四路分配"谱倾斜"，并在段尾向元音的共振峰滑过去。
+        // 无噪声辅音（--cons csm）：这同一批 CSM 载波改由 WAV 谱决定，
+        // 按 ROM 的做法给每一路分配"谱倾斜"，并在段尾向元音的共振峰滑过去。
         const CsmPlan csm_plan =
-            (o.cons_csm && fric) ? CsmPlanFor(s.band, noise_dbfs) : CsmPlan{};
+            (o.cons_csm && fric) ? CsmPlanFor(s.band, csm_dbfs, nband) : CsmPlan{};
         if (o.cons_csm && fric && !csm_plan.ok)
             std::fprintf(stderr,
                          "  warn: %s has no usable WAV spectrum (e10 %.0f e50 %.0f e90 %.0f\n"
@@ -1890,7 +2065,7 @@ int main(int argc, char** argv) {
         // 滑音目标：**下一个发声音素**的第一帧共振峰（跳过 0 ms 的边界伪段）。
         // espeak 的擦音后面一定接元音，所以这个目标几乎总是元音的第一帧；
         // 拿不到就退化成"原地不动"（glide_target 全 0）。
-        double glide_target[4] = {0, 0, 0, 0};
+        double glide_target[kMaxCh] = {0, 0, 0, 0, 0, 0, 0, 0};
         for (size_t nx = seg_ix + 1; nx < segs.size(); nx++) {
             if (segs[nx].is_pause) {
                 if (segs[nx].dur_ms >= 1.0) break;  // 真停顿：不该跨过去滑音
@@ -1898,8 +2073,8 @@ int main(int argc, char** argv) {
             }
             if (segs[nx].frames.empty()) break;
             const FrameSample f0s = SampleFrames(segs[nx].frames, 0.0);
-            for (int z = 0; z < 4; z++) {
-                glide_target[z] = f0s.ffreq[z];
+            for (int z = 0; z < nband; z++) {
+                glide_target[z] = FrameFreq(f0s, z);
                 if (g_voice) g_voice->ScaleFormant(o.pitch_param, z, &glide_target[z], nullptr);
             }
             break;
@@ -1911,8 +2086,12 @@ int main(int argc, char** argv) {
             const double f0 = HzAt(s, u);
             const uint16_t idx = TimerAIndex(f0);
 
-            int tl[4] = {127, 127, 127, 127};
-            uint8_t kc[4] = {0x40, 0x40, 0x40, 0x40};
+            int tl[kMaxCh];
+            uint8_t kc[kMaxCh];
+            for (int z = 0; z < kMaxCh; z++) {
+                tl[z] = 127;
+                kc[z] = 0x40;
+            }
             int frame_ix = 0;
             if (!s.frames.empty()) {
                 // ★ 帧间线性插值（espeak 在 wavegen.c:753 每 64 样本推进一次，
@@ -1922,8 +2101,8 @@ int main(int argc, char** argv) {
                 for (const auto& f : s.frames)
                     if (f.rms > rms_peak) rms_peak = f.rms;
                 const int rms_off = RmsToTlOffset(fs.rms, rms_peak);
-                for (int z = 0; z < 4; z++) {
-                    double hz = fs.ffreq[z];
+                for (int z = 0; z < nband; z++) {
+                    double hz = FrameFreq(fs, z);
                     double hgt = fs.fheight[z];
                     // ★ 声音角色的共振峰缩放（voices.c 的 `formant` 行）：
                     //   freq 全乘 freq_x256/256（再加 freqadd），height 乘 height_x256/256。
@@ -1935,7 +2114,11 @@ int main(int argc, char** argv) {
                     //   直接映射过去就是"共振峰在基频之下"，整段几乎无声。
                     //   所以把低于 1.25·F0 的共振峰抬到 1.25·F0（合成器常规做法）。
                     if (hz > 0 && hz < 1.25 * f0) hz = 1.25 * f0;
-                    if (hz < 60.0 || hgt <= 0.5) {
+                    // ★ 超过 KC 天花板（oct 7 B ≈ 4190 Hz）的峰直接**丢掉**，不夹到上限：
+                    //   夹上去会把 F6/F7/7800 三段能量全堆在 4.19 kHz 上，几个"一模一样
+                    //   的高音"互相拍频，整段的周期性被破坏（实测 /s./ 相关 0.5）。
+                    //   丢掉它们只是"听不到那点空气感"，其余各路完全不受影响。
+                    if (hz >= kKcCeilingHz || hz < 60.0 || hgt <= 0.5) {
                         tl[z] = 127;
                         continue;
                     }
@@ -1972,7 +2155,7 @@ int main(int argc, char** argv) {
                 vgm.Reg(0x7F, static_cast<uint8_t>(NoiseTlForLevel(dbfs)));
             }
 
-            // --cons csm：四路载波改由 WAV 谱决定（KC 换中心，TL 带谱倾斜），
+            // --cons csm：载波改由 WAV 谱决定（KC 换中心，TL 带谱倾斜），
             // 并且后段向下一段的共振峰滑过去 —— 这是 ROM 咬字清楚的来源
             // （docs/CX5M-CONSONANT-RECIPE.md §4/§5 的 locus 特征）。
             uint8_t aux_now = 0;
@@ -1980,8 +2163,12 @@ int main(int argc, char** argv) {
                 // 尾 40% 做滑音：KC 从谱中心滑向后接元音的第一帧共振峰。
                 const double glide = 0.40;
                 const double v = (u > 1.0 - glide) ? (u - (1.0 - glide)) / glide : 0.0;
-                for (int z = 0; z < 4; z++) {
+                for (int z = 0; z < csm_plan.n; z++) {
                     double hz = csm_plan.hz[z];
+                    if (hz <= 0.0) {
+                        tl[z] = 127;
+                        continue;
+                    }
                     if (v > 0.0 && glide_target[z] > 0.0)
                         hz += (glide_target[z] - hz) * v;
                     if (hz > 0.0 && hz < 1.25 * f0) hz = 1.25 * f0;
@@ -1996,33 +2183,32 @@ int main(int argc, char** argv) {
                     if (r > 0.5 && peak > 0.5) {
                         const int off = static_cast<int>(std::lround(
                             20.0 * std::log10(std::clamp(r / peak, 0.3, 1.0)) / 0.7526));
-                        for (int z = 0; z < 4; z++)
+                        for (int z = 0; z < csm_plan.n; z++)
                             tl[z] = std::clamp(tl[z] - off, 0, 127);
                     }
                 }
-                int med = (tl[0] + tl[1] + tl[2] + tl[3]) / 4;
+                // aux = 本段各路 TL 的中位数 + 1（0 = 无附加激励，>0 表示复用载波）
+                int live_n = 0, sum = 0;
+                for (int z = 0; z < csm_plan.n; z++)
+                    if (tl[z] < 127) {
+                        sum += tl[z];
+                        live_n++;
+                    }
+                const int med = live_n > 0 ? sum / live_n : 127;
                 aux_now = static_cast<uint8_t>(std::clamp(med + 1, 0, 127));
             }
 
             vgm.Reg(0x10, static_cast<uint8_t>((idx >> 2) & 0xFF));
             vgm.Reg(0x11, static_cast<uint8_t>((idx & 3) | (k + 1 == n_rec ? 0x80 : 0)));
-            for (int z = 0; z < 4; z++) vgm.Reg(static_cast<uint8_t>(0x28 + z), kc[z]);
-            for (int z = 0; z < 4; z++)
+            for (int z = 0; z < nband; z++) vgm.Reg(static_cast<uint8_t>(0x28 + z), kc[z]);
+            for (int z = 0; z < nband; z++)
                 vgm.Reg(static_cast<uint8_t>(0x60 + z), static_cast<uint8_t>(tl[z]));
             vgm.Reg(0x14, 0x9F);
 
             const uint32_t per = PeriodSamples(f0);
-            char buf[384];
-            std::snprintf(buf, sizeof(buf),
-                          "%u,%u,%02X,%04X,%02X,%d,%d,%d,%d,%d,%u,%u,%u,%u,%u,%.1f,"
-                          "%.1f,%.1f,%.1f,%.1f,%u,%u,%d,%u,%d",
-                          record_no, phoneme_id, t.code, 0u, 0u, frame_ix, tl[0], tl[1], tl[2],
-                          tl[3], kc[0], kc[1], kc[2], kc[3], idx, f0, KcToHz(kc[0]),
-                          KcToHz(kc[1]), KcToHz(kc[2]), KcToHz(kc[3]), vgm.samples(), per,
-                          (k + 1 == n_rec) ? 1 : 0,
-                          (o.noise && fric) ? (noise_period + 1) : 0, aux_now);
-            csv += buf;
-            csv += "\n";
+            csv += CsvLine(record_no, phoneme_id, t.code, 0u, 0u, frame_ix, tl, kc, nband, idx,
+                           f0, static_cast<unsigned>(vgm.samples()), per, (k + 1 == n_rec) ? 1 : 0,
+                           (o.noise && fric) ? (noise_period + 1) : 0, aux_now);
             vgm.Wait(per);
             record_no++;
         }
@@ -2031,7 +2217,21 @@ int main(int argc, char** argv) {
 
     WriteTeardown(&vgm);
 
-    const std::string out = o.out.empty() ? "out/espeak/speech.vgm" : o.out;
+    std::string out = o.out.empty() ? "out/espeak/speech.vgm" : o.out;
+    // 文件名带朗读文本（默认开，--no-tag 关）：out/a.vgm → out/a_你好世界.vgm
+    if (o.tag_name) {
+        const std::string spoken = !o.text.empty() ? o.text : o.phonemes;
+        const std::string tag = PathSafeTag(spoken);
+        if (!tag.empty()) {
+            const size_t slash = out.find_last_of("/\\");
+            const size_t dot = out.find_last_of('.');
+            if (dot != std::string::npos && (slash == std::string::npos || dot > slash)) {
+                out = out.substr(0, dot) + "_" + tag + out.substr(dot);
+            } else {
+                out += "_" + tag;
+            }
+        }
+    }
     std::vector<uint8_t> bytes = vgm.Finish();
     if (!WriteFile(out, bytes)) return 1;
 
@@ -2039,7 +2239,7 @@ int main(int argc, char** argv) {
     size_t dot = csv_path.find_last_of('.');
     if (dot != std::string::npos) csv_path = csv_path.substr(0, dot);
     csv_path += ".csv";
-    FILE* f = std::fopen(csv_path.c_str(), "wb");
+    FILE* f = utf8::Fopen(csv_path, "wb");
     if (f) {
         std::fwrite(csv.data(), 1, csv.size(), f);
         std::fclose(f);

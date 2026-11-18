@@ -28,23 +28,29 @@ struct Wav {
 bool ReadWav(const std::string& path, Wav* w, std::string* err);
 
 // csm 侧写出的"应然寄存器表"。字段含义见 docs/CX5M-CSM-VGM-OUTPUT.md。
+// CSV 的列由**表头**决定，所以 4 通道与 8 通道两种产物都能读：
+//   4 通道（v1/v2/v3 默认）：tl0..tl3 / kc0..kc3 / f1..f4 / ... / noise,aux
+//   8 通道（--channels 8）  ：tl0..tl7 / kc0..kc7 / f1..f7 / ... / noise,aux,nch
+// 缺 nch 列时按 4 处理（老文件）。
 struct CsvRow {
+    static const int kMax = 8;
     unsigned record = 0;
     unsigned phoneme = 0;
     unsigned char_code = 0;
     unsigned block = 0;
     unsigned attr = 0;
     unsigned frame = 0;
-    int tl[4] = {0, 0, 0, 0};
-    int kc[4] = {0, 0, 0, 0};
+    int tl[kMax] = {0, 0, 0, 0, 0, 0, 0, 0};
+    int kc[kMax] = {0, 0, 0, 0, 0, 0, 0, 0};
     int index = 0;
     double f0 = 0;
-    double formant[4] = {0, 0, 0, 0};
+    double formant[kMax] = {0, 0, 0, 0, 0, 0, 0, 0};
     unsigned start = 0;
     unsigned period = 0;
     int end_flag = 0;
-    int noise = 0;   // 第 24 列：0 = 无噪声，n>0 = ch7 噪声周期档 n−1
-    int aux = 0;     // 第 25 列：>0 = 辅音复用 ch0..ch3 的 CSM 载波
+    int noise = 0;   // 0 = 无噪声，n>0 = ch7 噪声周期档 n−1
+    int aux = 0;     // >0 = 辅音复用同一批 CSM 载波
+    int nch = 4;     // 本文件用了几个共振峰通道
 };
 
 std::vector<CsvRow> ReadCsv(const std::string& path);

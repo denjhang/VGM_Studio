@@ -78,14 +78,19 @@ struct WaveInfo {
 //   band[4]     : 四个"对数四等分中心"各自 1/3 倍频程内的能量，dB 相对最大值（≤0）。
 //                 这就是 ROM 那 4 路 TL 的"谱倾斜"来源：高频段能量低 → TL 更大。
 // 计算方法见 Spectrum()。用分位点而不是"几个谱峰"，因为擦音本来就没有峰。
+// ★ 路的数量随 --channels 变：4 = F1..F4（ch7 留给噪声），
+//   8 = 八条载波（ch7 也被占，所以不能再开噪声 —— 噪声的输出混在 ch7 的 C2 上）。
+//   数组固定开到 8，实际用 n 条（`band[k]` / `center[k]` 只在 k < n 时有效）。
 struct WaveBand {
+    static const int kMax = 8;
     bool ok = false;
+    int n = 4;
     double e10 = 0.0;
     double e50 = 0.0;
     double e90 = 0.0;
     double flat = 0.0;
-    double center[4] = {0, 0, 0, 0};   // 四路 KC 的中心频率（Hz）
-    double band[4] = {0, 0, 0, 0};     // 四路相对能量（dB ≤ 0）
+    double center[kMax] = {0, 0, 0, 0, 0, 0, 0, 0};  // 各路 KC 的中心频率（Hz）
+    double band[kMax] = {0, 0, 0, 0, 0, 0, 0, 0};    // 各路相对能量（dB ≤ 0）
 };
 
 // 一条语调记录（espeak-ng-data/intonations，68 字节一条，见 synthesize.h 的 TUNE）。
@@ -305,12 +310,12 @@ public:
         return ReadWave(r.addr);
     }
 
-    // 音素 WAV 的谱形状（无 WAV 时 ok=false）
-    WaveBand WaveSpectrum(int table, int i) const {
+    // 音素 WAV 的谱形状（无 WAV 时 ok=false）。bands = 要布几路（4 或 8）。
+    WaveBand WaveSpectrum(int table, int i, int bands = 4) const {
         Phoneme p = ReadPhoneme(table, i);
         SoundRef r = FindSound(p.program, true);
         if (!r.valid) return {};
-        return Spectrum(r.addr);
+        return Spectrum(r.addr, bands);
     }
 
     // WAV 块（synthesize.c:236-240 DoSample2）：
@@ -349,7 +354,7 @@ public:
     // 一个 WAV 的谱形状：累计能量分位点 + 平坦度。
     // ★ 只读 espeak 的数据，不做任何"猜测"。数据用来给合成侧定"这条擦音的
     //   能量该从哪 Hz 起到哪 Hz 止"，替代原来"一律用 ch7 噪声"的粗放做法。
-    WaveBand Spectrum(size_t addr) const {
+    WaveBand Spectrum(size_t addr, int bands = 4) const {
         WaveBand b;
         if (addr + 4 > phondata_.size()) return b;
         const uint8_t scale = phondata_[addr + 2];
@@ -420,6 +425,7 @@ public:
             const double am = qsum / static_cast<double>(q.size());
             b.flat = am > 0.0 ? std::exp(lg / static_cast<double>(q.size())) / am : 0.0;
         }
+        b.n = std::clamp(bands, 1, WaveBand::kMax);
         b.ok = b.e10 > 0.0 && b.e50 > 0.0 && b.e90 > 0.0;
         if (!b.ok) return b;
 
@@ -446,23 +452,29 @@ public:
             lo = std::max(120.0, hi / std::max(1.05, ratio));
         }
         if (hi < lo * 2.0) hi = lo * 2.0;
-        for (int k = 0; k < 4; k++) {
-            const double u = (k + 0.5) / 4.0;
+        const int bands_n = std::clamp(b.n, 1, WaveBand::kMax);
+        for (int k = 0; k < bands_n; k++) {
+            const double u = (k + 0.5) / bands_n;
             b.center[k] = lo * std::pow(hi / lo, u);
         }
         // 每路能量：中心上下 1/6 倍频程（≈ 一个 1/3 倍频程带）内的功率和
-        double e[4] = {0, 0, 0, 0};
+        double e[WaveBand::kMax] = {0, 0, 0, 0, 0, 0, 0, 0};
         for (size_t i = 1; i < acc.size(); i++) {
             const double f = static_cast<double>(i) * bin_hz;
             if (f < 100.0 || f > 12000.0) continue;
-            for (int k = 0; k < 4; k++) {
+            for (int k = 0; k < bands_n; k++) {
                 if (f >= b.center[k] * 0.9441 && f <= b.center[k] * 1.0595) e[k] += acc[i];
             }
         }
         double emax = 0.0;
-        for (int k = 0; k < 4; k++) emax = std::max(emax, e[k]);
-        for (int k = 0; k < 4; k++)
-            b.band[k] = (emax > 0.0 && e[k] > 0.0) ? 10.0 * std::log10(e[k] / emax) : -40.0;
+        for (int k = 0; k < bands_n; k++) emax = std::max(emax, e[k]);
+        for (int k = 0; k < bands_n; k++) {
+            // ★ 完全没能量的一段写 −120 dB（而不是 −40）：下游据此判"死带"，
+            //   直接把这一路关掉、不参与功率分摊，否则它会白分走一份目标功率，
+            //   把其余活路一起压轻（--channels 8 时 F7 就是典型）。
+            if (emax <= 0.0 || e[k] <= 0.0) b.band[k] = -120.0;
+            else b.band[k] = 10.0 * std::log10(e[k] / emax);
+        }
         return b;
     }
 

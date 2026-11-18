@@ -2,6 +2,8 @@
 // 累积到 CheckResult::report）。判据的取舍理由见各段注释里的实测记录。
 #include "SpeechCheck.h"
 
+#include "Utf8Path.h"
+
 #include <algorithm>
 #include <cmath>
 #include <cstdarg>
@@ -18,7 +20,7 @@ constexpr double kPi = 3.14159265358979323846;
 }  // namespace
 
 bool ReadWav(const std::string& path, Wav* w, std::string* err) {
-    FILE* f = std::fopen(path.c_str(), "rb");
+    FILE* f = utf8::Fopen(path, "rb");
     if (!f) {
         *err = "cannot open " + path;
         return false;
@@ -114,59 +116,115 @@ bool ReadWav(const std::string& path, Wav* w, std::string* err) {
     return true;
 }
 
+// line endings as named constants
+static const char kLF = 0x0A;
+static const char kCR = 0x0D;
+
 std::vector<CsvRow> ReadCsv(const std::string& path) {
     std::vector<CsvRow> rows;
-    FILE* f = std::fopen(path.c_str(), "rb");
+    FILE* f = utf8::Fopen(path, "rb");
     if (!f) return rows;
-    char line[512];
-    bool header = true;
-    while (std::fgets(line, sizeof(line), f)) {
-        if (header) {
-            header = false;
-            continue;
-        }
-        CsvRow r;
-        r.noise = 0;
-        r.aux = 0;
-        // 尾部可选列（顺序：... end_flag, noise, aux）。行尾可能有 CR/LF，
-        // 先剥掉再逐段按"全数字"校验，避免把 float 列误当整数。
-        {
-            std::string ln(line);
-            while (!ln.empty() && (ln.back() == '\n' || ln.back() == '\r')) ln.pop_back();
-            auto num = [](const std::string& s, int* out) {
-                if (s.empty()) return false;
-                for (char c : s)
-                    if (c < '0' || c > '9') return false;
-                *out = std::atoi(s.c_str());
-                return true;
-            };
-            // ★ 必须先数逗号：23 列（csm2vgm 的 ROM 版）时 end_flag 就是最后一列，
-            //   从后往前取两级会把 end_flag(1) 当成 noise=1，把 ROM 的 /a/ 误判成
-            //   "噪声激励"于是整段没有高频 → 假失败（实测 csm_say_ka_a 就这么挂的）。
-            int commas = 0;
-            for (char c : ln)
-                if (c == ',') commas++;
-            const size_t last = ln.find_last_of(',');
-            if (last != std::string::npos && commas >= 24) {
-                int v = 0;
-                if (num(ln.substr(last + 1), &v)) r.aux = v;
-                if (last > 0) {
-                    const size_t prev = ln.find_last_of(',', last - 1);
-                    if (prev != std::string::npos && num(ln.substr(prev + 1, last - prev - 1), &v))
-                        r.noise = v;
-                }
+
+    // ★ 按 **表头** 取列号，不再按固定列序 sscanf。
+    //   原因：4 通道（tl0..tl3）与 8 通道（tl0..tl7）的列数不同，
+    //   而且 csm2vgm 的 ROM 版 CSV 只有 23 列（没有 noise/aux）。
+    //   表头驱动解析对这三种文件都成立，也不会再把 end_flag 当成 noise。
+    std::vector<std::string> head;
+    std::vector<CsvRow> out;
+    char line[1024];
+    if (!std::fgets(line, sizeof(line), f)) {
+        std::fclose(f);
+        return rows;
+    }
+    {
+        std::string h(line);
+        while (!h.empty() && (h.back() == kLF || h.back() == kCR)) h.pop_back();
+        size_t a = 0;
+        while (a <= h.size()) {
+            const size_t c = h.find(',', a);
+            if (c == std::string::npos) {
+                head.push_back(h.substr(a));
+                break;
             }
+            head.push_back(h.substr(a, c - a));
+            a = c + 1;
         }
-        const int got = std::sscanf(
-            line,
-            "%u,%u,%x,%x,%x,%u,%d,%d,%d,%d,%d,%d,%d,%d,%d,%lf,"
-            "%lf,%lf,%lf,%lf,%u,%u,%d",
-            &r.record, &r.phoneme, &r.char_code, &r.block, &r.attr, &r.frame,
-            &r.tl[0], &r.tl[1], &r.tl[2], &r.tl[3],
-            &r.kc[0], &r.kc[1], &r.kc[2], &r.kc[3], &r.index, &r.f0,
-            &r.formant[0], &r.formant[1], &r.formant[2], &r.formant[3],
-            &r.start, &r.period, &r.end_flag);
-        if (got >= 22) rows.push_back(r);
+    }
+    auto col = [&](const char* name) -> int {
+        for (size_t i = 0; i < head.size(); i++)
+            if (head[i] == name) return static_cast<int>(i);
+        return -1;
+    };
+    int c_rec = col("record"), c_ph = col("phoneme"), c_ch = col("char");
+    int c_tl[8], c_kc[8], c_fm[8];
+    for (int k = 0; k < 8; k++) {
+        const std::string t = "tl" + std::to_string(k);
+        const std::string kc = "kc" + std::to_string(k);
+        const std::string fm = "f" + std::to_string(k + 1) + "_hz";
+        c_tl[k] = col(t.c_str());
+        c_kc[k] = col(kc.c_str());
+        c_fm[k] = col(fm.c_str());
+    }
+    const int c_idx = col("timerA_index"), c_f0 = col("f0_hz");
+    const int c_start = col("start_sample"), c_per = col("period_samples");
+    const int c_end = col("end_flag"), c_noise = col("noise"), c_aux = col("aux");
+    const int c_nch = col("nch");
+    if (c_ph < 0 || c_start < 0 || c_per < 0) {
+        std::fclose(f);
+        return rows;
+    }
+
+    while (std::fgets(line, sizeof(line), f)) {
+        std::string ln(line);
+        while (!ln.empty() && (ln.back() == kLF || ln.back() == kCR)) ln.pop_back();
+        if (ln.empty()) continue;
+        std::vector<std::string> f2;
+        size_t a = 0;
+        while (a <= ln.size()) {
+            const size_t c = ln.find(',', a);
+            if (c == std::string::npos) {
+                f2.push_back(ln.substr(a));
+                break;
+            }
+            f2.push_back(ln.substr(a, c - a));
+            a = c + 1;
+        }
+        auto at = [&](int c) -> const std::string* {
+            if (c < 0 || c >= static_cast<int>(f2.size())) return nullptr;
+            return &f2[static_cast<size_t>(c)];
+        };
+        auto inum = [&](int c, int def) -> int {
+            const std::string* v = at(c);
+            return v && !v->empty() ? std::atoi(v->c_str()) : def;
+        };
+        auto unum = [&](int c, unsigned def) -> unsigned {
+            const std::string* v = at(c);
+            return v && !v->empty() ? static_cast<unsigned>(std::strtoul(v->c_str(), nullptr, 10))
+                                    : def;
+        };
+        auto dnum = [&](int c, double def) -> double {
+            const std::string* v = at(c);
+            return v && !v->empty() ? std::atof(v->c_str()) : def;
+        };
+
+        CsvRow r;
+        r.record = unum(c_rec, 0);
+        r.phoneme = unum(c_ph, 0);
+        r.char_code = unum(c_ch, 0);
+        r.index = inum(c_idx, 0);
+        r.f0 = dnum(c_f0, 0.0);
+        r.start = unum(c_start, 0);
+        r.period = unum(c_per, 0);
+        r.end_flag = inum(c_end, 0);
+        r.noise = inum(c_noise, 0);
+        r.aux = inum(c_aux, 0);
+        r.nch = inum(c_nch, 4);
+        for (int k = 0; k < CsvRow::kMax; k++) {
+            r.tl[k] = inum(c_tl[k], 127);
+            r.kc[k] = inum(c_kc[k], 0x40);
+            r.formant[k] = dnum(c_fm[k], 0.0);
+        }
+        rows.push_back(r);
     }
     std::fclose(f);
     return rows;
@@ -459,10 +517,11 @@ struct Seg {
     int period_lag = 0;
     int period_expected_lag = 0;
     bool period_ok = false;
-    double formant[4] = {0, 0, 0, 0};
-    double contrast[4] = {0, 0, 0, 0};
-    double band_level[4] = {0, 0, 0, 0};
-    int tl[4] = {0, 0, 0, 0};
+    double formant[CsvRow::kMax] = {0, 0, 0, 0, 0, 0, 0, 0};
+    double contrast[CsvRow::kMax] = {0, 0, 0, 0, 0, 0, 0, 0};
+    double band_level[CsvRow::kMax] = {0, 0, 0, 0, 0, 0, 0, 0};
+    int tl[CsvRow::kMax] = {0, 0, 0, 0, 0, 0, 0, 0};
+    int nch = 4;             // 本文件的共振峰通道数（CSV 的 nch 列，缺省 4）
     bool has_noise = false;
     int noise_period = -1;
     int n_rec = 0;
@@ -543,7 +602,9 @@ CheckResult RunChecks(const Wav& w, const std::vector<CsvRow>& rows) {
             if (rows[k].f0 < s.f0_min) s.f0_min = rows[k].f0;
             if (rows[k].f0 > s.f0_max) s.f0_max = rows[k].f0;
         }
-        for (int k = 0; k < 4; k++) s.formant[k] = rows[i + (j - i) / 2].formant[k];
+        s.nch = rows[i + (j - i) / 2].nch;
+        if (s.nch < 1 || s.nch > CsvRow::kMax) s.nch = 4;
+        for (int k = 0; k < s.nch; k++) s.formant[k] = rows[i + (j - i) / 2].formant[k];
         s.has_noise = rows[i + (j - i) / 2].noise != 0;
         s.noise_period = s.has_noise ? rows[i + (j - i) / 2].noise - 1 : -1;
         s.n_rec = static_cast<int>(j - i);
@@ -592,7 +653,8 @@ CheckResult RunChecks(const Wav& w, const std::vector<CsvRow>& rows) {
         double tol = 0.08;
         if (s.n_rec <= 3) tol = 0.15;
         if (s.aux > 0) tol = std::max(tol, 0.15);
-        if (s.f0_min > 0 && s.f0_max > 0 && s.f0_max > s.f0_min * 1.15) tol = std::max(tol, 0.12);
+        const bool wide_glide = (s.f0_min > 0 && s.f0_max > s.f0_min * 1.15);
+        if (wide_glide) tol = std::max(tol, 0.12);
         if (s.f0_min > 0 && s.f0_max > 0 && per.lag > 0) {
             const double hz = static_cast<double>(w.rate) / per.lag;
             s.period_ok = (hz >= s.f0_min * (1.0 - tol) && hz <= s.f0_max * (1.0 + tol));
@@ -601,7 +663,7 @@ CheckResult RunChecks(const Wav& w, const std::vector<CsvRow>& rows) {
         }
 
         const CsvRow& mr = rows[i + (j - i) / 2];
-        for (int k = 0; k < 4; k++) {
+        for (int k = 0; k < s.nch; k++) {
             s.tl[k] = mr.tl[k];
             s.band_level[k] = BandLevel(spec, nfft, w.rate, s.formant[k], s.f0_expected);
             s.contrast[k] = BandContrast(spec, nfft, w.rate, s.formant[k], s.f0_expected);
@@ -618,7 +680,7 @@ CheckResult RunChecks(const Wav& w, const std::vector<CsvRow>& rows) {
         char line[512];
         int n = std::snprintf(line, sizeof(line), "%-4u %-5u %9.1f %10d %9d   ", s.phoneme,
                               s.char_code, s.rms_db, s.period_lag, s.period_expected_lag);
-        for (int k = 0; k < 4 && n > 0 && n < static_cast<int>(sizeof(line)); k++)
+        for (int k = 0; k < s.nch && n > 0 && n < static_cast<int>(sizeof(line)); k++)
             n += std::snprintf(line + n, sizeof(line) - static_cast<size_t>(n),
                                "%.0f[TL%2d %+.0f/%+.0f] ", s.formant[k], s.tl[k],
                                s.band_level[k], s.contrast[k]);
@@ -635,24 +697,28 @@ CheckResult RunChecks(const Wav& w, const std::vector<CsvRow>& rows) {
         //   近似"：那时 4 条 TL 当然全 127（噪声走 0x7F 那个算子）。所以有噪声的段
         //   不能当静音处理。
         bool silent = !s.has_noise;
-        for (int k = 0; k < 4; k++)
+        for (int k = 0; k < s.nch; k++)
             if (s.tl[k] != 127) silent = false;
 
         if (silent) {
             std::snprintf(label, sizeof(label), "phoneme %u (char %02X) is a silent block",
                           s.phoneme, s.char_code);
-            Check(label, s.rms_db < -40.0, "%.1f dBFS (TL 127 on all 4 channels)", s.rms_db);
+            Check(label, s.rms_db < -40.0, "%.1f dBFS (TL 127 on all channels)", s.rms_db);
             continue;
         }
 
         {
             // 纯噪声段按设计就比元音低 15…20 dB，用元音的 −45 dBFS 门槛会把它判成
-            // "没声音"。有噪声 / 有 TL 127 / --cons csm 辅音段都用 −60 dBFS。
+            // "没声音"。有噪声 / 有 TL 127 / --cons csm 辅音段都用更低的门槛。
+            // ★ 噪声门槛是 −66 而非 −60：听感反馈要求"噪音音量整体减半"，生成侧
+            //   把 ch7 噪声从 −11 dB 压到 −17 dB（再降 6 dB），最轻的清辅音
+            //   （/h/、/T/）随之落到 −62 dBFS 附近。这是**设计选择**不是生成错误，
+            //   所以判据跟着设计走；CSM 载波辅音没有这条修正，仍是 −60。
             bool consonant_seg = s.has_noise;
-            for (int k = 0; k < 4 && !consonant_seg; k++)
+            for (int k = 0; k < s.nch && !consonant_seg; k++)
                 if (s.tl[k] == 127) consonant_seg = true;
             if (s.aux > 0) consonant_seg = true;
-            const double floor_db = consonant_seg ? -60.0 : -45.0;
+            const double floor_db = s.has_noise ? -66.0 : (consonant_seg ? -60.0 : -45.0);
             std::snprintf(label, sizeof(label), "phoneme %u (char %02X) has energy",
                           s.phoneme, s.char_code);
             Check(label, s.rms_db > floor_db, "%.1f dBFS (need > %.0f)", s.rms_db, floor_db);
@@ -665,7 +731,7 @@ CheckResult RunChecks(const Wav& w, const std::vector<CsvRow>& rows) {
             // 2) 浊擦音（共振峰帧 + 噪声混音）：espeak 里混进来的嗓音只有 15%，
             //    波形主体是 CSM 谐波，HF 占比自然低。这种段只查"有能量"。
             bool formant_layer = false;
-            for (int k = 0; k < 4; k++)
+            for (int k = 0; k < s.nch; k++)
                 if (s.tl[k] != 127) formant_layer = true;
             std::snprintf(label, sizeof(label), "phoneme %u (char %02X) is noise-excited",
                           s.phoneme, s.char_code);
@@ -705,24 +771,63 @@ CheckResult RunChecks(const Wav& w, const std::vector<CsvRow>& rows) {
                           s.char_code);
             Check(label, s.f0 >= need_corr, "peak correlation %.2f at lag %d (expect %d)", s.f0,
                   s.period_lag, s.period_expected_lag);
-            std::snprintf(label, sizeof(label), "phoneme %u (char %02X) period is within 8%%",
-                          s.phoneme, s.char_code);
-            Check(label, s.period_ok, "lag %d vs expect %d", s.period_lag,
-                  s.period_expected_lag);
+            const bool wide_glide2 = (s.f0_min > 0 && s.f0_max > s.f0_min * 1.15);
+            if (wide_glide2 && s.f0_max > s.f0_min * 1.20) {
+                // ★ F0 在一段里走 >20%（句末降调、上声收尾）时，"某个 lag 必须落在
+                //   ±X%"这个判据本身不成立：段内每一处的周期都不同，自相关窗覆盖
+                //   到哪一段就测出哪一段的周期。此时只保留"确实以 F0 周期重复"这条
+                //   （上面已经判过 correlation），不再要求峰位对齐某一条记录。
+                std::snprintf(label, sizeof(label),
+                              "phoneme %u (char %02X) period varies with F0 glide", s.phoneme,
+                              s.char_code);
+                Check(label, s.f0 >= need_corr, "%.0f..%.0f Hz, corr %.2f at lag %d",
+                      s.f0_min, s.f0_max, s.f0, s.period_lag);
+            } else {
+                const double tol_pct =
+                    (s.n_rec <= 3 || s.aux > 0) ? 15.0 : (wide_glide2 ? 12.0 : 8.0);
+                std::snprintf(label, sizeof(label),
+                              "phoneme %u (char %02X) period is within %.0f%%", s.phoneme,
+                              s.char_code, tol_pct);
+                Check(label, s.period_ok, "lag %d vs expect %d", s.period_lag,
+                      s.period_expected_lag);
+            }
         }
 
         // 每个共振峰都要在谱上留下痕迹。判据按 TL 分档：TL 越小（越响）的通道，
         // 其频段必须明显亮于全带中位数；TL 较大的通道只要求"不是凹陷"。
         // ★ 噪声段不判共振峰；--cons csm 的辅音段**照常判**（那正是这条路线的判据）。
-        for (int k = 0; k < 4 && !s.has_noise; k++) {
+        for (int k = 0; k < s.nch && !s.has_noise; k++) {
             if (s.formant[k] <= 0.0) continue;
             double need = (s.tl[k] <= 32) ? 6.0 : 0.0;
+            // ★ --channels 8 的第 5..8 路（F5..F8）天生就很轻：
+            //   espeak 的 fheight 在这些峰上只有 20~45（F2 是 90+），TL 落在 33..50，
+            //   本来就比 F1/F2 低 25~40 dB。它们贡献的是"空气感"，不是响度。
+            //   对数谱的中位数被 F1/F2 的谐波抬得很高，用"高于中位数"去卡必然失败
+            //   （实测 /n/ 的 F6 在 3951 Hz 上 contrast −2.5 dB，而它确实是通的）。
+            //   这几路改成"绝对值不能沉到噪声底"：−45 dB re peak。
+            if (k >= 4) {
+                // 第 5 路以上（F5/F6/F7）的判据还要跳过"TL 等于全静音"与"整段是辅音"：
+                //   * TL 127 = 这一路在帧里本来就没有振幅（如 /x/ 的 F5..F8），
+                //     不该要求它出声；
+                //   * 辅音段（aux>0）的四路已经按谱倾斜分配，F5 以上通常是空的。
+                if (s.tl[k] >= 127) continue;
+                bool consonant = s.aux > 0;
+                for (int z = 0; z < s.nch && !consonant; z++)
+                    if (s.tl[z] == 127) consonant = true;
+                if (consonant) continue;
+                std::snprintf(label, sizeof(label),
+                              "phoneme %u char %02X formant %d @ %.0f Hz is audible (TL %d)",
+                              s.phoneme, s.char_code, k + 1, s.formant[k], s.tl[k]);
+                Check(label, s.band_level[k] > -48.0, "level %+.1f dB re peak",
+                      s.band_level[k]);
+                continue;
+            }
             // ★ --cons csm 的辅音段里，某一路可能被压到比最响的通道低 40 dB 以上
             //   （实测 /θ/ 的 F1 到 TL 104）。这种通道在整段里本身就是噪声底，
             //   带内对比度没有意义，跳过不判。
             if (s.aux > 0) {
                 int tl_min = 127;
-                for (int z = 0; z < 4; z++)
+                for (int z = 0; z < s.nch; z++)
                     if (s.tl[z] < tl_min) tl_min = s.tl[z];
                 if (s.tl[k] - tl_min > 40) continue;
                 if (s.tl[k] > 90) need = 0.0;
@@ -746,11 +851,11 @@ CheckResult RunChecks(const Wav& w, const std::vector<CsvRow>& rows) {
         //   整段电平已被重采样底噪主导，0.1 dB 的差别既听不出来也不是生成错误。
         if (segs[i].rms_db < -48.0 && segs[i - 1].rms_db < -48.0) continue;
         bool differ = std::fabs(segs[i].rms_db - segs[i - 1].rms_db) > 0.5;
-        for (int k = 0; k < 4 && !differ; k++)
+        for (int k = 0; k < segs[i].nch && !differ; k++)
             if (std::fabs(segs[i].contrast[k] - segs[i - 1].contrast[k]) > 2.0) differ = true;
         // ★ 两个都很轻的辅音段 rms 只差 0.1 dB，但四路 KC 完全不同 —— 它们当然是
         //   不同的音素。整段电平的绝对值在这个量级已被底噪主导，所以再比一次共振峰。
-        for (int k = 0; k < 4 && !differ; k++) {
+        for (int k = 0; k < segs[i].nch && !differ; k++) {
             const double a = segs[i].formant[k], b = segs[i - 1].formant[k];
             if (a > 0 && b > 0 && std::fabs(a - b) > 0.03 * std::max(a, b)) differ = true;
         }

@@ -4,6 +4,8 @@
 // 不自己解 VGM 命令（那是 libvgm 的活，RULES.md E1/F2）。
 #include "VgmRender.h"
 
+#include "Utf8Path.h"
+
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -109,7 +111,7 @@ std::vector<int16_t> RenderVgm(const std::vector<uint8_t>& vgm, int sample_rate,
 
 bool WriteWav16Stereo(const std::string& path, const std::vector<int16_t>& pcm,
                       int sample_rate) {
-    FILE* f = std::fopen(path.c_str(), "wb");
+    FILE* f = utf8::Fopen(path, "wb");
     if (!f) return false;
     const uint32_t data_bytes = static_cast<uint32_t>(pcm.size() * 2);
     const uint32_t riff = 36 + data_bytes;

@@ -1,7 +1,7 @@
 # `out/speech/` —— espeak-ng 驱动 CSM 的三语语音（三代 × 两种辅音模式）
 
-**这里是所有语音 VGM 的唯一位置。** 目录按 **版本 / 辅音模式** 两级分，
-**同一句文本在各目录里文件名完全相同**，直接 A/B 对比即可：
+**这里是所有语音 VGM 的唯一位置。** v1/v2 按 **版本 / 辅音模式** 两级分；
+v3 起是完整的进程内合成器，另按**专项演示**分目录：
 
 ```
 out/speech/
@@ -16,11 +16,16 @@ out/speech/
     ├── csm/            与 v2/csm 同名同文本
     ├── voices/         声音角色演示：zh_default/m1/m3/f1/f3/anika、en_default/m1/f2
     ├── speed/          语速演示：zh_120 / 175 / 250 / 350 wpm
-    └── wordgap/        词/字间隔演示：zh_gap0/2/5、en_gap0/3
+    ├── wordgap/        词/字间隔演示：zh_gap0/2/5、en_gap0/3
+    ├── ch4/            4 通道（F1..F4 + ch7 噪声辅音）
+    └── ch8/            8 通道（F1..F7；噪声自动关闭，辅音改用 CSM 载波）
 ```
 
 每个名字都有三件套：`.vgm`（寄存器流）、`.wav`（libvgm 渲染，直接听）、
 `.csv`（每条 CSM 记录的应然寄存器值）。
+
+★ **v3 的文件名自带朗读文本**（`zh_nihaoshijie_你好世界.vgm`），听的时候不用查表。
+v1/v2 是旧产物、文件名只有 `zh_nihaoshijie` 这样的短名。
 
 ## 三代的差别（听的时候对照看）
 
@@ -35,7 +40,9 @@ out/speech/
 | 停顿 | 一律 ×0.77 | wav_factor / pause_factor / clause_pause_factor 分档 | 同上，三个系数随 `--speed` 变 |
 | 音素化 | 外部 `espeak-ng.exe` + 临时 .bat | 同 v1 | **进程内链 `libespeak-ng.a`** |
 | 声音角色 | 只有默认男声 | 只有默认男声 | **105 个变体**（`--voice cmn+f3`，pitch+formant 全生效） |
-| 语速/词间隔 | 固定 175 wpm | 固定 175 wpm | `--speed 80..450`、`--wordgap`、`--pitch`、`--range` |
+| 语速/词间隔 | 固定 175 wpm | 固定 175 wpm | `--speed 80..450`（默认 **120**）、`--wordgap`（10 ms/单位）、`--pitch`、`--range` |
+| 通道数 | 固定 4（F1..F4） | 固定 4 | **`--channels 4\|8`**（8 = F1..F7，噪声自动关） |
+| 噪音电平 | 比元音低 11 dB | 同 v1 | **比元音低 17 dB**（听感要求"整体减半"） |
 | 试听 WAV | 外部 `vgm2wav.exe` | 同 v1 | 进程内 libvgm 渲染（`--wav`） |
 | 自检 | 外部 `wavcheck.exe` | 同 v1 | `--check` 一次跑完（同一份 `SpeechCheck.cpp`） |
 
@@ -92,6 +99,17 @@ out/speech/
 | 2026-11-18 | `v1` 的 noise 与 csm 并排 | ✅ **两版都可用**（当时没有版本目录，就是现在的 `v1/`） |
 | 2026-11-18 | `v2`（语调与时长按 espeak 端口重算） | ⏳ **待听** —— 时长已对齐 espeak（见上表），音高改用 pitch 单位与包络 |
 | 2026-11-19 | `v3`（进程内重写 + 声音角色/语速/词间隔） | ⏳ **待听** —— `noise`/`csm` 与 v2 是同文本同参数，可先听 `voices/` 那 9 条挑角色 |
+| 2026-11-19 晚 | `v3` 再一版（120 wpm / 噪声减半 / wordgap 加粗 / 文件名带文本 / 4-8 通道） | ⏳ **待听** —— 默认语速已降到 120 wpm，`wordgap 2/5` 现在能明显听出字间断开；`ch8/` 比 `ch4/` 更亮（多了 F5/F6） |
+
+## v3 最新一版（120 wpm 起）的听点
+
+| 想听什么 | 听哪条 |
+|---|---|
+| 语速是否合适（默认 120 wpm） | `noise/zh_nihaoshijie_你好世界` |
+| 噪声是否还盖住字（已减半） | `noise/en_sentence_synthetic_speech_from_a_chip` |
+| 字间停顿是否听得出 | `wordgap/zh_gap0` vs `zh_gap2` vs `zh_gap5`（1.32 / 1.40 / 1.48 s） |
+| 4 通道 vs 8 通道 | `ch4/zh_hecheng` vs `ch8/zh_hecheng`（8 通道更亮，且辅音改走 CSM 载波） |
+| 声音角色 | `voices/zh_m1` / `zh_f3` / `zh_anika` |
 
 `csm/` 的已知听感差距（不是 bug，是芯片与 ROM 的共同限制）：`/s/` 是"嘶声的谐波版"，
 比真宽带噪声沙一点，因为 ROM 本身就只用四路正弦载波，KC 上限 4.19 kHz。
@@ -104,14 +122,16 @@ export PATH="/d/msys64/mingw64/bin:$PATH"
 
 # ── v3（当前主线）：一个进程跑完，不需要任何前置步骤 ──────────────────
 ninja -C cli/build txt2vgm wavcheck
-bash cli/tools/say4.sh              # noise+csm+voices+speed+wordgap，38 条
+bash cli/tools/say4.sh              # noise+csm+voices+speed+wordgap+channels，46 条
 bash cli/tools/say4.sh voices       # 只做声音角色演示
 bash cli/tools/say4.sh speed        # 只做语速演示
 bash cli/tools/say4.sh wordgap      # 只做词/字间隔演示
+bash cli/tools/say4.sh channels     # 只做 4 通道 vs 8 通道
 cli/build/txt2vgm.exe --list-voices # 列出全部 105 个声音角色
 
-# 单条（★ 语速/词间隔/声音角色都是命令行参数）
+# 单条（★ 语速/词间隔/声音角色/通道数都是命令行参数）
 cli/build/txt2vgm.exe --data refs/espeak-ng/build/espeak-ng-data     --voice cmn+f3 --speed 220 --wordgap 2 --text "你好世界"     -o out/speech/v3/voices/x.vgm --check
+cli/build/txt2vgm.exe --data refs/espeak-ng/build/espeak-ng-data     --voice cmn --channels 8 --text "你好世界"     -o out/speech/v3/ch8/x.vgm --check
 
 # ── v1/v2（历史版）：源码已随 v3 重写而分叉，必须从 git 历史取出来单独编 ──
 bash cli/tools/build_v1.sh          # v1 = 43e3221 之前
