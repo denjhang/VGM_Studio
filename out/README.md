@@ -62,10 +62,11 @@ out/
 |---|---|
 | ★ `out/speech/v1/{noise,csm}/` | **第一版语音**（五度折线音高 + 帧长之和时长）：10 条，两种辅音模式 |
 | ★ `out/speech/v2/{noise,csm}/` | **第二版语音**（音高与时长按 espeak 的 `CalcPitches`/`CalcLengths` 端口重算）：同一批文本 |
-| ★ `out/speech/v3/{noise,csm}/` | **第三版语音**（完整进程内合成器 `txt2vgm`）：同一批文本，另加下面五组专项演示 |
+| ★ `out/speech/v3/{noise,csm}/` | **第三版语音**（完整进程内合成器 `txt2vgm`）：同一批文本，另加下面六组专项演示 |
 | ★ `out/speech/v3/voices/` | 9 条**声音角色**演示（`cmn`/`m1`/`m3`/`f1`/`f3`/`anika` + 英文 3 条） |
 | ★ `out/speech/v3/speed/` | 4 条**语速**演示（120 / 175 / 250 / 350 wpm） |
-| ★ `out/speech/v3/wordgap/` | 5 条**词/字间隔**演示（中文 0/2/5、英文 0/3） |
+| ★ `out/speech/v3/wordgap/` | 7 条**词/字间隔**演示（`--wordgap`，1 单位 = 30 ms；中文 0/1/2/5、英文 0/2/4） |
+| ★ `out/speech/v3/syllable/` | 10 条**音节间隔**演示（`--syllable-gap` 0/90/180 ms，中文咬字清晰度） |
 | ★ `out/speech/v3/ch4/` | **4 通道**（F1..F4 + ch7 噪声辅音）4 条 |
 | ★ `out/speech/v3/ch8/` | **8 通道**（F1..F7，噪声自动关、辅音走 CSM 载波）4 条 |
 | `out/espeak/` | 只剩 espeak-ng 的音素帧表（`*_frames.csv`）与临时文件；语音产物已全部移到 `out/speech/` |

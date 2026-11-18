@@ -869,6 +869,12 @@ struct Options {
     std::string out;
     int speed_wpm = 120;      // espeak 的 -s：每分钟词数（听感定稿：120 比 175 清楚）
     int wordgap = 0;          // espeak 的 -g：词间停顿（1 单位 = 30 ms）
+    // 音节间停顿（**毫秒**，直接给数字）。默认 0 = 关。
+    // ★ 与 wordgap 的分工：wordgap 只认 espeak 的 `_|`（词边界），而中文的"词"
+    //   常常是两三个字 —— `你好` 的音素串是 `ni214X'Au214`，两个字之间**没有**
+    //   `_|`，所以 wordgap 再怎么调也做不到"每个字断开"。这个参数按音节插，
+    //   专门解决中文咬字不清的问题（用户原话："实际上会让中文的音节变得更清晰"）。
+    int syllable_gap = 0;     // 音节间静音（ms），0 = 不插
     int pitch_param = 50;     // espeak 的 -p：0..99，50 = 原音高
     int range_param = 50;     // espeak 的 -R：0..99，50 = 原音域
     int formant_gain = 8;     // 共振峰 → TL 的整体偏置
@@ -1112,6 +1118,11 @@ void Usage() {
         "  --speed WPM          语速，每分钟词数（默认 120；范围 80..450）\n"
         "  --wordgap N          词/字之间额外停顿，1 单位 = 30 ms（默认 0）\n"
         "                       （★ 比 espeak 手册的 10 ms/单位大 3 倍：10 ms 时听不出区别）\n"
+        "  --syllable-gap MS    音节之间插静音，单位是**毫秒**（默认 0 = 关）。\n"
+        "                       ★ 与 --wordgap 的区别：wordgap 只认 espeak 的 `_|`\n"
+        "                       （词边界），而中文的词常是两三个字（`你好` 里两个字之间\n"
+        "                       没有 `_|`），所以字与字之间要断只能靠这个参数。\n"
+        "                       仅对声调语言（cmn/yue/vi）生效；建议 60~150 ms。\n"
         "  --pitch P            音高 0..99（默认 50 = 原音高，越大越高）\n"
         "  --range R            音域 0..99（默认 50 = 原音域，越大起伏越大）\n"
         "\n"
@@ -1571,6 +1582,8 @@ int main(int argc, char** argv) {
         else if (a == "--f0") o.f0_base = std::atof(next("120").c_str());
         else if (a == "--speed" || a == "-s") o.speed_wpm = std::atoi(next("120").c_str());
         else if (a == "--wordgap" || a == "-g") o.wordgap = std::atoi(next("0").c_str());
+        else if (a == "--syllable-gap" || a == "--sylgap")
+            o.syllable_gap = std::atoi(next("0").c_str());
         else if (a == "--pitch" || a == "-p") o.pitch_param = std::atoi(next("50").c_str());
         else if (a == "--range" || a == "-R") o.range_param = std::atoi(next("50").c_str());
         else if (a == "--formant-gain") o.formant_gain = std::atoi(next("8").c_str());
@@ -1869,6 +1882,74 @@ int main(int argc, char** argv) {
     //              × stress_lengths[stress] / 128
     //   + 从句末音节延长：(256 + (280 − std_length*2)/3)/256
     ApplyLengths(&segs, lp, sp);
+
+    // ── 音节间停顿（--syllable-gap）────────────────────────────────────────
+    // ★ 为什么需要单独一个参数：`--wordgap` 只认 espeak 的 `_|`（**词**边界），
+    //   而中文的"词"常常是两三个字 —— `你好` 的音素串是 `ni214X'Au214`，
+    //   两个字之间**没有** `_|`，所以 wordgap 调到多大都做不到"每个字断开"。
+    //   这个参数按**音节**插静音，专门解决中文咬字不清（用户原话：
+    //   "实际上会让中文的音节变得更清晰"）。
+    //
+    // 音节起点：cmn 的每个音节都有一个声调标记，挂在它的**韵母**（type==2）上，
+    // 所以"每个 type==2 的段"就是一个音节；它的起点是前面的声母串
+    // （`ts.'ong`、`th'iE`、`j'y`），向前走到元音或停顿为止：
+    //   `ni214X'Au214`（你好）  → 起点在 n、X      ← 第一个要新插
+    //   `S;i55'a55n`（西安）    → 起点在 S;、a     ← 第二个要新插
+    //   `ts.'ong55_| k'uo35_| …`（中国人）→ 起点前已有 `_|`，抬它
+    // ★ 两种情况都要处理，而且**必须区别对待**：
+    //   - 前面没有停顿 → 新插一段（`你好` 这类连写词，是主用例）；
+    //   - 前面已有 `_|`  → 把那段**抬到**设定值。espeak 的 `_|` 只有 5 ms，
+    //     随后的"短于 15 ms 丢弃"会把它整个删掉（`中国人` 三个字之间就没有
+    //     任何静音了）。只做"新插"的话这类词完全没效果 —— 实测 `中国人`
+    //     `--syllable-gap 80` 时插了 0 处。
+    // ★ 必须在"相邻静音段合并"**之前**做：合并会把 `_|` 吞掉，之后向前回退
+    //   就会跨过它，把前一个字的韵尾 `n` 当成下一个字的声母
+    //   （`s'a55n_| n'iE35n` 会插到错的音素前面）。
+    // 只在**声调语言**（cmn/yue/vi）上生效：英文的音节划分规则不同，
+    // 日文是 mora，都不套用。
+    if (o.syllable_gap > 0 && lp.tone_language) {
+        const double need = static_cast<double>(o.syllable_gap);
+        int n_syl = 0, n_add = 0, n_raise = 0;
+        // 先收集全部音节起点（索引 = 该音节第一个音素在 segs 里的位置）
+        std::vector<size_t> starts;
+        for (size_t i = 0; i < segs.size(); i++) {
+            if (segs[i].is_pause || segs[i].tok.type != 2) continue;
+            size_t on = i;  // 向前吞掉声母串
+            while (on > 0) {
+                const Seg& q = segs[on - 1];
+                if (q.is_pause || q.tok.type == 2) break;
+                on--;
+            }
+            starts.push_back(on);
+            n_syl++;
+        }
+        // 从后往前改，插入不会打乱还没处理的索引
+        for (size_t k = starts.size(); k-- > 0;) {
+            const size_t on = starts[k];
+            if (on == 0) continue;  // 整句第一个音节，前面没有东西
+            Seg& prev = segs[on - 1];
+            if (prev.is_pause) {
+                // 已有停顿（`_|` 或标点）：只抬不压，标点停顿不该被缩短
+                if (prev.dur_ms < need) {
+                    prev.dur_ms = need;
+                    n_raise++;
+                }
+            } else {
+                Seg p;
+                p.tok.code = 23;      // 与 `_|` 同类，CSV 里能认出来
+                p.tok.name = "|";     // 用 `|` 区别于 espeak 自己给的 `_|`
+                p.tok.type = 0;
+                p.tok.std_length = 1;
+                p.is_pause = true;
+                p.dur_ms = need;
+                segs.insert(segs.begin() + static_cast<long>(on), p);
+                n_add++;
+            }
+        }
+        if (n_syl > 0)
+            std::printf("syllable-gap: %d ms  音节 %d 个  新插 %d 处  抬高已有停顿 %d 处\n",
+                        o.syllable_gap, n_syl, n_add, n_raise);
+    }
 
     // ★ 相邻静音段合并，太短的丢掉。
     //   原来每个 `_|`（词边界）都单独成段，一段只有 2 ms（88 采样，远不到一个 F0 周期），

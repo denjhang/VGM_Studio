@@ -17,6 +17,7 @@ out/speech/
     ├── voices/         声音角色演示：zh_default/m1/m3/f1/f3/anika、en_default/m1/f2
     ├── speed/          语速演示：zh_120 / 175 / 250 / 350 wpm
     ├── wordgap/        词/字间隔演示（1 单位 = 30 ms）：zh_gap0/1/2/5、en_gap0/2/4
+    ├── syllable/       ★ 音节间隔演示（--syllable-gap，单位 ms）：0 / 90 / 180
     ├── ch4/            4 通道（F1..F4 + ch7 噪声辅音）
     └── ch8/            8 通道（F1..F7；噪声自动关闭，辅音改用 CSM 载波）
 ```
@@ -102,6 +103,39 @@ v1/v2 是旧产物、文件名只有 `zh_nihaoshijie` 这样的短名。
 | 2026-11-19 晚 | `v3` 再一版（120 wpm / 噪声减半 / wordgap 加粗 / 文件名带文本 / 4-8 通道） | 🔊 **部分通过**：`noise/` 比上一版"好一点了，语速也还可以"（120 wpm + 噪声 −17 dB 都确认）；❌ **`wordgap/` 失败**："这个间隔听起来全部都一样" —— 见下 |
 | 2026-11-19 晚 | `wordgap` 三档（gap0/2/5，10 ms/单位） | ❌ **失败**："这个间隔听起来全部都一样" —— 总长 1.324/1.395/1.480 s 只差 5~6%，已定为 **30 ms/单位**重做（见下） |
 | 2026-11-19 晚 | `wordgap` 重做（**30 ms/单位**，zh gap0/1/2/5 + en gap0/2/4） | ⏳ **待听** —— 总长 1.324 / 1.432 / 1.518 / **1.789** s，静音段 35→200 ms，台阶已足够大 |
+| 2026-11-19 晚 | 用户澄清：要的是"**每一个字**加间隔"，不是词 | ➜ 新增 **`--syllable-gap MS`**（按音节插停顿）。`--wordgap` 保持原语义不动。见 §"音节间隔" |
+
+## 音节间隔 `--syllable-gap`（v6，2026-11-19）
+
+用户："其实我的意思就是每一个字加间隔，这实际上会让中文的音节变得更清晰。"
+
+`--wordgap` 做不到这件事，因为中文的"词"常是两三个字，espeak 只在**词**边界插 `_|`：
+
+```
+你好   →  ni214X'Au214              ← 两个字之间根本没有 `_|`
+中国人 →  ts.'ong55_| k'uo35_| …    ← 有 `_|` 但只有 5 ms，被"<15ms 丢弃"删掉
+```
+
+所以按音节插，并且**两种情况都要处理**：
+
+* 前面没有停顿（`你好`）→ **新插**一段；
+* 前面已有 `_|` / 标点（`中国人`、`天安门`）→ 把那段**抬到**设定值（只抬不压）。
+
+`你好世界`（4 音节）实测静音段：
+
+| `--syllable-gap` | 第 1 处 | 第 2 处 | 第 3 处 | 整句 |
+|---|---|---|---|---|
+| 0 | 15 ms | 45 ms | 35 ms | 1.32 s |
+| **90** | **85 ms** | **100 ms** | **135 ms** | 1.64 s |
+| **180** | **185 ms** | **200 ms** | **229 ms** | 1.95 s |
+
+只对声调语言（cmn/yue/vi）生效；英文/日文不套用。
+
+```bash
+bash cli/tools/say4.sh syllable    # 10 条：你好世界/天安门 ×0/90/180 + 长句/中文语音合成 ×0/180
+```
+
+**推荐：中文用 `--syllable-gap 90`。** 想在词/短语之间拉长句读时才用 `--wordgap`，两者可叠加。
 
 ## v3 最新一版（120 wpm 起）的听点
 
@@ -153,7 +187,8 @@ ninja -C cli/build txt2vgm wavcheck
 bash cli/tools/say4.sh              # noise+csm+voices+speed+wordgap+channels，46 条
 bash cli/tools/say4.sh voices       # 只做声音角色演示
 bash cli/tools/say4.sh speed        # 只做语速演示
-bash cli/tools/say4.sh wordgap      # 只做词/字间隔演示
+bash cli/tools/say4.sh wordgap      # 只做词/字间隔演示（--wordgap，30 ms/单位）
+bash cli/tools/say4.sh syllable     # 只做音节间隔演示（--syllable-gap，中文咬字）
 bash cli/tools/say4.sh channels     # 只做 4 通道 vs 8 通道
 cli/build/txt2vgm.exe --list-voices # 列出全部 105 个声音角色
 

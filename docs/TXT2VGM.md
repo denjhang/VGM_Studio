@@ -10,7 +10,9 @@
 > 新增 **`--channels 4|8`**（8 通道会强制关噪声 —— 噪声占 ch7 的 C2）。
 >
 > **v5（2026-11-19 晚）**：`--wordgap` 的 v4 版本实测"三档听起来全都一样"
-> （10 ms/单位只让整句差 5~6%），定为 **30 ms/单位**，台阶拉大到能听出来（见 §5.2）。
+> （10 ms/单位只让整句差 5~6%），定为 **30 ms/单位**；但用户澄清真正想要的是
+> "**每一个字**加间隔"，于是新增 **`--syllable-gap MS`**（按音节插停顿，
+> 只对声调语言生效，见 §5.2.1）。`--wordgap` 保持原语义（只认 espeak 的词边界）。
 > `noise/` 与语速 ✅ 已通过试听。
 
 ## 1. 为什么改
@@ -77,6 +79,7 @@ cli/build/txt2vgm.exe --list-voices
 | `--phonemes "…"` | 直接给音素串（调试用，跳过文本前端） | — |
 | `--speed WPM`, `-s` | 语速，每分钟词数 | **120** |
 | `--wordgap N`, `-g` | 词/字之间额外停顿，**1 单位 = 30 ms**（见 §5.2） | 0 |
+| `--syllable-gap MS` | **音节**之间插静音，单位毫秒，只对声调语言生效（见 §5.2.1） | 0 |
 | `--pitch P`, `-p` | 音高 0..99（50 = 原音高） | 50 |
 | `--range R`, `-R` | 音域 0..99（50 = 原音域） | 50 |
 | `--cons noise\|csm\|off` | 辅音激励方式 | noise |
@@ -242,8 +245,53 @@ bash cli/tools/say4.sh wordgap     # zh gap0/1/2/5（1.32/1.43/1.52/1.79 s）
 
 > ⚠ 英文的 `hello world` 只有 1 处词边界，比中文更少，所以台阶更小
 > （gap4 才 +129 ms）。要更明显的效果请直接给更大的数（`--wordgap 8`）。
-> 若以后发现"每个字之间都要停"，那是另一个语义（按音节插停顿），
-> 不在 `--wordgap` 的范围内 —— 需要新增参数，不要改这个的含义。
+
+### 5.2.1 `--syllable-gap MS`：每个字之间都断开（中文咬字清晰度）
+
+用户的真实需求是"**每一个字加间隔**，这实际上会让中文的音节变得更清晰"。
+`--wordgap` 做不到这件事，原因是数据本身：
+
+```
+你好   →  ni214X'Au214              ← 两个字之间**没有** `_|`
+中国人 →  ts.'ong55_| k'uo35_| …    ← 有 `_|`，但只有 5 ms，被"<15ms 丢弃"删掉
+```
+
+中文的"词"常是两三个字，espeak 只在**词**边界插 `_|`，所以按词加停顿
+永远落不到"字与字之间"。为此新增一个独立参数，**不改 `--wordgap` 的含义**：
+
+```bash
+--syllable-gap 90     # 每个音节前面插 90 ms 静音（0 = 关，单位是毫秒）
+```
+
+生效范围与判定：
+
+* 只在**声调语言**（cmn / yue / vi）上生效。音节 = 一个带声调的 `type==2` 韵母；
+  它的起点是前面的声母串（`ts.'ong`、`th'iE`、`j'y`），向前走到元音或停顿为止。
+* 两种情况都处理，而且必须区别对待：
+  * 前面**没有**停顿（`你好` 这类连写词）→ **新插**一段；
+  * 前面**已有** `_|` 或标点（`中国人`、`天安门`）→ 把那段**抬到**设定值
+    （只抬不压，标点停顿不该被缩短）。
+  只做"新插"的话第二类词完全没效果 —— 实测 `中国人 --syllable-gap 80` 会插 0 处。
+* 必须在"相邻静音合并 / 短于 15 ms 丢弃"**之前**插入。否则合并会把 `_|` 吞掉，
+  向前回退时就会跨过它，把前一个字的韵尾 `n` 当成下一个字的声母。
+
+实测 `你好世界`（4 个音节，WAV 上 < −55 dBFS 的静音段）：
+
+| | 第 1 处 | 第 2 处 | 第 3 处 | 第 4 处 | 整句 |
+|---|---|---|---|---|---|
+| `-g 0` | 15 ms | 45 ms | 35 ms | — | 1.32 s |
+| `-g 90` | **85 ms** | **100 ms** | **135 ms** | 40 ms | 1.64 s |
+| `-g 180` | **185 ms** | **200 ms** | **229 ms** | 40 ms | 1.95 s |
+
+最后一个 40 ms 是句末的自然收尾，不参与放大。
+
+```bash
+bash cli/tools/say4.sh syllable    # 10 条：你好世界/天安门 0/90/180、
+                                   # 长句与「中文语音合成」0/180
+```
+
+两个参数的推荐组合：**中文用 `--syllable-gap 90`**（字间清晰），
+**只有想在词/短语之间拉长句读时才用 `--wordgap`**；两者可以叠加。
 
 ### 5.3 `--channels 4|8`：能不能拿到 espeak 的完整谐波
 
@@ -344,6 +392,10 @@ note: --channels 8 -> noise off (noise shares ch7's C2 output), consonants use C
    20~45（F2 是 90+），本来就比 F1/F2 低 25~40 dB。对数谱的中位数被 F1/F2 的
    谐波抬得很高，用"高于中位数"去卡必然失败，改成"绝对电平不能沉到 −48 dB re peak"；
    `TL == 127`（这一路在帧里本来就没振幅）与辅音段直接跳过。
+6. **段首整段在起振瞬态里时，改从段尾取谱**。CSM 要等 Timer A 第一次溢出才 key-on，
+   实测 WAV 的第 0 个非零采样在 **809 样本**（≈18 ms）处。所以"段长 < 18 ms 的第一段"
+   整段静音，按段首对齐的 FFT 窗全是 0 → 4 路共振峰全报 `contrast +0.0`。
+   典型：`语音合成` 的起首 `/j/`（2 条记录 = 21 ms）。修法是**从段尾取窗**，不放宽判据。
 
 另外补了一条生成侧的下限：`DoSpect2`（`synthesize.c:864-866`）要求帧序列总长
 ≥ `samplerate/70` ≈ 14.3 ms，长元音（`std_length >= 95`）再 ×2。
@@ -370,13 +422,14 @@ note: --channels 8 -> noise off (noise shares ch7's C2 output), consonants use C
 `cli/tools/say4.sh`：
 
 ```bash
-bash cli/tools/say4.sh            # v3 全部（noise + csm + voices + speed + wordgap + channels）
+bash cli/tools/say4.sh            # v3 全部（noise + csm + voices + speed + wordgap + channels + syllable）
 bash cli/tools/say4.sh noise      # 只做 noise 模式
 bash cli/tools/say4.sh csm        # 只做无噪声模式
 bash cli/tools/say4.sh voices     # 声音角色演示（默认/m1/m3/f1/f3/anika）
 bash cli/tools/say4.sh speed      # 语速演示（120/175/250/350 wpm）
 bash cli/tools/say4.sh wordgap    # 词/字间隔演示（1 单位 = 30 ms）
 bash cli/tools/say4.sh channels   # 4 通道 vs 8 通道
+bash cli/tools/say4.sh syllable   # 音节间隔（--syllable-gap，中文咬字清晰度）
 bash cli/tools/say4.sh one cmn "你好" 名字 noise
 ```
 
@@ -390,11 +443,12 @@ out/speech/v3/
 ├── voices/   9 条（zh_default/m1/m3/f1/f3/anika、en_default/m1/f2）
 ├── speed/    4 条（zh_120/175/250/350wpm）
 ├── wordgap/  7 条（zh_gap0/1/2/5、en_gap0/2/4；1 单位 = 30 ms）
+├── syllable/ 10 条（--syllable-gap 0/90/180；中文咬字清晰度）
 ├── ch4/      4 条（--channels 4，F1..F4 + 噪声辅音）
 └── ch8/      4 条（--channels 8，F1..F7，自动改用 CSM 辅音）
 ```
 
-48 条全部 `RESULT: ALL CHECKS PASS`。
+58 条全部 `RESULT: ALL CHECKS PASS`。
 
 ## 9. 历史版本的复现
 

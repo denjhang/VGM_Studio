@@ -615,7 +615,23 @@ CheckResult RunChecks(const Wav& w, const std::vector<CsvRow>& rows) {
         //   这类假失败就出来了。取不大于段长的最大 2 的幂，最小 1024。
         int nfft = 1024;
         while (nfft * 2 <= static_cast<int>(b - a) && nfft < kNfft) nfft *= 2;
-        const std::vector<double> spec = AvgSpectrum(w.mono, a, b, nfft);
+        std::vector<double> spec = AvgSpectrum(w.mono, a, b, nfft);
+        {
+            // ★ 第二条量测极限：**整句第一个段**落在芯片的起振瞬态里。
+            //   CSM 要等 Timer A 第一次溢出才 key-on，之后包络再爬一小段 ——
+            //   实测 WAV 的第 0 个非零采样在 809 样本处（≈18 ms），
+            //   所以"段长 < 18 ms 的首段"整段都在静音里，按段首对齐的窗全是 0，
+            //   于是 4 路共振峰全判"contrast +0.0 dB"（`语音合成` 的 /j/ 就是这样）。
+            //   这不是生成错误：那 2 条记录的寄存器值是对的，只是波形在段的尾半截。
+            //   处理办法是**改从段尾取窗**（能量都在那儿），而不是放宽判据。
+            double tot = 0.0;
+            for (double v : spec) tot += v;
+            if (tot <= 0.0 && b > a + 128) {
+                const size_t win = static_cast<size_t>(nfft / 4);
+                const size_t tail = std::min(b, a + static_cast<size_t>(3) * win);
+                spec = AvgSpectrum(w.mono, b > tail ? b - tail : a, b, nfft);
+            }
+        }
         if (s.has_noise) {
             // 噪声段判"4..12 kHz 的能量占 100..12000 Hz 的比例"，>0.010 即判为噪声。
             // ★ 阈值随噪声周期档走：周期 0x08 质心 1.7 kHz、0x18 约 4 kHz、0x1E 约 8.7 kHz，

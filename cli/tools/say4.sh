@@ -117,6 +117,29 @@ demo_wordgap() {
     done
 }
 
+# 音节间停顿（--syllable-gap，单位是毫秒）：中文咬字清晰度的主开关。
+# ★ 与 wordgap 的区别：wordgap 只认 espeak 的 `_|`（词边界），而 `你好` 的
+#   音素串是 `ni214X'Au214` —— 两个字之间没有 `_|`，所以字与字断开只能靠这个。
+#   三档：0（原样）/ 80 ms / 150 ms，台阶足够 A/B。
+demo_syllable() {
+    local d="$OUT/syllable"
+    echo "──────── 音节间隔演示（--syllable-gap，单位 ms）────────"
+    local g
+    for g in 0 90 180; do
+        run "$d" "zh_nihaoshijie_g$g" --voice cmn --syllable-gap "$g" --text "你好世界"
+    done
+    for g in 0 90 180; do
+        run "$d" "zh_tiananmen_g$g" --voice cmn --syllable-gap "$g" --text "天安门"
+    done
+    for g in 0 180; do
+        run "$d" "zh_intro_g$g" --voice cmn --syllable-gap "$g" \
+            --text "这个项目让 CSM 真正说出话来。我们接入开源音素合成器来驱动它。"
+    done
+    for g in 0 180; do
+        run "$d" "zh_hecheng_g$g" --voice cmn --syllable-gap "$g" --text "中文语音合成"
+    done
+}
+
 # 4 通道 vs 8 通道：同一句话、同一音色，只有共振峰路数不同。
 # ★ 8 通道必须关噪声（噪声占 ch7 的 C2），所以 8 通道那一组会自动降级为
 #   --cons csm；目录名直接写清楚，听的时候不用记参数。
@@ -136,7 +159,7 @@ demo_channels() {
 case "${1:-all}" in
     all)
         demo_cons noise; demo_cons csm; demo_voices; demo_speed; demo_wordgap
-        demo_channels
+        demo_channels; demo_syllable
         ;;
     noise)    demo_cons noise ;;
     csm)      demo_cons csm ;;
@@ -144,6 +167,7 @@ case "${1:-all}" in
     speed)    demo_speed ;;
     wordgap)  demo_wordgap ;;
     channels) demo_channels ;;
+    syllable) demo_syllable ;;
     one)
         shift
         lang="$1"; text="$2"; name="$3"; cons="${4:-noise}"; shift 4
