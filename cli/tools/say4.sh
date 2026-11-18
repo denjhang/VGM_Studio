@@ -103,12 +103,16 @@ demo_speed() {
 
 demo_wordgap() {
     local d="$OUT/wordgap"
-    echo "──────── 词/字间隔演示 ────────"
+    echo "──────── 词/字间隔演示（1 单位 = 30 ms）────────"
+    # ★ 三档必须拉开：120 wpm 下 `你好世界` 只有 2 处可听的词边界，
+    #   10 ms/单位时 gap2/gap5 总长只差 71/85 ms，听感"全部都一样"。
+    #   30 ms/单位后：gap1 = 1.43 s（30 ms/处）、gap2 = 1.52 s（60 ms/处）、
+    #   gap5 = 1.79 s（150 ms/处），台阶足够大，A/B 能听出来。
     local g
-    for g in 0 2 5; do
+    for g in 0 1 2 5; do
         run "$d" "zh_gap$g" --voice cmn --wordgap "$g" --text "你好世界"
     done
-    for g in 0 3; do
+    for g in 0 2 4; do
         run "$d" "en_gap$g" --voice en --wordgap "$g" --text "hello world"
     done
 }

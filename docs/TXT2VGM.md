@@ -9,8 +9,9 @@
 > `--wordgap` 改 **10 ms/单位**且不再乘 `wav_factor`；输出**文件名带朗读文本**；
 > 新增 **`--channels 4|8`**（8 通道会强制关噪声 —— 噪声占 ch7 的 C2）。
 >
-> **v4 试听结果（2026-11-19）**：`noise/` ✅ "好一点了，语速也还可以"；
-> `wordgap/` ❌ "这个间隔听起来全部都一样"（见 §5.2 的告警，修复中）。
+> **v5（2026-11-19 晚）**：`--wordgap` 的 v4 版本实测"三档听起来全都一样"
+> （10 ms/单位只让整句差 5~6%），定为 **30 ms/单位**，台阶拉大到能听出来（见 §5.2）。
+> `noise/` 与语速 ✅ 已通过试听。
 
 ## 1. 为什么改
 
@@ -75,7 +76,7 @@ cli/build/txt2vgm.exe --list-voices
 | `--txt FILE`, `-f` | 文本文件，可中英日混写 | — |
 | `--phonemes "…"` | 直接给音素串（调试用，跳过文本前端） | — |
 | `--speed WPM`, `-s` | 语速，每分钟词数 | **120** |
-| `--wordgap N`, `-g` | 词/字之间额外停顿，1 单位 = 10 ms（见 §5.2） | 0 |
+| `--wordgap N`, `-g` | 词/字之间额外停顿，**1 单位 = 30 ms**（见 §5.2） | 0 |
 | `--pitch P`, `-p` | 音高 0..99（50 = 原音高） | 50 |
 | `--range R`, `-R` | 音域 0..99（50 = 原音域） | 50 |
 | `--cons noise\|csm\|off` | 辅音激励方式 | noise |
@@ -203,29 +204,46 @@ clause_pause_factor = max(pause_factor, 16)
 ### 5.2 `--wordgap`
 
 espeak 的 `-g` 只在 `option_wordgap > 0` 时生效，做法是
-`phlist.length = option_wordgap*14`（`phonemelist.c:476`，单位是 mS/2）。
-源码按 mS/2 算是 7 ms/单位，但 espeak 自己的手册写的是 "units of 10mS"。
+`phlist.length = option_wordgap*14`（`phonemelist.c:476`，单位是 mS/2 ⇒ 7 ms/单位），
+而它自己的手册写的是 "units of 10mS"。
 
-★ **v4 起统一按 10 ms/单位，且不再乘 `wav_factor`**。两处改动都是听感反馈驱动的：
+★ **v5 定为 30 ms/单位**，且不乘 `wav_factor`。这个数是量出来的，不是拍的：
 
-* 旧版 7 ms/单位 再乘 `wav_factor`，175 wpm 下只有 0.824，
-  用户报"wordgap 几乎听不出区别"；
-* 现在给的数就是听到的毫秒数，可直接预期、可复现，也不再随语速漂移。
+| 版本 | 单位 | `你好世界` gap0/1/2/5 | 听感 |
+|---|---|---|---|
+| v3 | 7 ms × wav_factor（175wpm 下 0.824） | — / — / — | ❌ "几乎听不出区别" |
+| v4 | 10 ms | 1.324 / — / 1.395 / 1.480 s | ❌ "这个间隔听起来全部都一样" |
+| **v5** | **30 ms** | **1.324 / 1.432 / 1.518 / 1.789 s** | 待听 |
 
-实测 `你好世界`（两个词边界，120 wpm 基准 1.32 s）：
-`--wordgap 0` = 1.32 s、`2` = **1.40 s**、`5` = **1.48 s**，每单位 ≈ 40 ms 总长
-（两个边界 × 2 × 10 ms）。
+为什么 v4 失败 —— 两个量化事实：
 
-> ⚠ **2026-11-19 听感反馈：三档"听起来全部都一样"，这一版仍不算通过。**
-> 总长确实变了（+71 ms / +85 ms），但落在整句尺度上只有 5~6%，
-> 感知上是"稍慢"而不是"字间断开"。待查与修复方向记在
-> [`out/speech/README.md`](../out/speech/README.md#wordgap-失效2026-11-19-听感反馈)。
->
-> 已定位的两个可能原因：
-> 1. `--wordgap` 只加在 `code == 23`（`phonPAUSE_VSHORT`，即 `_|`）上。
->    中文 `你好世界` 的词边界极少，且后面的"相邻静音合并 + <15 ms 丢弃"
->    会把这点增量并进前后已有的停顿里。
-> 2. 每处只加 20/50 ms，量级远小于"能听出断开"的门槛（100 ms 起）。
+1. **词边界极少**。`你好世界` 在 120 wpm 下只有 **2 处**可听的 `_|`
+   （「好」后、「世」后），第三处落在句末、本来就有终止停顿。
+   所以 10 ms/单位时每处只加 20/50 ms，整句只差 71/85 ms（5~6%）。
+2. **静音段被合并**。生成侧"相邻静音合并 + 短于 15 ms 丢弃"会把这点增量
+   并进前后已有的停顿里，边界感完全没变。
+
+30 ms/单位之后，实测静音段（WAV 上 < −55 dBFS 的连续区间）：
+
+| | 第 1 处 | 第 2 处 | 第 3 处 |
+|---|---|---|---|
+| gap0 | 15 ms | 45 ms | 35 ms |
+| gap1 | 45 ms | 80 ms | 80 ms |
+| gap2 | 80 ms | 110 ms | 105 ms |
+| gap5 | **165 ms** | **200 ms** | **195 ms** |
+
+「能听出断开」的门槛在 100 ms 量级，所以 30 ms/单位是这一版的实际下限；
+比 espeak 手册的 10 ms 大 3 倍是**刻意偏离**，与噪声减半同性质：以听感为准。
+
+```bash
+bash cli/tools/say4.sh wordgap     # zh gap0/1/2/5（1.32/1.43/1.52/1.79 s）
+                                   # en gap0/2/4（0.87/0.93/1.00 s）
+```
+
+> ⚠ 英文的 `hello world` 只有 1 处词边界，比中文更少，所以台阶更小
+> （gap4 才 +129 ms）。要更明显的效果请直接给更大的数（`--wordgap 8`）。
+> 若以后发现"每个字之间都要停"，那是另一个语义（按音节插停顿），
+> 不在 `--wordgap` 的范围内 —— 需要新增参数，不要改这个的含义。
 
 ### 5.3 `--channels 4|8`：能不能拿到 espeak 的完整谐波
 
@@ -357,7 +375,7 @@ bash cli/tools/say4.sh noise      # 只做 noise 模式
 bash cli/tools/say4.sh csm        # 只做无噪声模式
 bash cli/tools/say4.sh voices     # 声音角色演示（默认/m1/m3/f1/f3/anika）
 bash cli/tools/say4.sh speed      # 语速演示（120/175/250/350 wpm）
-bash cli/tools/say4.sh wordgap    # 词/字间隔演示
+bash cli/tools/say4.sh wordgap    # 词/字间隔演示（1 单位 = 30 ms）
 bash cli/tools/say4.sh channels   # 4 通道 vs 8 通道
 bash cli/tools/say4.sh one cmn "你好" 名字 noise
 ```
@@ -371,12 +389,12 @@ out/speech/v3/
 ├── csm/      10 条（同上）
 ├── voices/   9 条（zh_default/m1/m3/f1/f3/anika、en_default/m1/f2）
 ├── speed/    4 条（zh_120/175/250/350wpm）
-├── wordgap/  5 条（zh_gap0/2/5、en_gap0/3）
+├── wordgap/  7 条（zh_gap0/1/2/5、en_gap0/2/4；1 单位 = 30 ms）
 ├── ch4/      4 条（--channels 4，F1..F4 + 噪声辅音）
 └── ch8/      4 条（--channels 8，F1..F7，自动改用 CSM 辅音）
 ```
 
-46 条全部 `RESULT: ALL CHECKS PASS`。
+48 条全部 `RESULT: ALL CHECKS PASS`。
 
 ## 9. 历史版本的复现
 

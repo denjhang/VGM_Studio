@@ -868,7 +868,7 @@ struct Options {
     std::string txt;          // 文本文件（可中英日混写）
     std::string out;
     int speed_wpm = 120;      // espeak 的 -s：每分钟词数（听感定稿：120 比 175 清楚）
-    int wordgap = 0;          // espeak 的 -g：词间停顿（1 单位 ≈ 10 ms）
+    int wordgap = 0;          // espeak 的 -g：词间停顿（1 单位 = 30 ms）
     int pitch_param = 50;     // espeak 的 -p：0..99，50 = 原音高
     int range_param = 50;     // espeak 的 -R：0..99，50 = 原音域
     int formant_gain = 8;     // 共振峰 → TL 的整体偏置
@@ -1110,7 +1110,8 @@ void Usage() {
         "\n"
         "语速与停顿：\n"
         "  --speed WPM          语速，每分钟词数（默认 120；范围 80..450）\n"
-        "  --wordgap N          词/字之间额外停顿，1 单位 ≈ 10 ms（默认 0）\n"
+        "  --wordgap N          词/字之间额外停顿，1 单位 = 30 ms（默认 0）\n"
+        "                       （★ 比 espeak 手册的 10 ms/单位大 3 倍：10 ms 时听不出区别）\n"
         "  --pitch P            音高 0..99（默认 50 = 原音高，越大越高）\n"
         "  --range R            音域 0..99（默认 50 = 原音域，越大起伏越大）\n"
         "\n"
@@ -1731,14 +1732,19 @@ int main(int argc, char** argv) {
     const double wav_factor = sp.wav_factor / 256.0;
     const double clause_factor = sp.clause_pause_factor / 256.0;
     const double min_pause_ms = sp.min_pause;
-    // 词间额外停顿（espeak 的 -g）：espeak 在词边界的 PAUSE_LONG 上写
-    // `phlist.length = option_wordgap*14`（phonemelist.c:476），单位是 mS/2。
-    // ★ 听感反馈："wordgap 几乎听不出区别" —— 旧的 7 ms/单位再乘 wav_factor
-    //   （120 wpm 下 1.105，看似更大，实际在 175 wpm 时只有 0.824）总量太小。
-    //   现在按 espeak 自己 `-g` 的文档口径取 **10 ms/单位**（正好也是它手册里写的
-    //   "units of 10mS"），并且**不再**乘 wav_factor —— 用户给的数就是听到的毫秒数
-    //   除以 10，可预期、可复现。
-    const double wordgap_ms = o.wordgap * 10.0;
+    // 词间额外停顿（espeak 的 -g）：espeak 在词边界的 `_|` 上写
+    // `phlist.length = option_wordgap*14`（phonemelist.c:476，mS/2 单位）。
+    // ★ 两轮听感反馈把这里改了两遍：
+    //   v4：7 ms/单位×wav_factor → 10 ms/单位（不缩放）。
+    //   v5：**30 ms/单位**。原因是量出来的事实，不是猜的 ——
+    //     `你好世界` 在 120 wpm 下只有 **2 处**可听的词边界（「好」「世」之后），
+    //     10 ms/单位时 gap2 每处只加 20 ms、gap5 加 50 ms，总长只差 71/85 ms（5~6%），
+    //     听感上确实"全部都一样"（用户原话）。要听出"断开"，每处至少要有 100 ms
+    //     量级的静音，所以单位放大到 30 ms：
+    //       gap1 = 30 ms/处（轻微）  gap2 = 60 ms/处（清楚）  gap5 = 150 ms/处（明显停顿）
+    //     这比 espeak 手册的"10 ms/单位"大 3 倍，是**刻意的可听性修正**，
+    //     与噪声电平减半同性质：以听感为准，文档里写明偏离。
+    const double wordgap_ms = o.wordgap * 30.0;
 
     // 从句停顿：--phonemes 模式没有 terminator，回落到原文标点推断；
     // 进程内模式直接用 espeak 给的值（含 CLAUSE_PAUSE_LONG 的 ×32）。
