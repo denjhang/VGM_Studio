@@ -64,6 +64,9 @@ out/
 | ★ `out/speech/csm/` | **没噪音版语音**（复用 ch0..ch3 四路 CSM 载波，CX5M ROM 的做法）：同一批文本，文件名完全相同 |
 | `out/espeak/` | 只剩 espeak-ng 的音素帧表（`*_frames.csv`）与临时文件；语音产物已全部移到 `out/speech/` |
 
+两版语音都是 **2026-11-18 听感验收通过的成品**（`noise/` 中文更自然，`csm/` 给没有
+噪声通道的芯片用），不再继续调音。
+
 **为什么 31 Grass Maze 单独有一套**：它是唯一逐版调过的曲子——`.fur` 里的
 19 个目标音色、所有宏、`note:/vol:/noteoff:` 参数都是对着它调的。
 其余 40 首是批量转换产物，直接复用 `docs/instrument-library.json`。
