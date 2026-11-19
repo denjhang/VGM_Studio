@@ -19,7 +19,8 @@ out/speech/
     ├── wordgap/        词/字间隔演示（1 单位 = 30 ms）：zh_gap0/1/2/5、en_gap0/2/4
     ├── syllable/       ★ 音节间隔演示（--syllable-gap，单位 ms）：0 / 90 / 180
     ├── ch4/            4 通道（F1..F4 + ch7 噪声辅音）
-    └── ch8/            8 通道（F1..F7；噪声自动关闭，辅音改用 CSM 载波）
+    ├── ch8/            8 通道（F1..F7；噪声自动关闭，辅音改用 CSM 载波）
+    └── recommended/    ★ 听感定稿的成品：7 条，含 ch8/ 子目录（8 通道同名 7 条）
 ```
 
 每个名字都有三件套：`.vgm`（寄存器流）、`.wav`（libvgm 渲染，直接听）、
@@ -104,6 +105,7 @@ v1/v2 是旧产物、文件名只有 `zh_nihaoshijie` 这样的短名。
 | 2026-11-19 晚 | `wordgap` 三档（gap0/2/5，10 ms/单位） | ❌ **失败**："这个间隔听起来全部都一样" —— 总长 1.324/1.395/1.480 s 只差 5~6%，已定为 **30 ms/单位**重做（见下） |
 | 2026-11-19 晚 | `wordgap` 重做（**30 ms/单位**，zh gap0/1/2/5 + en gap0/2/4） | ⏳ **待听** —— 总长 1.324 / 1.432 / 1.518 / **1.789** s，静音段 35→200 ms，台阶已足够大 |
 | 2026-11-19 晚 | 用户澄清：要的是"**每一个字**加间隔"，不是词 | ➜ 新增 **`--syllable-gap MS`**（按音节插停顿）。`--wordgap` 保持原语义不动。见 §"音节间隔" |
+| 2026-11-19 晚 | **最终听感定稿** | ✅ **`ch8` 质量最好**（"ch8 依旧是质量最好，其他功能还算有效"）→ 推荐 `--channels 8` + 中文 `--syllable-gap 90`，成品在 `v3/recommended/{,ch8}/` |
 
 ## 音节间隔 `--syllable-gap`（v6，2026-11-19）
 
@@ -137,13 +139,35 @@ bash cli/tools/say4.sh syllable    # 10 条：你好世界/天安门 ×0/90/180 
 
 **推荐：中文用 `--syllable-gap 90`。** 想在词/短语之间拉长句读时才用 `--wordgap`，两者可叠加。
 
+## ★ 当前推荐（2026-11-19 听感定稿）
+
+```bash
+# 中文
+txt2vgm --voice cmn --channels 8 --syllable-gap 90 --text "…" -o out.vgm --check
+# 英文 / 日文
+txt2vgm --voice en  --channels 8 --text "…" -o out.vgm --check
+```
+
+| 项 | 值 | 依据 |
+|---|---|---|
+| 通道数 | **8** | "ch8 依旧是质量最好" —— 多拿 F5/F6 两条真实谐波，高频空气感更足 |
+| 音色 | `cmn` / `en` / `ja`（默认） | — |
+| 语速 | 120 wpm（默认） | "语速太快了" |
+| 噪声电平 | −17 dB（默认，8 通道自动关） | "噪音音量太大，应该整体减半" |
+| 中文音节间隔 | `--syllable-gap 90` | "每一个字加间隔…会让中文的音节变得更清晰" |
+
+成品在 `v3/recommended/`（4 通道）与 `v3/recommended/ch8/`（8 通道），
+两个目录 7 条同名，直接 A/B 就能听出 ch8 的差别。
+
 ## v3 最新一版（120 wpm 起）的听点
 
 | 想听什么 | 听哪条 |
 |---|---|
+| **整体质量最好的一档** | `recommended/ch8/zh_nihaoshijie_你好世界` ← 先听这条 |
 | 语速是否合适（默认 120 wpm） | `noise/zh_nihaoshijie_你好世界` |
 | 噪声是否还盖住字（已减半） | `noise/en_sentence_synthetic_speech_from_a_chip` |
 | 字间停顿是否听得出 | `wordgap/zh_gap0` vs `zh_gap1` vs `zh_gap2` vs `zh_gap5`（1.32 / 1.43 / 1.52 / **1.79** s） |
+| **每个字之间断开** | `syllable/zh_nihaoshijie_g0/g90/g180` |
 | 4 通道 vs 8 通道 | `ch4/zh_hecheng` vs `ch8/zh_hecheng`（8 通道更亮，且辅音改走 CSM 载波） |
 | 声音角色 | `voices/zh_m1` / `zh_f3` / `zh_anika` |
 

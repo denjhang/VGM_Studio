@@ -69,14 +69,17 @@ out/
 | ★ `out/speech/v3/syllable/` | 10 条**音节间隔**演示（`--syllable-gap` 0/90/180 ms，中文咬字清晰度） |
 | ★ `out/speech/v3/ch4/` | **4 通道**（F1..F4 + ch7 噪声辅音）4 条 |
 | ★ `out/speech/v3/ch8/` | **8 通道**（F1..F7，噪声自动关、辅音走 CSM 载波）4 条 |
+| ★ `out/speech/v3/recommended/` | **听感定稿的成品** 7 条（4 通道） |
+| ★ `out/speech/v3/recommended/ch8/` | **★ 当前最好的一档**：同样 7 条、8 通道（"ch8 依旧是质量最好"） |
 | `out/espeak/` | 只剩 espeak-ng 的音素帧表（`*_frames.csv`）与临时文件；语音产物已全部移到 `out/speech/` |
 
 `v1`/`v2` 的 `noise/` 与 `csm/` 里**文件名完全一样**（`zh_nihaoshijie.vgm` 等），
 所以版本、噪音/无噪音都能直接 A/B。`v3` 起文件名自带朗读文本
 （`zh_nihaoshijie_你好世界.vgm`），一眼看得出在念什么。
 索引见 [`out/speech/README.md`](speech/README.md)。
-`v1` 是 **2026-11-18 听感验收通过的成品**；`v2` 与 `v3` **尚未听感验收**
-（v2 改语调与时长，v3 改成进程内合成并补上声音角色/语速/词间隔/通道数）。
+`v1` 与 **`v3`（2026-11-19 听感定稿：`--channels 8` 质量最好）** 已通过听感验收；
+`v2` 尚未单独验收（它的改动已被 `v3` 全部继承）。
+成品直接看 `out/speech/v3/recommended/ch8/`。
 
 `v1` 的源码不入库（与 `43e3221` 逐字节相同），用 `bash cli/tools/build_v1.sh`
 从 git 历史取出来编译到 `out/tmpbuild/v1/`。
