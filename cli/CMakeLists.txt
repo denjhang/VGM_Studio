@@ -129,6 +129,10 @@ target_link_libraries(fuitool PRIVATE vgmcore furnace_fui)
 # CX5M CSM 语音：ROM 音素表 → YM2151 CSM VGM。只用标准库，不链 vgmcore。
 add_executable(csm2vgm src/cli/csm2vgm.cpp)
 
+# CSM 到 OPN(YM2203)/OPL2(YM3812)：元音共振峰直接写成 VGM，不读 ROM。
+# 两条路径的寄存器约束与实测见 docs/CSM-OPN-OPL.md。同样只用标准库。
+add_executable(csm2203 src/cli/csm2203.cpp)
+
 # ── 语音：espeak-ng 静态库 + 自检 + 进程内渲染 + txt2vgm ─────────────────────
 #
 # ★ 直链 libespeak-ng 的**静态库**：音素串、停顿时长、语调类型都在进程内拿到，
