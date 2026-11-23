@@ -240,11 +240,13 @@ AR=15 只能到 60 < 62**，于是起音不是瞬时；CSM 的 key-off 在 key-o
 **结论：OPL2 的 CSM 必须同时写 `0x20` 的 bit4（KSR=1）。**
 这条在任何文档里都没有，是靠逐层读 `ymfm_fm.ipp` 的判据 + 二分实验得到的。
 
-顺带一条同构观察：libvgm 的 `fmopl.c:1387-1402` 用的是同一套判据，只是阈值写成
-`(SLOT->ar + SLOT->ksr) < 16+62`，AR=15 时 `ar = 16+60 = 76`，也只差 2 ——
-**KSR=0 时 `ar+ksr` 有可能 ≥78 从而"瞬时"，KSR=1 时 `ksr` 减半就未必**。
-因为 fmopl 的 OPL 定时器根本不跑（§3.2），这一点**无法用 libvgm 验证**；
-按 ymfm 的实测结论，跨模拟器稳妥的写法就是**始终置 KSR=1**。
+同名机制在 libvgm 的 `fmopl.c` 里写法不同但方向一致：`set_mul`（`fmopl.c:1367`）
+把 `SLOT->KSR` 设成 `(v&0x10) ? 0 : 2`，`CALC_FCSLOT` 再算 `ksr = kcode >> SLOT->KSR`
+（`fmopl.c:1336`）—— **KSR=1 时不移位，`ksr` 更大**，`ar + ksr` 更容易越过
+`16+62` 这个"瞬时起音"阈值（`fmopl.c:1342`）。方向与 ymfm 相同。
+
+但 fmopl 的 OPL 定时器根本不跑（§3.2），**这条无法在 libvgm 上验证**；
+按 ymfm 的实测结论，跨模拟器稳妥的写法就是**始终置 `0x20` bit4（KSR=1）**。
 
 ### 3.4 实测：ymfm 下 OPL2 的 CSM 输出正确
 
