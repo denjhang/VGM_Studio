@@ -41,6 +41,8 @@ out/**
 !out/speech/v4/**/*.csv
 # 回归脚本的中间产物
 out/csm-opn/_check/
+# 发布包（exe + DLL + WAV，15 MB）是构建产物，用 cli/tools/make_release.sh 随时重打
+out/release/
 # 探针产物只是诊断中间件，不入库
 out/**/probes/
 out/tmpbuild/

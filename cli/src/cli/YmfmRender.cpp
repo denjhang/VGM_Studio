@@ -6,6 +6,7 @@
 #include <cstring>
 
 #include "ymfm_opl.h"
+#include "ymfm_opm.h"
 #include "ymfm_opn.h"
 
 namespace speech {
@@ -79,6 +80,11 @@ Timing OplTiming(uint32_t clock) {
     return {clock / 72.0, 72};
 }
 
+Timing OpmTiming(uint32_t clock) {
+    // OPM：DEFAULT_PRESCALE=2 × OPERATORS 32 = 64；sample_rate = clock/64 ≈ 55.9 kHz
+    return {clock / 64.0, 64};
+}
+
 // 降采样：盒式平均。原生率 / 目标率可能不是整数（OPL2 49716/44100 = 1.1273），
 // 用累加器做分数步进，每输出一个样本就把已经攒下的原生样本平均掉。
 class Decimator {
@@ -114,10 +120,28 @@ private:
     int n_ = 0;
 };
 
+// 各芯片的输出怎么折成单声道立体声：
+//   YM2151 —— ymfm 给的是 2 路，由 0xC0 的 PAN 位决定哪些路有声。我们的语音
+//             补丁全通道写 `0xC0+op = 0x00`（只走 out0），所以这里把两路**相加**
+//             而不是取平均：相加在单侧有声时等于该侧原值（与 libvgm 的电平
+//             一致，实测 −15.6→−9.6 dBFS），两侧都有声时才是真正的折叠。
+//   YM2203 —— output[0]=FM、output[1]=SSG；语音只用 FM，取 [0]。
+//   YM3812 —— 1 路。
+template <class Chip>
+struct Mixer {
+    static double Sample(const typename Chip::output_data& o) { return o.data[0]; }
+};
+template <>
+struct Mixer<ymfm::ym2151> {
+    static double Sample(const ymfm::ym2151::output_data& o) {
+        return static_cast<double>(o.data[0]) + static_cast<double>(o.data[1]);
+    }
+};
+
 template <class Chip>
 std::vector<int16_t> RenderChip(const std::vector<uint8_t>& vgm, uint8_t cmd,
-                                uint32_t clock, Timing timing, int sample_rate,
-                                std::string* err) {
+                                const char* chip_name, uint32_t clock, Timing timing,
+                                int sample_rate, std::string* err) {
     Host host;
     ChipDriver<Chip> drv(host);
     drv.Reset();
@@ -142,7 +166,7 @@ std::vector<int16_t> RenderChip(const std::vector<uint8_t>& vgm, uint8_t cmd,
             typename Chip::output_data o;
             drv.chip.generate(&o, 1);
             int16_t s = 0;
-            if (dec.Feed(static_cast<double>(o.data[0]), &s)) {
+            if (dec.Feed(Mixer<Chip>::Sample(o), &s)) {
                 pcm.push_back(s);
                 pcm.push_back(s);
             }
@@ -174,9 +198,8 @@ std::vector<int16_t> RenderChip(const std::vector<uint8_t>& vgm, uint8_t cmd,
         } else {
             // 非本芯片的写命令：跳过（本模块只接受单芯片 VGM）
             if (err) {
-                *err = "vgm contains commands for other chips (only a single " +
-                       std::string(cmd == 0x55 ? "YM2203" : "YM3812") +
-                       " is supported)";
+                *err = std::string("vgm contains commands for other chips (only a single ") +
+                       chip_name + " is supported)";
             }
             return {};
         }
@@ -186,26 +209,41 @@ std::vector<int16_t> RenderChip(const std::vector<uint8_t>& vgm, uint8_t cmd,
 
 }  // namespace
 
+// 按头部时钟字段认芯片。VGM 用"时钟为 0 表示没有这颗芯片"，三颗互斥。
+std::string DetectVgmChip(const std::vector<uint8_t>& vgm) {
+    if (vgm.size() < 0x40 || std::memcmp(vgm.data(), "Vgm ", 4) != 0) return {};
+    if (ReadLE32(vgm, 0x30)) return "YM2151";
+    if (ReadLE32(vgm, 0x44)) return "YM2203";
+    if (ReadLE32(vgm, 0x50)) return "YM3812";
+    return {};
+}
+
 std::vector<int16_t> RenderVgmYmfm(const std::vector<uint8_t>& vgm, int sample_rate,
                                    std::string* err) {
     if (vgm.size() < 0x40 || std::memcmp(vgm.data(), "Vgm ", 4) != 0) {
         if (err) *err = "not a VGM file";
         return {};
     }
+    const uint32_t opm_clock = static_cast<uint32_t>(ReadLE32(vgm, 0x30));
     const uint32_t opn_clock = static_cast<uint32_t>(ReadLE32(vgm, 0x44));
     const uint32_t opl_clock = static_cast<uint32_t>(ReadLE32(vgm, 0x50));
 
+    if (opm_clock) {
+        std::printf("ymfm: YM2151 @ %u Hz\n", opm_clock);
+        return RenderChip<ymfm::ym2151>(vgm, 0x54, "YM2151", opm_clock,
+                                        OpmTiming(opm_clock), sample_rate, err);
+    }
     if (opn_clock) {
         std::printf("ymfm: YM2203 @ %u Hz\n", opn_clock);
-        return RenderChip<ymfm::ym2203>(vgm, 0x55, opn_clock, OpnTiming(opn_clock), sample_rate,
-                                        err);
+        return RenderChip<ymfm::ym2203>(vgm, 0x55, "YM2203", opn_clock,
+                                        OpnTiming(opn_clock), sample_rate, err);
     }
     if (opl_clock) {
         std::printf("ymfm: YM3812 @ %u Hz\n", opl_clock);
-        return RenderChip<ymfm::ym3812>(vgm, 0x5A, opl_clock, OplTiming(opl_clock), sample_rate,
-                                        err);
+        return RenderChip<ymfm::ym3812>(vgm, 0x5A, "YM3812", opl_clock,
+                                        OplTiming(opl_clock), sample_rate, err);
     }
-    if (err) *err = "vgm has neither YM2203 nor YM3812 clock";
+    if (err) *err = "vgm has no YM2151 / YM2203 / YM3812 clock";
     return {};
 }
 

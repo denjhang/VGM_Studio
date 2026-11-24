@@ -9,6 +9,8 @@
 > 3. OPL2 换来的好处是 **9 条正弦**（比 YM2151 的 8 条、YM2203 的 4 条都多），代价是**整颗芯片**。
 > 4. 两个芯片都已接进 `txt2vgm`（`--chip opn|opl`），**整句中/英/日语音**可出，见 §3.6；
 >    产物在 `out/speech/v4/`，OPM 那组与 v3 定稿逐字节相同（回归锚点）。
+> 5. **OPL 的 CSM 大部分播放器放不出来**（libvgm 系的 OPL 定时器不跑），
+>    所以自带播放器 `vgm2wav_ymfm`（三芯片通用）与发布包脚本，见 §3.7-§3.9。
 
 ---
 
@@ -414,6 +416,54 @@ OPM 那 6 条是**对照片**（`--channels 8`，与 v3 定稿同参），所以
 听感差异全部来自芯片结构（4 vs 8/9 条正弦、6 vs 7 位 TL、有无噪声通道），
 不是参数没调好。详见 `out/speech/v4/README.md`。
 
+### 3.7 ★ 到底哪些模拟核真的支持 OPL 的 CSM
+
+这决定了"把 OPL 的 VGM 交出去，别人能不能听"。逐个核查过源码：
+
+| 核 | 许可 | OPL CSM | 证据 |
+|---|---|---|---|
+| **ymfm** | BSD-3 | ✅ 全 9 通道 | `ymfm_fm.ipp:1549-1556`（Timer A 溢出 → `keyonoff(0xf, KEYON_CSM)`）+ `ymfm_opl.h:132` `CSM_TRIGGER_MASK = ALL_CHANNELS` |
+| Nuked-OPL2-Lite | GPL-2.0 | ✅ | `opl2.c:800-810`（`csm_kon` 在 Timer 1 溢出时置位）+ `opl2.c:1099-1100`（`0x08` bit7 → `csm_enable`）+ `opl2.c:307` `key = slot->key \| chip->csm_kon` |
+| YM3812-LLE（Furnace 的 LLE 核） | GPL-2.0 | ✅ | `fmopl2.c:438-439` `csm_kon = reg_csm && t1_load`，`fmopl2.c:454` 并进 `keyon_comb` |
+| Nuked OPL3 | LGPL-2.1 | ✅（OPL3 无 CSM 位，OPL2 兼容模式可用） | `refs/furnace/extern/opl/opl3.c` |
+| **libvgm / fmopl** | BSD-2 | ❌ 定时器不跑 | `fmopl.c:1449` 只写 `T[0]`，全文无递减；`timer_handler` 调用全被注释（§3.2） |
+
+**结论：MAME/Furnace（ymfm 或 LLE）、DOSBox 系的 Nuked 路径能放；libvgm 系一律静音。**
+所以 OPL 的产物不能指望"随便一个播放器"，必须自带渲染 —— 这就是
+`cli/tools/../src/cli/vgm2wav_ymfm.cpp`（`cli/build/vgm2wav_ymfm.exe`）存在的原因。
+
+### 3.8 `vgm2wav_ymfm`：三芯片统一的自带播放器
+
+```bash
+vgm2wav_ymfm in.vgm [out.wav] [采样率]   # 默认 44100，输出同名 .wav
+vgm2wav_ymfm --info in.vgm               # 只打印芯片与时长
+```
+
+按 VGM 头部的时钟字段认芯片（0x30 = YM2151，0x44 = YM2203，0x50 = YM3812），
+三颗都走 ymfm。实测：
+
+* **YM2203 / YM3812 的 WAV 与 `txt2vgm --wav` 的产物逐字节相同**
+  （同一份 ymfmrender 代码，md5 一致）；
+* **YM2151** 与 libvgm 不是逐字节相同（两套独立实现），但逐段最强谐波一致，
+  电平也对得上（−9.6 vs −9.7 dBFS）。差的是 33 个采样的启动延迟与核内部差异。
+
+★ 一个容易踩的细节：ymfm 的 YM2151 有 **2 路输出**（由 `0xC0` 的 PAN 位决定），
+而我们的语音补丁把所有通道的 `0xC0` 写成 `0x00`（只走 out0）。
+所以折叠时要把两路**相加**而不是取平均 —— 取平均会让单侧输出掉 6 dB
+（实测 −15.6 → −9.6 dBFS 的差距就是这么来的）。
+
+### 3.9 发布包
+
+```bash
+bash cli/tools/make_release.sh          # → out/release/CSM-speech-v4/（15 MB）
+bash cli/tools/make_release.sh --no-wav # 只拷 VGM/CSV
+```
+
+包里是**三芯片 × 6 句的 .vgm + .csv + .wav**、三个可执行文件（含运行时 DLL）、
+两份回归脚本，以及 README / LICENSE-NOTES。脚本会逐条量 WAV 峰值，
+**任何一条低于 −60 dBFS 就报错退出** —— 这条自检存在的唯一理由就是
+"OPL 在 libvgm 里是静音的"，不能假定渲染对了。
+
 ---
 
 ## 4. 复现步骤
@@ -421,7 +471,7 @@ OPM 那 6 条是**对照片**（`--channels 8`，与 v3 定稿同参），所以
 ```bash
 # 构建（ymfm 已内置在 cli/third_party，不需要额外依赖）
 cmake -S cli -B cli/build -G Ninja -DCMAKE_BUILD_TYPE=Release
-ninja -C cli/build csm2203 txt2vgm
+ninja -C cli/build csm2203 txt2vgm vgm2wav_ymfm
 
 # 单元音：生成 + ymfm 渲染 + 自检 + 双核比对
 bash cli/tools/csm-opn-check.sh
@@ -437,8 +487,13 @@ bash cli/tools/say5.sh
 
 # 想用外部播放器验证：
 #   YM2203 → libvgm 的 vgm2wav 能正常出声；
-#   YM3812 → 必须用带 ymfm 级实现的播放器（Furnace / MAME），libvgm 会静音
+#   YM3812 → 必须用 ymfm/LLE 级的核（Furnace / MAME），libvgm 会静音；
+#            本仓库自带 bin：vgm2wav_ymfm（见 §3.8）
 ./refs/libvgm/build/bin/vgm2wav.exe --samplerate 44100 --fade 0 --loops 0 out/csm-opn/opn_vowels.vgm /tmp/opn_vowels.wav
+./cli/build/vgm2wav_ymfm.exe out/csm-opn/opl_vowels.vgm /tmp/opl_vowels.wav
+
+# 打发布包（三芯片 × 6 句的 VGM/CSV/WAV + exe + DLL，并逐条查静音）
+bash cli/tools/make_release.sh
 ```
 
 ---

@@ -54,13 +54,26 @@ OPM 路径在 v3 已经是定稿，v4 里再出一遍是为了给重构上锁：
 所以三组听起来会明显不同：OPN 只有 4 条正弦、最"薄"；OPL 有 9 条但 TL 只有
 6 位（约 47 dB 动态），动态被压扁；OPM 8 条 + 7 位 TL 是三者中最宽的。
 
+## ★ OPL 那组要听 .wav，别指望播放器
+
+libvgm（含它自己的 `vgm2wav`）的 `fmopl.c` 不驱动 OPL 定时器，YM3812 的 CSM
+回放恒为 −180 dBFS。能正确播放的是 ymfm / Nuked-OPL2-Lite / YM3812-LLE 这一档。
+本仓库自带 `cli/build/vgm2wav_ymfm.exe`（三芯片通用）：
+
+```bash
+export PATH="/d/msys64/mingw64/bin:$PATH"
+cli/build/vgm2wav_ymfm.exe out/speech/v4/opl/zh_nihaoshijie_你好世界.vgm out.wav
+```
+
 ## 复现
 
 ```bash
 export PATH="/d/msys64/mingw64/bin:$PATH"
-ninja -C cli/build txt2vgm
+ninja -C cli/build txt2vgm vgm2wav_ymfm
 bash cli/tools/say5.sh              # 三芯片全量 18 条 + OPM 锚点比对
 bash cli/tools/say5.sh opn          # 只重出 YM2203 那 6 条
+bash cli/tools/make_release.sh      # 打发布包（含 WAV）到 out/release/
 ```
 
-原理、寄存器细节、两个单位陷阱见 [`docs/CSM-OPN-OPL.md`](../../../docs/CSM-OPN-OPL.md)。
+原理、寄存器细节、两个单位陷阱见 [`docs/CSM-OPN-OPL.md`](../../../docs/CSM-OPN-OPL.md)；
+发布包与"哪些核支持 OPL CSM"见 [`docs/RELEASE.md`](../../../docs/RELEASE.md)。

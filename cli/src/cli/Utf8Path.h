@@ -8,12 +8,14 @@
 
 #include <cstdio>
 #include <string>
+#include <vector>
 
 #ifdef _WIN32
 #ifndef WIN32_LEAN_AND_MEAN
 #define WIN32_LEAN_AND_MEAN
 #endif
 #include <windows.h>
+#include <shellapi.h>   // CommandLineToArgvW
 #endif
 
 namespace utf8 {
@@ -41,6 +43,35 @@ inline FILE* Fopen(const std::string& path, const char* mode) {
 #else
     return std::fopen(path.c_str(), mode);
 #endif
+}
+
+// main 的 argv 在 Windows 上是 **ANSI 代码页**：从 bash 传 UTF-8 的中文/日文路径
+// 会被按 GBK 解一遍，拿到手的字节已经坏了（表现是"文件不存在"）。
+// 用 GetCommandLineW + CommandLineToArgvW 重新取宽字符，再转 UTF-8。
+inline std::vector<std::string> Args(int argc, char** argv) {
+    std::vector<std::string> out;
+#ifdef _WIN32
+    int wargc = 0;
+    LPWSTR* wargv = CommandLineToArgvW(GetCommandLineW(), &wargc);
+    if (wargv && wargc > 0) {
+        out.reserve(static_cast<size_t>(wargc));
+        for (int i = 0; i < wargc; i++) {
+            const int need =
+                WideCharToMultiByte(CP_UTF8, 0, wargv[i], -1, nullptr, 0, nullptr, nullptr);
+            std::string s(static_cast<size_t>(need > 0 ? need - 1 : 0), '\0');
+            if (need > 0)
+                WideCharToMultiByte(CP_UTF8, 0, wargv[i], -1, &s[0], need, nullptr, nullptr);
+            out.push_back(std::move(s));
+        }
+        LocalFree(wargv);
+        return out;
+    }
+#else
+    (void)argc;
+    (void)argv;
+#endif
+    for (int i = 0; i < argc; i++) out.emplace_back(argv[i]);
+    return out;
 }
 
 }  // namespace utf8

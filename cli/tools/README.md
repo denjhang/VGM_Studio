@@ -2,6 +2,16 @@
 
 这些不是主线程序，是**量测/转换的辅助工具**。产物落到 `out/`。
 
+## 播放器：`vgm2wav_ymfm`（主线，`cli/build/`）
+
+源码在 `cli/src/cli/vgm2wav_ymfm.cpp`，不是脚本。存在理由：**很多播放器不支持
+OPL 的 CSM**（libvgm 系的 `fmopl.c` 不跑 OPL 定时器 ⇒ YM3812 回放恒 −180 dBFS）。
+
+```bash
+cli/build/vgm2wav_ymfm.exe in.vgm [out.wav] [采样率]   # YM2151 / YM2203 / YM3812 通用
+cli/build/vgm2wav_ymfm.exe --info in.vgm               # 只打印芯片与时长
+```
+
 ## `wav2vgm` —— WAV 直接转 VGM，三颗芯片
 
 ```bash
@@ -115,6 +125,7 @@ cli/tools/wav2vgm/
 | `say4.sh` | OPM（YM2151）v3 演示全集：noise/csm/voices/speed/wordgap/channels/syllable，58 条，产物 `out/speech/v3/` |
 | `say5.sh` | **三芯片句子级回归**：同一批中/英/日 6 句 × `opm`/`opn`/`opl`，18 条全部 `--check`；并 `cmp` OPM 那组与 `out/speech/v3/recommended/ch8/`（锚点，逐字节） |
 | `csm-opn-check.sh` | `csm2203` 的单元音回归：YM2203/YM3812 生成 + ymfm 渲染 + `SpeechCheck` + `--crosscheck` 双核比对（含"OPL2 在 libvgm 下必须静音"的反向断言） |
+| `make_release.sh` | **打发布包** → `out/release/CSM-speech-v4/`：三个 exe + 运行时 DLL + 三芯片 × 6 句 VGM/CSV/**WAV** + 回归脚本 + 包内 README/LICENSE。★ 逐条量 WAV 峰值，任一条 ≤ −60 dBFS 就失败（因为 OPL 的 CSM 在 libvgm 里是静音的，不能假定渲染对了） |
 | `ab_speech.sh` | 历史版本（v1/v2/v3）A/B 对照表 |
 | `say3.sh` | 复现 v1/v2（`build_v1.sh` / `build_v2.sh` 编历史版本） |
 

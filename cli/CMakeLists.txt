@@ -136,6 +136,7 @@ add_executable(csm2vgm src/cli/csm2vgm.cpp)
 set(YMFM_DIR ${CMAKE_CURRENT_SOURCE_DIR}/third_party/ymfm)
 add_library(ymfm_emu STATIC
     ${YMFM_DIR}/ymfm_opl.cpp
+    ${YMFM_DIR}/ymfm_opm.cpp
     ${YMFM_DIR}/ymfm_opn.cpp
     ${YMFM_DIR}/ymfm_misc.cpp
     ${YMFM_DIR}/ymfm_adpcm.cpp
@@ -204,6 +205,13 @@ if(WIN32)
     target_link_libraries(txt2vgm PRIVATE kernel32 user32 gdi32 winspool shell32 ole32
         oleaut32 uuid comdlg32 advapi32)
 endif()
+
+# 独立播放器：任意单芯片 VGM → WAV。存在的理由只有一句 —— **很多播放器不支持
+# OPL 的 CSM**（libvgm 系的 fmopl 不跑 OPL 定时器，回放恒静音），所以 OPL 的产物
+# 必须自带渲染。YM2151 / YM2203 / YM3812 走同一条 ymfm 路径。
+add_executable(vgm2wav_ymfm src/cli/vgm2wav_ymfm.cpp)
+target_include_directories(vgm2wav_ymfm PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src/cli)
+target_link_libraries(vgm2wav_ymfm PRIVATE ymfmrender vgmrender)
 
 # WAV 有效性自检（命令行外壳；判据在 speechcheck 里，与 txt2vgm --check 同一份）
 add_executable(wavcheck src/cli/wavcheck.cpp)
