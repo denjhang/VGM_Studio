@@ -1,0 +1,212 @@
+// YmfmRender.cpp —— ymfm 版 VGM → PCM。实现说明见 YmfmRender.h。
+#include "YmfmRender.h"
+
+#include <algorithm>
+#include <cmath>
+#include <cstring>
+
+#include "ymfm_opl.h"
+#include "ymfm_opn.h"
+
+namespace speech {
+namespace {
+
+// 一个通用宿主：把 ymfm_set_timer 记下来，按主时钟周期递减。
+class Host : public ymfm::ymfm_interface {
+public:
+    void ymfm_set_timer(uint32_t tnum, int32_t duration_in_clocks) override {
+        if (tnum >= 2) return;
+        set_[tnum] = duration_in_clocks;
+        cnt_[tnum] = duration_in_clocks;
+    }
+    void Advance(int64_t clocks) {
+        for (uint32_t t = 0; t < 2; t++) {
+            if (set_[t] <= 0) continue;   // <=0 表示未启动 / 已取消
+            cnt_[t] -= clocks;
+            while (cnt_[t] < 0) {
+                cnt_[t] += set_[t];
+                m_engine->engine_timer_expired(t);
+            }
+        }
+    }
+    void Reset() {
+        set_[0] = set_[1] = -1;
+        cnt_[0] = cnt_[1] = 0;
+    }
+
+private:
+    int32_t set_[2] = {-1, -1};
+    int64_t cnt_[2] = {0, 0};
+};
+
+// 所有芯片的统一调用面。
+template <class Chip>
+struct ChipDriver {
+    Chip chip;
+    int outputs = 1;
+    explicit ChipDriver(Host& h) : chip(h) {}
+    void Write(uint8_t reg, uint8_t val) {
+        chip.write(0, reg);
+        chip.write(1, val);
+    }
+    // 前进一个芯片原生采样，返回各路输出
+    template <class Out>
+    void Generate(Out* o) {
+        chip.generate(o, 1);
+    }
+    void Reset() { chip.reset(); }
+};
+
+int ReadLE32(const std::vector<uint8_t>& d, size_t ofs) {
+    if (ofs + 4 > d.size()) return 0;
+    return d[ofs] | (d[ofs + 1] << 8) | (d[ofs + 2] << 16) |
+           (static_cast<int>(d[ofs + 3]) << 24);
+}
+
+// 每个芯片的时钟 → (原生采样率, 每次 generate 前进的主时钟数)
+struct Timing {
+    double native_rate;
+    int64_t clocks_per_sample;
+};
+
+Timing OpnTiming(uint32_t clock) {
+    // ym2203 默认 OPN_FIDELITY_MAX：sample_rate = clock/4，prescale = 6 → 前进 4 主时钟
+    return {clock / 4.0, 4};
+}
+
+Timing OplTiming(uint32_t clock) {
+    // OPL2：prescale 4 × OPERATORS 18 = 72；sample_rate = clock/72
+    return {clock / 72.0, 72};
+}
+
+// 降采样：盒式平均。原生率 / 目标率可能不是整数（OPL2 49716/44100 = 1.1273），
+// 用累加器做分数步进，每输出一个样本就把已经攒下的原生样本平均掉。
+class Decimator {
+public:
+    Decimator(double native_rate, int out_rate)
+        : step_(native_rate / out_rate), step_acc_(0.0) {}
+
+    // 喂一个原生样本；攒够就吐一个输出样本
+    bool Feed(double v, int16_t* out) {
+        acc_ += v;
+        n_ += 1;
+        step_acc_ += 1.0;
+        if (step_acc_ >= step_) {
+            step_acc_ -= step_;
+            *out = Clamp(acc_ / n_);
+            acc_ = 0.0;
+            n_ = 0;
+            return true;
+        }
+        return false;
+    }
+
+private:
+    static int16_t Clamp(double v) {
+        // ymfm 的输出是整数域（OPL2 满幅约 ±32767，YM2203 约 ±16383），
+        // 先限幅再取整；不缩放，宁可削顶也不要整体变小导致自检判"太轻"。
+        v = std::max(-32768.0, std::min(32767.0, v));
+        return static_cast<int16_t>(std::lround(v));
+    }
+    double step_;
+    double step_acc_;
+    double acc_ = 0.0;
+    int n_ = 0;
+};
+
+template <class Chip>
+std::vector<int16_t> RenderChip(const std::vector<uint8_t>& vgm, uint8_t cmd,
+                                uint32_t clock, Timing timing, int sample_rate,
+                                std::string* err) {
+    Host host;
+    ChipDriver<Chip> drv(host);
+    drv.Reset();
+
+    const size_t dataofs = 0x34 + static_cast<size_t>(ReadLE32(vgm, 0x34));
+    if (dataofs >= vgm.size()) {
+        if (err) *err = "vgm data offset out of range";
+        return {};
+    }
+
+    Decimator dec(timing.native_rate, sample_rate);
+    std::vector<int16_t> pcm;
+    const uint32_t total = ReadLE32(vgm, 0x18);
+    if (total > 0) pcm.reserve(static_cast<size_t>(total) * 2);
+
+    // 把一个 VGM 采样数的"等待"换算成芯片原生样本数
+    auto emit_wait = [&](int64_t vgm_samples) {
+        const int64_t n = static_cast<int64_t>(
+            std::lround(static_cast<double>(vgm_samples) * timing.native_rate / 44100.0));
+        for (int64_t i = 0; i < n; i++) {
+            host.Advance(timing.clocks_per_sample);
+            typename Chip::output_data o;
+            drv.chip.generate(&o, 1);
+            int16_t s = 0;
+            if (dec.Feed(static_cast<double>(o.data[0]), &s)) {
+                pcm.push_back(s);
+                pcm.push_back(s);
+            }
+        }
+    };
+
+    size_t p = dataofs;
+    while (p < vgm.size()) {
+        const uint8_t c = vgm[p];
+        if (c == cmd) {
+            if (p + 2 >= vgm.size()) break;
+            drv.Write(vgm[p + 1], vgm[p + 2]);
+            p += 3;
+        } else if (c == 0x61) {
+            if (p + 2 >= vgm.size()) break;
+            emit_wait(vgm[p + 1] | (vgm[p + 2] << 8));
+            p += 3;
+        } else if (c >= 0x70 && c <= 0x7F) {
+            emit_wait(c - 0x70 + 1);
+            p += 1;
+        } else if (c == 0x66) {
+            break;
+        } else if (c == 0x67) {
+            // 数据块：0x67 0x66 tt ss ss ss ss + 数据。跳过。
+            if (p + 6 >= vgm.size()) break;
+            const uint32_t len = vgm[p + 3] | (vgm[p + 4] << 8) |
+                                 (vgm[p + 5] << 16) | (static_cast<uint32_t>(vgm[p + 6]) << 24);
+            p += 7 + len;
+        } else {
+            // 非本芯片的写命令：跳过（本模块只接受单芯片 VGM）
+            if (err) {
+                *err = "vgm contains commands for other chips (only a single " +
+                       std::string(cmd == 0x55 ? "YM2203" : "YM3812") +
+                       " is supported)";
+            }
+            return {};
+        }
+    }
+    return pcm;
+}
+
+}  // namespace
+
+std::vector<int16_t> RenderVgmYmfm(const std::vector<uint8_t>& vgm, int sample_rate,
+                                   std::string* err) {
+    if (vgm.size() < 0x40 || std::memcmp(vgm.data(), "Vgm ", 4) != 0) {
+        if (err) *err = "not a VGM file";
+        return {};
+    }
+    const uint32_t opn_clock = static_cast<uint32_t>(ReadLE32(vgm, 0x44));
+    const uint32_t opl_clock = static_cast<uint32_t>(ReadLE32(vgm, 0x50));
+
+    if (opn_clock) {
+        std::printf("ymfm: YM2203 @ %u Hz\n", opn_clock);
+        return RenderChip<ymfm::ym2203>(vgm, 0x55, opn_clock, OpnTiming(opn_clock), sample_rate,
+                                        err);
+    }
+    if (opl_clock) {
+        std::printf("ymfm: YM3812 @ %u Hz\n", opl_clock);
+        return RenderChip<ymfm::ym3812>(vgm, 0x5A, opl_clock, OplTiming(opl_clock), sample_rate,
+                                        err);
+    }
+    if (err) *err = "vgm has neither YM2203 nor YM3812 clock";
+    return {};
+}
+
+}  // namespace speech

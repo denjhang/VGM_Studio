@@ -12,18 +12,37 @@
 
 ## 0. 工具与产物
 
-新增 `cli/src/cli/csm2203.cpp`（可执行 `cli/build/csm2203.exe`，只用标准库）：
+`cli/src/cli/csm2203.cpp`（`cli/build/csm2203.exe`）是完整实现，不只是探针：
 
 ```bash
 # YM2203：4 条正弦当 4 个共振峰，ch3 被占，ch1/ch2 还能放音乐
-csm2203 --chip opn --say a,i,u,e,o --f0 110 -o out/csm-opn/opn_vowels.vgm
-csm2203 --chip opn --say a --music        -o out/csm-opn/opn_vowel_music.vgm
+csm2203 --chip opn --say a,i,u,e,o --f0 110 --check -o out/csm-opn/opn_vowels.vgm
+csm2203 --chip opn --say a --music --check           -o out/csm-opn/opn_vowel_music.vgm
 
 # YM3812：9 条正弦，但整片芯片只能服务语音
-csm2203 --chip opl --say a,i,u             -o out/csm-opn/opl_vowels.vgm
+csm2203 --chip opl --say a,i,u --check               -o out/csm-opn/opl_vowels.vgm
 ```
 
-产物与实测数据都在 `out/csm-opn/`（含 README）。
+每份产物是 `.vgm` + `.csv`（应然寄存器值）+ `.wav`（ymfm 渲染）。参数一览：
+
+| 参数 | 作用 |
+|---|---|
+| `--chip opn\|opl` | YM2203 / YM3812 |
+| `--say a,i,u,e,o,n` | 元音序列（a e i o u + 鼻音 n） |
+| `--f0 N` | Timer A 重触发率 = 声带基频，默认 110 Hz |
+| `--sec S` | 每个元音的时长（秒），默认 0.40 |
+| `--rr 0..15` | RR（0 = 不衰减，共振峰撑满 F0 周期） |
+| `--tl N` / `--tl-step N` | F1 的 TL 与逐级增量；默认 opn=6 / opl=2（实测峰值定，见 §3.4） |
+| `--no-snap` | 不把共振峰吸附到 F0 谐波（对照） |
+| `--music` | 仅 opn：ch1 叠 440 Hz 长音 |
+| `--wav` | ymfm 渲染 .wav |
+| `--check` | 渲染后跑 `SpeechCheck`（与 `txt2vgm --check` 同一份判据） |
+| `--render ymfm\|libvgm` | 用哪套核渲染 |
+| `--crosscheck` | 两套核各渲一份并比对（见 §1.6） |
+
+**工具链全部在仓库内**：`cli/third_party/ymfm`（BSD-3，从 Furnace 原样复制）+
+`cli/src/cli/YmfmRender.cpp`（进程内 VGM→PCM）`+ SpeechCheck`。
+回归：`bash cli/tools/csm-opn-check.sh`（生成、自检、双核比对一次跑完）。
 
 ---
 
@@ -121,32 +140,29 @@ TA = 520   → 72*504/3993600 = 9086.5 µs → 110.05 Hz   （目标 110，误�
 | 只有 ch3，ch6 没有 | YM2203 只有 3 通道，天然只有 ch3 |
 | 每通道 4 算子同刻 on/off | ✅ `CSMKeyControl` 一次 key 全部 4 个 |
 
-### 1.6 实测：元音确实在换
+### 1.6 实测：元音确实在换，且两套独立实现给出同一组谱峰
 
-`out/csm-opn/opn_vowels.wav`（`a,i,u,e,o`，每元音 400 ms，F0 = 110 Hz），
-按时间窗找最强的 3 个谐波：
+`out/csm-opn/opn_vowels`（`a,i,u,e,o`，每元音 400 ms，F0 = 110 Hz）。
+`csm2203 --crosscheck` 会两套核各渲一份并逐段机械比对（Goertzel 在 F0 的 1..40 次谐波上
+取每段最强的 3 个）：
 
-| 窗口 | 最强谐波 | 对应元音 |
-|---|---|---|
-| 102–307 ms | 770 / 1100 / 2420 Hz | `a`（F1 730→吸到 770，F2 1090→1100） |
-| 512–716 ms | 220 / 2310 / 2970 Hz | `i`（F1 270→220，F2 2290→2310） |
-| 921–1125 ms | 330 / 880 / 2200 Hz | `u`（F1 300→330，F2 870→880） |
-| 1330–1535 ms | 550 / 1870 / 2530 Hz | `e`（F1 530→550，F2 1840→1870） |
-| 1739–1944 ms | 550 / 880 / 2420 Hz | `o`（F1 570→550，F2 840→880） |
+```
+  ymfm rms =  -17.0 dBFS   libvgm rms =   -11.0 dBFS
+  seg0  ymfm=[7,10,22]  libvgm=[7,10,22]  OK     → 770 / 1100 / 2420 Hz  = a
+  seg1  ymfm=[2,21,27]  libvgm=[2,21,27]  OK     → 220 / 2310 / 2970 Hz  = i
+  seg2  ymfm=[3,8,20]   libvgm=[3,8,20]   OK     → 330 / 880 / 2200 Hz   = u
+  seg3  ymfm=[5,17,23]  libvgm=[5,17,23]  OK     → 550 / 1870 / 2530 Hz  = e
+  seg4  ymfm=[5,8,22]   libvgm=[5,8,22]   OK     → 550 / 880 / 2420 Hz   = o
+  OK: 两套独立实现逐段一致
+```
 
-同一个 VGM 用 **ymfm 的 ym2203**（MAX fidelity，1 MHz → 44.1 kHz 盒式平均降采样）独立渲染，
-五个窗口的**最强与次强谐波位置逐一对应**：
+（段号 = 谐波序号，`[7,10,22]` 就是 7×110=770 Hz、10×110=1100 Hz、22×110=2420 Hz。）
+两套核（libvgm 的 `fmopn.c`、ymfm 的 `ymfm_opn.cpp`）逐段最强谐波**完全相同**，
+说明这不是某个模拟器的实现怪癖。这条比对现在是回归的一部分：
+`bash cli/tools/csm-opn-check.sh`。
 
-| 窗口 | ymfm 最强 / 次强 |
-|---|---|
-| 101–302 ms | 770 / 1100 Hz |
-| 504–705 ms | 220 / 2310 Hz |
-| 906–1108 ms | 330 / 880 Hz |
-| 1309–1511 ms | 550 / 1870 Hz |
-| 1712–1914 ms | 550 / 880 Hz |
-
-两个独立核（libvgm 的 fmopn.c、ymfm 的 ymfm_opn.cpp）给出同一组谱峰，
-说明这不是某个模拟器的实现怪癖。
+两套核的电平差 6 dB 是归一化口径不同（ymfm 的 YM2203 走 14 bit 满幅 + 盒式降采样，
+libvgm 走 16 bit 直接输出），不影响谱形与判断。
 
 ---
 
@@ -250,16 +266,36 @@ AR=15 只能到 60 < 62**，于是起音不是瞬时；CSM 的 key-off 在 key-o
 
 ### 3.4 实测：ymfm 下 OPL2 的 CSM 输出正确
 
-修好 KSR 之后，用 `vgm2ymfm`（把 VGM 的 `0x5A` 写序列喂给 ymfm）重放
-`out/csm-opn/opl_vowels.vgm`：
+修好 KSR 之后，用 `csm2203 --chip opl --wav`（内部就是 `YmfmRender` 喂 ymfm 的
+`ym3812`）重放 `out/csm-opn/opl_vowels`：
 
-| 窗口 | 最强谐波 | 对应元音 |
+| 窗口 | 最强 3 个谐波 | 对应元音 |
 |---|---|---|
-| 104–312 ms | 770 / 1100 / 2420 Hz | `a` |
-| 519–727 ms | 220 / 2310 / 2970 Hz | `i` |
-| 935–1142 ms | 330 / 880 / 3300 Hz | `u` |
+| 104–312 ms | 770 (−27.6) / 1100 (−33.0) / 2420 (−49.6) dB | `a` |
+| 519–727 ms | 220 (−25.7) / 2970 (−44.8) / 2310 (−49.7) dB | `i` |
+| 935–1142 ms | 330 (−25.9) / 880 (−31.2) / 3300 (−48.8) dB | `u` |
 
-与 YM2203 那三条**逐位一致**（元音换、共振峰位置对、谐波间距 = 110 Hz）。
+与 YM2203 的结果**逐个谐波序号对应**（7/10/22、2/21/27、3/8/20，
+只是第 2/3 强在 OPL 上会互换顺序 —— OPL 的高次谐波衰减更快，属于正常差异）。
+谐波间距 = 110 Hz = Timer A 频率，说明全片 CSM 的重触发率正确。
+
+`--check` 的 21 项全部 PASS（峰值 −11.5 dBFS，各段周期相关系数 1.00，
+4 路共振峰的带内对比度 32…47 dB）。
+
+### 3.4.1 两芯片的 TL 基准为什么不同（opn=6 / opl=2）
+
+同一条正弦在 OPL 上比 OPN 轻约 3 dB，因为 **ymfm 的 `ym3812::generate` 末尾要过
+`output->roundtrip_fp()`**（`ymfm_opl.cpp` 的 generate）：它模拟 YM3014 DAC 的
+mantissa/exponent 格式，把 16 bit 输出压到 10.3 定点再回来，小幅度信号被量化掉一部分。
+所以 OPL 的 TL 基准要更低（更响）才能到达同样的峰值。实测：
+
+| 芯片 | `--tl` | 峰值 |
+|---|---|---|
+| YM2203 | 6 | −8.7 dBFS |
+| YM2203 | 4（叠 `--music`） | −3.3 dBFS（仍不削顶） |
+| YM3812 | 2 | −11.5 dBFS |
+
+这两个默认值是按"峰值留 4~6 dB 余量"选的，写进 `Options` 的注释里。
 
 ### 3.5 OPL2 vs OPN vs OPM：做语音到底选哪个
 
@@ -280,38 +316,51 @@ AR=15 只能到 60 < 62**，于是起音不是瞬时；CSM 的 key-off 在 key-o
 ## 4. 复现步骤
 
 ```bash
-# 构建
+# 构建（ymfm 已内置在 cli/third_party，不需要额外依赖）
 cmake -S cli -B cli/build -G Ninja -DCMAKE_BUILD_TYPE=Release
 ninja -C cli/build csm2203
 
-# YM2203（libvgm 可回放）
-./cli/build/csm2203.exe --chip opn --say a,i,u,e,o -o out/csm-opn/opn_vowels.vgm
-./refs/libvgm/build/bin/vgm2wav.exe --samplerate 44100 --fade 0 --loops 0 \
-    out/csm-opn/opn_vowels.vgm out/csm-opn/opn_vowels.wav
+# 一条命令跑完两个芯片：生成 + ymfm 渲染 + 自检 + 双核比对
+bash cli/tools/csm-opn-check.sh
 
-# YM3812（libvgm 静音，必须用 ymfm）
-./cli/build/csm2203.exe --chip opl --say a,i,u -o out/csm-opn/opl_vowels.vgm
-./refs/libvgm/build/bin/vgm2wav.exe ... out/csm-opn/opl_vowels.vgm out/csm-opn/opl_vowels.wav   # ← −180 dB
-# ymfm 路径的渲染器存在 .work/csmopn/vgm2ymfm.cpp（不进库，见第 5 节说明）
+# 单份重出（--check 会跑 SpeechCheck）
+./cli/build/csm2203.exe --chip opn --say a,i,u,e,o --f0 110 --check -o out/csm-opn/opn_vowels.vgm
+./cli/build/csm2203.exe --chip opl --say a,i,u   --f0 110 --check -o out/csm-opn/opl_vowels.vgm
+
+# 想用外部播放器验证：
+#   YM2203 → libvgm 的 vgm2wav 能正常出声；
+#   YM3812 → 必须用带 ymfm 级实现的播放器（Furnace / MAME），libvgm 会静音
+./refs/libvgm/build/bin/vgm2wav.exe --samplerate 44100 --fade 0 --loops 0     out/csm-opn/opn_vowels.vgm /tmp/opn_vowels.wav
 ```
 
 ---
 
-## 5. 关于 `.work/` 里的验证工具（不入库）
+## 5. 单位陷阱（写新渲染器必踩）
 
-`.work/` 在 `.gitignore` 里。这次为了测量临时写了几个小工具，如果以后要再验证，
-照下面重建即可（都是单文件 + 直接 g++ 编译，无 CMake）：
+这两个坑都实际踩过，症状各不相同：
 
-| 文件 | 作用 |
-|---|---|
-| `analyze_wav.cpp` | RMS / 过零率 / 自相关 F0 / Goertzel 定点频率 |
-| `scan.cpp` | 按 F0 的整数倍扫 40 次谐波，柱状打印 |
-| `segscan.cpp` | 把 WAV 切成 N 段，每段报最强的 3 个谐波（验证元音在换） |
-| `env.cpp` | 每 X ms 的 RMS（看包络） |
-| `vgm2ymfm.cpp` | VGM 的 `0x5A` 写序列 → ymfm ym3812 → WAV |
-| `vgm2ymfm_opn.cpp` | VGM 的 `0x55` 写序列 → ymfm ym2203 → WAV |
-| `vgmgen*.py` | 手写 VGM（不依赖任何库），用于反推寄存器语义 |
+1. **`generate(1)` 前进的是芯片原生采样，不是 44100。**
+   `ym3812` 的采样率 = `clock/(4*18)` = clock/72 ≈ 49.7 kHz；
+   `ym2203` @ `OPN_FIDELITY_MAX` = clock/4 ≈ 1 MHz。
+   VGM 的等待按 44100 计，必须按 `native/44100` 换算 —— 搞错会让**整体音高偏 12.7%**
+   （49.7k 直接当 44.1k 放）。
 
-`vgm2ymfm*.cpp` 的两个单位陷阱已在文件头写明：ym3801/ym2203 的 `generate(1)` 前进的是
-**芯片采样**（clock/72 或 clock/4），VGM 的等待是 44100 采样；`ymfm_set_timer` 的单位是
-**主时钟周期**，不是芯片采样。搞错这两个会得到"音高整体偏高 12.7%"和"定时器永不到期"两种假象。
+2. **`ymfm_set_timer()` 的单位是主时钟周期，不是芯片采样。**
+   一次 `generate(1)` 前进 `clock_prescale * OPERATORS` 个主时钟（OPL2 = 4×18 = 72，
+   YM2203 = 4）。把 44100 赫兹的采样数直接喂给它会让**定时器永不到期**，
+   CSM 永不触发、输出恒零 —— 而这个症状和"KSR 没置位"完全一样，很容易误判。
+
+这两个换算都封在 `cli/src/cli/YmfmRender.cpp` 的 `Timing` / `Decimator` 里，
+`docs` 这一节只是备忘。
+
+---
+
+## 6. 历史：`.work/` 里的临时验证工具（不入库）
+
+在工具链内置之前，这里是靠 `.work/csmopn/` 下的一批单文件程序反推寄存器的
+（`analyze_wav.cpp` / `scan.cpp` / `segscan.cpp` / `env.cpp` / `vgm2ymfm*.cpp` /
+`vgmgen*.py`）。它们的结论已经全部进了 `csm2203` 与 `csm-opn-check.sh`，
+所以**不再需要**；`.work/` 本身在 `.gitignore` 里。
+
+如果以后要再挖新的寄存器语义，照那个套路做：手写最小 VGM（python 直接拼字节，
+不依赖任何库）→ 过两套核 → 用 Goertzel 扫谐波。这套流程能定位到单个 bit。

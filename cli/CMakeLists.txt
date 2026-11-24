@@ -129,9 +129,21 @@ target_link_libraries(fuitool PRIVATE vgmcore furnace_fui)
 # CX5M CSM 语音：ROM 音素表 → YM2151 CSM VGM。只用标准库，不链 vgmcore。
 add_executable(csm2vgm src/cli/csm2vgm.cpp)
 
-# CSM 到 OPN(YM2203)/OPL2(YM3812)：元音共振峰直接写成 VGM，不读 ROM。
-# 两条路径的寄存器约束与实测见 docs/CSM-OPN-OPL.md。同样只用标准库。
-add_executable(csm2203 src/cli/csm2203.cpp)
+# ── ymfm（BSD-3）────────────────────────────────────────────────────────────
+# 原样复制的 Yamaha FM 逐周期模型。只有它实现了 OPL 的定时器链路，
+# 所以 OPL2 的 CSM 只有这条路径能渲染（libvgm 的 fmopl 不给定时器计时）。
+# 见 cli/third_party/ymfm/README.md 与 docs/CSM-OPN-OPL.md §3。
+set(YMFM_DIR ${CMAKE_CURRENT_SOURCE_DIR}/third_party/ymfm)
+add_library(ymfm_emu STATIC
+    ${YMFM_DIR}/ymfm_opl.cpp
+    ${YMFM_DIR}/ymfm_opn.cpp
+    ${YMFM_DIR}/ymfm_misc.cpp
+    ${YMFM_DIR}/ymfm_adpcm.cpp
+    ${YMFM_DIR}/ymfm_pcm.cpp
+    ${YMFM_DIR}/ymfm_ssg.cpp
+)
+target_include_directories(ymfm_emu PUBLIC ${YMFM_DIR})
+target_compile_options(ymfm_emu PRIVATE -w)   # 第三方代码不报警告
 
 # ── 语音：espeak-ng 静态库 + 自检 + 进程内渲染 + txt2vgm ─────────────────────
 #
@@ -168,6 +180,21 @@ target_include_directories(speechcheck PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/src/cl
 add_library(vgmrender STATIC src/cli/VgmRender.cpp)
 target_include_directories(vgmrender PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/src/cli)
 target_link_libraries(vgmrender PUBLIC libvgm::vgm-player libvgm::vgm-utils)
+
+# YmfmRender：ymfm 版渲染。libvgm 不给 OPL 定时器计时，所以 OPL2 的 CSM
+# 只有这条路径能渲染（YM2203 两条路都行，用它对 libvgm 做交叉验证）。
+add_library(ymfmrender STATIC src/cli/YmfmRender.cpp)
+target_include_directories(ymfmrender PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/src/cli)
+target_link_libraries(ymfmrender PUBLIC ymfm_emu)
+
+# CSM → OPN(YM2203) / OPL2(YM3812)：元音共振峰直接写成 VGM，不读 ROM。
+# 两条路径的寄存器约束与实测见 docs/CSM-OPN-OPL.md。
+# --wav / --check 默认走 ymfmrender（OPL 只能靠它），判据复用 speechcheck。
+# 另外链 vgmrender 是为了 --render libvgm 的交叉验证：YM2203 两条核都能出声，
+# 用两份独立实现渲染同一份 VGM 才算把结论钉死（见 docs/CSM-OPN-OPL.md §1.6）。
+add_executable(csm2203 src/cli/csm2203.cpp)
+target_include_directories(csm2203 PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src/cli)
+target_link_libraries(csm2203 PRIVATE speechcheck ymfmrender vgmrender)
 
 # 文本 → CSM VGM 的完整合成器（进程内音素化 + 进程内渲染 + 自检）
 add_executable(txt2vgm src/cli/txt2vgm.cpp)
