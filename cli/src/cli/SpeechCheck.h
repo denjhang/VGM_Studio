@@ -61,6 +61,10 @@ struct CheckResult {
     std::string report;   // 人读的逐项报告（与旧 wavcheck 的 stdout 相同）
 };
 
-CheckResult RunChecks(const Wav& w, const std::vector<CsvRow>& rows);
+CheckResult RunChecks(const Wav& w, const std::vector<CsvRow>& rows,
+                      bool bg_music = false);
+// bg_music = true：录音里除语音外还有一条 BGM（txt2vgm --chip opl3 --music）。
+// 那样"静音块必须 < −40 dBFS"与"相邻两段必须不同"两条不成立 —— 停顿里也有
+// 音乐，两个停顿段的差别只取决于音乐。其余判据（能量 / F0 / 共振峰）照旧。
 
 }  // namespace speech

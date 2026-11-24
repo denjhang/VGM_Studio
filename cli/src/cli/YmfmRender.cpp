@@ -50,7 +50,29 @@ struct ChipDriver {
         chip.write(0, reg);
         chip.write(1, val);
     }
+    // 只有 YMF262 有 port 1；其余芯片不会走到这里（cmd2 默认 0xFF）。
+    void WritePort(int, uint8_t reg, uint8_t val) { Write(reg, val); }
     // 前进一个芯片原生采样，返回各路输出
+    template <class Out>
+    void Generate(Out* o) {
+        chip.generate(o, 1);
+    }
+    void Reset() { chip.reset(); }
+};
+
+// ★ YMF262 有**两个地址口**：port 0 = 寄存器 0x000..0x0FF，
+//   port 1 = 0x100..0x1FF（bank 1 的 9 个通道全在 port 1）。
+//   VGM 用 0x5E / 0x5F 两条命令区分，不能合并成一条。
+template <>
+struct ChipDriver<ymfm::ymf262> {
+    ymfm::ymf262 chip;
+    int outputs = 4;
+    explicit ChipDriver(Host& h) : chip(h) {}
+    void Write(uint8_t reg, uint8_t val) { WritePort(0, reg, val); }
+    void WritePort(int port, uint8_t reg, uint8_t val) {
+        chip.write(static_cast<uint32_t>(port) * 2, reg);
+        chip.write(static_cast<uint32_t>(port) * 2 + 1, val);
+    }
     template <class Out>
     void Generate(Out* o) {
         chip.generate(o, 1);
@@ -78,6 +100,12 @@ Timing OpnTiming(uint32_t clock) {
 Timing OplTiming(uint32_t clock) {
     // OPL2：prescale 4 × OPERATORS 18 = 72；sample_rate = clock/72
     return {clock / 72.0, 72};
+}
+
+Timing Opl3Timing(uint32_t clock) {
+    // OPL3：prescale 8 × OPERATORS 36 = 288；sample_rate = clock/288 ≈ 49.7 kHz
+    // （正好是 OPL2 的 4 倍 —— YMF262 主时钟 14.3 MHz 是 YM3812 的 4 倍）
+    return {clock / 288.0, 288};
 }
 
 Timing OpmTiming(uint32_t clock) {
@@ -137,11 +165,20 @@ struct Mixer<ymfm::ym2151> {
         return static_cast<double>(o.data[0]) + static_cast<double>(o.data[1]);
     }
 };
+// YMF262 —— 4 路输出（NEW 模式下的 4 条混音总线，由 0xC0 的 bit4..7 选）。
+// 我们的语音补丁把 18 个通道的 0xC0 全写成 0x11 ⇒ 只走 out0，所以取 data[0]。
+// ★ 不能把 4 路相加：那是四条独立总线，相加只会把同一份信号放大。
+template <>
+struct Mixer<ymfm::ymf262> {
+    static double Sample(const ymfm::ymf262::output_data& o) {
+        return static_cast<double>(o.data[0]);
+    }
+};
 
 template <class Chip>
 std::vector<int16_t> RenderChip(const std::vector<uint8_t>& vgm, uint8_t cmd,
                                 const char* chip_name, uint32_t clock, Timing timing,
-                                int sample_rate, std::string* err) {
+                                int sample_rate, std::string* err, uint8_t cmd2 = 0xFF) {
     Host host;
     ChipDriver<Chip> drv(host);
     drv.Reset();
@@ -180,6 +217,11 @@ std::vector<int16_t> RenderChip(const std::vector<uint8_t>& vgm, uint8_t cmd,
             if (p + 2 >= vgm.size()) break;
             drv.Write(vgm[p + 1], vgm[p + 2]);
             p += 3;
+        } else if (c == cmd2) {
+            // YMF262 的 port 1 写（0x5F）：寄存器地址在 0x100 段。
+            if (p + 2 >= vgm.size()) break;
+            drv.WritePort(1, vgm[p + 1], vgm[p + 2]);
+            p += 3;
         } else if (c == 0x61) {
             if (p + 2 >= vgm.size()) break;
             emit_wait(vgm[p + 1] | (vgm[p + 2] << 8));
@@ -209,12 +251,13 @@ std::vector<int16_t> RenderChip(const std::vector<uint8_t>& vgm, uint8_t cmd,
 
 }  // namespace
 
-// 按头部时钟字段认芯片。VGM 用"时钟为 0 表示没有这颗芯片"，三颗互斥。
+// 按头部时钟字段认芯片。VGM 用"时钟为 0 表示没有这颗芯片"，各芯片的字段互斥。
 std::string DetectVgmChip(const std::vector<uint8_t>& vgm) {
     if (vgm.size() < 0x40 || std::memcmp(vgm.data(), "Vgm ", 4) != 0) return {};
     if (ReadLE32(vgm, 0x30)) return "YM2151";
     if (ReadLE32(vgm, 0x44)) return "YM2203";
     if (ReadLE32(vgm, 0x50)) return "YM3812";
+    if (vgm.size() > 0x60 && ReadLE32(vgm, 0x5C)) return "YMF262";
     return {};
 }
 
@@ -227,6 +270,8 @@ std::vector<int16_t> RenderVgmYmfm(const std::vector<uint8_t>& vgm, int sample_r
     const uint32_t opm_clock = static_cast<uint32_t>(ReadLE32(vgm, 0x30));
     const uint32_t opn_clock = static_cast<uint32_t>(ReadLE32(vgm, 0x44));
     const uint32_t opl_clock = static_cast<uint32_t>(ReadLE32(vgm, 0x50));
+    const uint32_t opl3_clock =
+        vgm.size() > 0x60 ? static_cast<uint32_t>(ReadLE32(vgm, 0x5C)) : 0;
 
     if (opm_clock) {
         std::printf("ymfm: YM2151 @ %u Hz\n", opm_clock);
@@ -243,7 +288,12 @@ std::vector<int16_t> RenderVgmYmfm(const std::vector<uint8_t>& vgm, int sample_r
         return RenderChip<ymfm::ym3812>(vgm, 0x5A, "YM3812", opl_clock,
                                         OplTiming(opl_clock), sample_rate, err);
     }
-    if (err) *err = "vgm has no YM2151 / YM2203 / YM3812 clock";
+    if (opl3_clock) {
+        std::printf("ymfm: YMF262 @ %u Hz\n", opl3_clock);
+        return RenderChip<ymfm::ymf262>(vgm, 0x5E, "YMF262", opl3_clock,
+                                        Opl3Timing(opl3_clock), sample_rate, err, 0x5F);
+    }
+    if (err) *err = "vgm has no YM2151 / YM2203 / YM3812 / YMF262 clock";
     return {};
 }
 

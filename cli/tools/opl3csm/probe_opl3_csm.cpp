@@ -1,5 +1,10 @@
 // probe_opl3_csm —— 三个问题一次量完（用 ymfm 的 die-shot 级模型）。
 //
+//  0. OPL1（YM3526）有没有 CSM？（0x08 bit7）
+//     YM3526 用的是 ymfm 的 opl_registers（Revision=1），它的 `csm()` 与 OPL2 完全
+//     同一行代码（ymfm_opl.h:214 `IsOpl3Plus ? 0 : byte(0x08, 7, 1)`）⇒ 型号上也
+//     应该有效。这里实测确认，并顺带确认它同样是**全片 9 通道**。
+//
 //  1. OPL3（YMF262）到底有没有 CSM？
 //     同一段"9 通道全不按键、只开 Timer A"的序列分别喂 YM3812 和 YMF262：
 //     YM3812 出声 = 有 CSM；YMF262 恒零 = 没有（0x08 bit7 被忽略）。
@@ -292,7 +297,88 @@ std::vector<double> SelectiveRun(bool retrig, int seconds = 1) {
 
 }  // namespace
 
+// ── 4. 软件重触发的关键前提：key-off → key-on 之间必须**跨过一个生成采样** ──
+// ymfm 的 keyonoff 只是给 m_keyon_live 置位；真正的 clock_keystate 在
+// prepare()（每个原生采样一次）里跑。所以 off 与 on 落在同一个采样内 = 净 ON
+// = 相位不清零 = 完全没有硬同步。这里用一个 705 Hz 单音直接量：
+//   · 按住    → 能量只在 705 Hz，F0 谐波栅格上应该几乎没有东西
+//   · 同步    → 能量散到 110 Hz 的整数倍
+// 判据用"栅格能量 / 原频能量"的比值，两者相差应当 > 20 dB。
+namespace {
+
+struct RetrigResult {
+    double grid = 0;     // Σ|X(110k)| k=1..60
+    double tone = 0;     // |X(705)| 邻域
+    double peak = 0;
+};
+
+RetrigResult SyncTest(bool retrig, int gap_samples) {
+    const uint32_t clock = 14318180;
+    Host host;
+    ymfm::ymf262 chip(host);
+    chip.reset();
+    auto W = [&](uint8_t r, uint8_t v) {
+        chip.write(0, r);
+        chip.write(1, v);
+    };
+    W(0x01, 0x20);
+    W(0xBD, 0x00);
+    // 兼容模式（不写 0x105）：18 个通道全部折到 out0，省掉 NEW 模式的输出路由。
+    const Tone t = Pick(705.0, clock);
+    PatchCh<ymfm::ymf262>(W, 0, t, 0x26, false);
+    if (!retrig) W(0xB0, static_cast<uint8_t>(t.Base() | 0x20));
+
+    const int n = kRate;
+    const double native = clock / 288.0;
+    const double step = native / kRate;
+    const int period = static_cast<int>(std::lround(kRate / kF0));
+    std::vector<double> out;
+    out.reserve(static_cast<size_t>(n));
+    double acc = 0, accn = 0, stepacc = 0;
+    int since = 0;
+    bool on = !retrig;
+    for (int i = 0; i < n; i++) {
+        if (retrig) {
+            if (since == 0) {
+                W(0xB0, t.Base());                       // key off
+                on = false;
+            } else if (since == gap_samples && !on) {
+                W(0xB0, static_cast<uint8_t>(t.Base() | 0x20));   // key on
+                on = true;
+            }
+        }
+        since = (since + 1) % period;
+        while (stepacc < step + 1e-9) {
+            host.Advance(288);
+            ymfm::ymf262::output_data o;
+            chip.generate(&o, 1);
+            acc += o.data[0] + o.data[1] + o.data[2] + o.data[3];
+            accn += 1;
+            stepacc += 1.0;
+        }
+        stepacc -= step;
+        out.push_back(accn > 0 ? acc / accn : 0.0);
+        acc = 0;
+        accn = 0;
+    }
+    const std::vector<double> w(out.begin() + 11025, out.begin() + 11025 + 16384);
+    RetrigResult r;
+    for (int k = 1; k <= 60; k++) r.grid += Goertzel(w, kF0 * k);
+    for (double d : {-40.0, -20.0, 0.0, 20.0, 40.0}) r.tone += Goertzel(w, 705.0 + d);
+    for (double v : w) r.peak = std::max(r.peak, std::fabs(v));
+    return r;
+}
+
+}  // namespace
+
 int main() {
+    std::printf("=== 0. OPL1（YM3526）的 0x08 bit7 ===\n");
+    const double c1 = CsmBitTest<ymfm::ym3526>(3579545, 3579545 / 72.0, 4, true);
+    const double c0 = CsmBitTest<ymfm::ym3526>(3579545, 3579545 / 72.0, 4, false);
+    std::printf("  YM3526 (OPL1)  CSM=on %7.1f dBFS   CSM=off %7.1f dBFS\n", c1, c0);
+    std::printf("  → %s（触发掩码 = ALL_CHANNELS，与 OPL2 同一条代码路径）\n\n",
+                (c1 > -80.0 && c0 < -80.0) ? "OPL1 有 CSM，且整片 9 通道" : "OPL1 的 CSM 无效");
+
     std::printf("=== 1. 9 通道全不按键、只开 Timer A：0x08 bit7 有效吗 ===\n");
     const double a1 = CsmBitTest<ymfm::ym3812>(3579545, 3579545 / 72.0, 4, true);
     const double a0 = CsmBitTest<ymfm::ym3812>(3579545, 3579545 / 72.0, 4, false);
@@ -347,5 +433,20 @@ int main() {
     for (double v : held) pk_h = std::max(pk_h, std::fabs(v));
     for (double v : trig) pk_t = std::max(pk_t, std::fabs(v));
     std::printf("  ★ 峰值检查（32767 = 削顶）：按住 %7.0f  重触发 %7.0f\n", pk_h, pk_t);
+
+    std::printf("\n=== 4. 软件重触发的最小间隔：off 与 on 必须跨过一个生成采样 ===\n");
+    std::printf("  （ymfm 的 keyonoff 只置 m_keyon_live，真正的 clock_keystate 在每个\n"
+                "   原生采样 prepare() 里跑 ⇒ 同一采样内 off→on = 净 ON = 相位不清零）\n");
+    std::printf("  %-22s %10s %10s %8s\n", "情形", "栅格能量", "705Hz能量", "比值");
+    const RetrigResult held_on = SyncTest(false, 0);
+    std::printf("  %-22s %9.1f %9.1f %7.1f dB\n", "按住（不同步）", Db(held_on.grid),
+                Db(held_on.tone),
+                20 * std::log10((held_on.grid + 1e-9) / (held_on.tone + 1e-9)));
+    for (int gap : {1, 2, 4}) {
+        const RetrigResult r = SyncTest(true, gap);
+        std::printf("  %-22s %9.1f %9.1f %7.1f dB   (peak %.0f)\n",
+                    ("重触发 gap=" + std::to_string(gap) + " 采样").c_str(), Db(r.grid),
+                    Db(r.tone), 20 * std::log10((r.grid + 1e-9) / (r.tone + 1e-9)), r.peak);
+    }
     return 0;
 }

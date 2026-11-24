@@ -133,7 +133,8 @@ cli/tools/wav2vgm/
 
 | 目录/文件 | 作用 |
 |---|---|
-| `opl3csm/build.sh` + `probe_opl3_csm.cpp` | **OPL3 有没有 CSM / 占几个通道 / 能否只占少数通道**（`docs/CHIP-OPL-CSM.md` §8 的全部数据）。三组实验：① 同一段"9 通道不按键只开 Timer A"喂 YM3812 与 YMF262；② CSM 开时已松键的通道会不会被复活；③ OPL3 上软件逐通道重触发（4 通道语音 + 4 通道音乐）的谐波栅格增益与互扰。只用仓库内 ymfm，不依赖 libvgm |
+| `opl3csm/build.sh` + `probe_opl3_csm.cpp` | **OPL3 有没有 CSM / 占几个通道 / 能否只占少数通道**（`docs/CHIP-OPL-CSM.md` §8 的全部数据）。三组实验：① 同一段"9 通道不按键只开 Timer A"喂 YM3812 与 YMF262；② CSM 开时已松键的通道会不会被复活；③ OPL3 上软件逐通道重触发（4 通道语音 + 4 通道音乐）的谐波栅格增益与互扰。只用仓库内 ymfm，不依赖 libvgm；**第 0 组**：YM3526（OPL1）的 CSM 实测（−12.1 dBFS，与 OPL2 完全一致）；**第 4 组**：软件重触发的最小间隔（gap=1 采样就差 55 dB，同采样内 off→on 等于没同步） |
+| `opl3csm/opl3check.py` | OPL3 软件 CSM 产物的三条硬指标（`out/speech/v5/opl3/`）：① 硬同步的 F0 栅格优势（+7.3…+11.3 dB）；② 纯语音停顿段是数字静音（−240 dBFS）；③ 加 BGM 后语音共振峰只动 +0.2…+1.2 dB、停顿段里音乐 −47.3…−27.7 dBFS。纯标准库（自己解 WAV + Goertzel），无 numpy |
 
 ## 其它
 

@@ -114,6 +114,42 @@ inline double OplPeriodSec(int na, uint32_t clock) { return 288.0 * (256 - na) /
 inline uint8_t OplPack(int blk, int fnum) {
     return static_cast<uint8_t>((blk << 2) | ((fnum >> 8) & 3));
 }
+
+// ── YMF262 (OPL3) ────────────────────────────────────────────────────────
+// ★ OPL3 **没有硬件 CSM**（0x08 bit7 是死位，实测见 docs/CHIP-OPL-CSM.md §8），
+//   所以这条路径改用软件重触发：每 1/F0 秒 key-off → key-on 一次，靠
+//   `start_attack()` 里的 `m_phase = 0`（ymfm_fm.ipp:577）得到同样的硬同步。
+//
+// 18 通道分两个 bank（0..8 = port 0，9..17 = port 1）。bank 内算子布局与 OPL2
+// 完全相同（3 组 × 2 算子），载波 = 调制器偏移 + 3。
+inline int Opl3Bank(int ch) { return ch / 9; }
+inline int Opl3Idx(int ch) { return ch % 9; }
+inline int Opl3OpOff(int ch, int op) {
+    const int i = Opl3Idx(ch);
+    return (i / 3) * 8 + (i % 3) + op * 3;
+}
+
+// 原生采样率 = clock/288（预分频 8 × 36 算子），正好是 OPL2（clock/72）的 4 倍。
+// 频率公式与 OPL2 同形，只是除数变成 288：
+//   f = (clock/288) * fnum * 2^block / 2^20
+inline double Opl3PhaseHz(int blk, int fnum, uint32_t clock) {
+    return (clock / 288.0) * fnum * (1 << blk) / static_cast<double>(1 << 20);
+}
+inline bool Opl3Fnum(double hz, uint32_t clock, int* blk_out, int* fnum_out) {
+    const double rate = clock / 288.0;
+    for (int blk = 0; blk < 8; blk++) {
+        const int fnum = static_cast<int>(std::lround(hz * (1 << 20) / (rate * (1 << blk))));
+        if (fnum >= 0 && fnum <= 1023) {
+            *blk_out = blk;
+            *fnum_out = fnum;
+            return true;
+        }
+    }
+    return false;
+}
+// 单算子基础频率上限（block 7 / fnum 1023）≈ 6.2 kHz @ 14.3 MHz
+inline double Opl3CeilingHz(uint32_t clock) { return Opl3PhaseHz(7, 1023, clock); }
+
 // YM2203 的打包值（block 5 位 + fnum 高 3 位）
 inline uint8_t OpnPack(int blk, int fnum) {
     return static_cast<uint8_t>((blk << 3) | ((fnum >> 8) & 7));

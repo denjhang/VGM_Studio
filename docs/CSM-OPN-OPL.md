@@ -11,6 +11,10 @@
 >    产物在 `out/speech/v4/`，OPM 那组与 v3 定稿逐字节相同（回归锚点）。
 > 5. **OPL 的 CSM 大部分播放器放不出来**（libvgm 系的 OPL 定时器不跑），
 >    所以自带播放器 `vgm2wav_ymfm`（三芯片通用）与发布包脚本，见 §3.7-§3.9。
+> 6. **OPL1（YM3526）与 OPL2 在 CSM 上完全一致**（都是整片 9 通道）；差别只在
+>    OPL3 —— 它的 CSM 被 Yamaha 删掉了。所以"语音 + BGM 共存"在 OPL 系里只有
+>    一条出路：**OPL3 + 软件逐通道重触发**，已实现为 `txt2vgm --chip opl3`，
+>    产物 `out/speech/v5/opl3/`。详见 [`CHIP-OPL-CSM.md`](CHIP-OPL-CSM.md) §9。
 
 ---
 

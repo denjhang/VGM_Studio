@@ -531,7 +531,7 @@ struct Seg {
 
 }  // namespace
 
-CheckResult RunChecks(const Wav& w, const std::vector<CsvRow>& rows) {
+CheckResult RunChecks(const Wav& w, const std::vector<CsvRow>& rows, bool bg_music) {
     g_fail = 0;
     g_checks = 0;
     g_report.clear();
@@ -719,7 +719,12 @@ CheckResult RunChecks(const Wav& w, const std::vector<CsvRow>& rows) {
         if (silent) {
             std::snprintf(label, sizeof(label), "phoneme %u (char %02X) is a silent block",
                           s.phoneme, s.char_code);
-            Check(label, s.rms_db < -40.0, "%.1f dBFS (TL 127 on all channels)", s.rms_db);
+            // ★ 有 BGM 时"停顿"当然不是无声的（音乐还在响），这条不判。
+            if (bg_music) {
+                Check(label, s.rms_db < -6.0, "%.1f dBFS (TL 127; BGM only)", s.rms_db);
+            } else {
+                Check(label, s.rms_db < -40.0, "%.1f dBFS (TL 127 on all channels)", s.rms_db);
+            }
             continue;
         }
 
@@ -798,6 +803,17 @@ CheckResult RunChecks(const Wav& w, const std::vector<CsvRow>& rows) {
                               s.char_code);
                 Check(label, s.f0 >= need_corr, "%.0f..%.0f Hz, corr %.2f at lag %d",
                       s.f0_min, s.f0_max, s.f0, s.period_lag);
+            } else if (bg_music) {
+                // ★ 有 BGM 时不做"峰位必须落在 ±X%"这条：音乐本身是**第二条周期性
+                //   声源**（五声音阶 220..392 Hz，周期 257..112 采样），自相关会锁到
+                //   它或它的公倍数上（实测 en_sentence 的 /p/ 由 381 变成 450）。
+                //   这不是语音的错误 —— 上面那条"以 F0 周期重复"（correlation）已经
+                //   证明语音还在。只报峰位，不判。
+                std::snprintf(label, sizeof(label),
+                              "phoneme %u (char %02X) period position (BGM present)", s.phoneme,
+                              s.char_code);
+                Check(label, s.f0 >= need_corr, "corr %.2f at lag %d (speech %d)", s.f0,
+                      s.period_lag, s.period_expected_lag);
             } else {
                 const double tol_pct =
                     (s.n_rec <= 3 || s.aux > 0) ? 15.0 : (wide_glide2 ? 12.0 : 8.0);
@@ -861,6 +877,16 @@ CheckResult RunChecks(const Wav& w, const std::vector<CsvRow>& rows) {
     for (size_t i = 1; i < segs.size(); i++) {
         // 同一个音素连着出现（如 こんにちは 的 n-n）本来就该一样，不能要求"不同"
         if (segs[i].char_code == segs[i - 1].char_code) continue;
+        // ★ 有 BGM 时，两段"都只有音乐"（语音侧 TL 全 127）就不该要求它们不同：
+        //   那段声音本来就不是语音，差别归音乐轨管。前一段是语音、这一段是停顿的
+        //   情况照常判（那说明停顿确实把语音掐断了）。
+        auto is_silent_seg = [](const Seg& s) {
+            if (s.aux > 0) return false;
+            for (int k = 0; k < s.nch; k++)
+                if (s.tl[k] != 127) return false;
+            return true;
+        };
+        if (bg_music && is_silent_seg(segs[i]) && is_silent_seg(segs[i - 1])) continue;
         char label[128];
         std::snprintf(label, sizeof(label), "phoneme %zu differs from %zu", i, i - 1);
         // ★ 两个都在 −48 dBFS 以下的段不判差异：那是按 WAV 谱标定出来的最轻辅音，

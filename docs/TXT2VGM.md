@@ -24,6 +24,14 @@
 > YM2151 / YM2203 / YM3812 的 VGM（见 §5.5）。YM2151 路径**逐字节不变**（v3 定稿
 > 当锚点，`cli/tools/say5.sh` 守着）；YM2203/3812 用内置 ymfm 渲染 + 同一份
 > `SpeechCheck`。产物 `out/speech/v4/{opm,opn,opl}/` 各 6 条全 PASS。
+>
+> **v8 OPL3 软件 CSM（2026-11-24）**：新增 **`--chip opl3`（YMF262）**。OPL3 的
+> `0x08` bit7 是死位（OPL1/OPL2 有效，实测见 `docs/CHIP-OPL-CSM.md` §9.1），
+> 所以这条路径改成**软件逐通道重触发**（每 1/F0 秒 key-off→key-on）。
+> 好处是**语音只占 ch0..3，其余 14 个通道放 BGM** —— 实测语音共振峰只动 ±1.2 dB，
+> 音乐在停顿段内清晰可闻。附带 `--music` 开关在 ch9 叠一条五声音阶做对照，
+> 产物 `out/speech/v5/opl3/`（`cli/tools/say6.sh` 出 12 条全 PASS，
+> `python cli/tools/opl3csm/opl3check.py` 量三条硬指标）。
 
 ## 1. 为什么改
 
@@ -82,7 +90,8 @@ cli/build/txt2vgm.exe --list-voices
 | 参数 | 含义 | 默认 |
 |---|---|---|
 | `--data DIR` | espeak-ng-data 目录 | `refs/espeak-ng/build/espeak-ng-data` |
-| `--chip NAME` | **目标芯片**：`opm`（`ym2151`）/ `opn`（`ym2203`）/ `opl`（`ym3812`），见 §5.5 | `opm` |
+| `--chip NAME` | **目标芯片**：`opm`（`ym2151`）/ `opn`（`ym2203`）/ `opl`（`ym3812`）/ `opl3`（`ymf262`），见 §5.5 | `opm` |
+| `--music` | 只在 `--chip opl3` 有效：在 bank-1 的 ch9 叠一条五声音阶，用来证明语音只占 ch0..3 | 关 |
 | `--chip-clock HZ` | 覆盖芯片主时钟 | 随 `--chip` |
 | `--voice NAME` | **声音角色**：语言或「语言+变体」（`cmn` / `en+f3` / `ja+anika`） | `cmn` |
 | `--list-voices` | 列出 `voices/!v/*` 里全部变体 | — |
@@ -404,7 +413,7 @@ note: --channels 8 -> noise off (noise shares ch7's C2 output), consonants use C
 所有文件现在都走 `cli/src/cli/Utf8Path.h` 的 `utf8::Fopen`（
 `MultiByteToWideChar(CP_UTF8)` + `_wfopen`）。
 
-### 5.5 `--chip opm|opn|opl`：同一句话换芯片
+### 5.5 `--chip opm|opn|opl|opl3`：同一句话换芯片
 
 默认仍是 YM2151（v3 的定稿路径），另外两个芯片接在同一个 `txt2vgm` 里，
 用的是同一套 espeak 前端与同一份 `SpeechCheck` 判据：
@@ -424,6 +433,29 @@ txt2vgm --data $DATA --chip opl --voice en --text "hello world" -o out/b.vgm --c
 | 辅音 | 噪声 / CSM 载波 | 只能 CSM 载波 | 只能 CSM 载波 |
 | 渲染核 | libvgm | **ymfm** | **ymfm**（libvgm 的 fmopl 不给 OPL 定时器计时） |
 | 产物 | `out/speech/v3/`（定稿） | `out/speech/v4/opn/` | `out/speech/v4/opl/` |
+
+**第四个芯片 `opl3`（YMF262）走的是完全不同的机制**，所以单独列：
+
+| | OPL3 (YMF262) |
+|---|---|
+| 时钟 | 14318180（= OPL2 的 4 倍） |
+| CSM | **没有硬件 CSM**（`0x08` bit7 死位）⇒ 软件每 1/F0 秒 key-off→key-on |
+| 共振峰路数 | 4（可扩到 9，用 bank 0 的 ch0..ch8） |
+| BGM | **可以**：bank 1 的 ch9 起是独立的普通通道（`--music` 就是这样叠的） |
+| 渲染核 | ymfm（`0x5E`/`0x5F` 两个地址口） |
+| 产物 | `out/speech/v5/opl3/`（`cli/tools/say6.sh`） |
+
+```bash
+# 纯语音
+txt2vgm --data $DATA --chip opl3 --voice cmn --syllable-gap 90 --text "你好世界" -o out/a.vgm --check
+# 语音 + BGM 共存（语音 ch0..3，音乐 ch9）
+txt2vgm --data $DATA --chip opl3 --voice en --text "hello world" --music -o out/b.vgm --check
+```
+
+★ 两个必须记住的坑（都在 `docs/CHIP-OPL-CSM.md` §9.2 有实测）：
+`0x105`（NEW 模式）**必须最先写**，否则 bank 1 的写全被屏蔽到 bank 0（BGM 静默）；
+静音**不能靠 TL**（`0x3F` 还有 −47 dBFS 且 `RR=0` 时包络不衰减），必须清 `0xC0`
+的 bit4 让通道不进混音。
 
 非 OPM 芯片会自动做两条降级并打印 `note:`：噪声关闭（两片都没有可用噪声通道）、
 YM2203 的通道数钉在 4（ch3 只有 4 个算子）。

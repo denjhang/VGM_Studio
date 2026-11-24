@@ -39,6 +39,8 @@ out/**
 !out/csm-opn/*.csv
 # v4 三芯片对照的 CSV 是"寄存器应然值"，也是 OPM 锚点比对的旁证（共 364 KB）
 !out/speech/v4/**/*.csv
+# v5（OPL3 软件 CSM）的 CSV 同理，是 opl3check.py 的输入（纯语音那 6 份）
+!out/speech/v5/**/*.csv
 # 回归脚本的中间产物
 out/csm-opn/_check/
 # 发布包（exe + DLL + WAV，15 MB）是构建产物，用 cli/tools/make_release.sh 随时重打

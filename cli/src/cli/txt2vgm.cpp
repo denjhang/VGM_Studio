@@ -96,21 +96,60 @@ const uint32_t kSampleRate = 44100;
 //   YM2151 → 0x54，clock @ 0x30
 //   YM2203 → 0x55，clock @ 0x44
 //   YM3812 → 0x5A，clock @ 0x50
-enum class Chip { kOpm, kOpn, kOpl };
+//   YMF262 → 0x5E（port 0）/ 0x5F（port 1），clock @ 0x5C，要求 VGM ≥ 1.51
+enum class Chip { kOpm, kOpn, kOpl, kOpl3 };
 
-constexpr uint32_t kOpnClock = 3993600;   // YM2203（PC-88/98 与多数声卡）
-constexpr uint32_t kOplClock = 3579545;   // YM3812
+constexpr uint32_t kOpnClock = 3993600;    // YM2203（PC-88/98 与多数声卡）
+constexpr uint32_t kOplClock = 3579545;    // YM3812
+constexpr uint32_t kOpl3Clock = 14318180;  // YMF262（Sound Blaster 16 / AdLib Gold）
 
 class VgmWriter {
 public:
     explicit VgmWriter(Chip chip = Chip::kOpm, uint32_t clock = kChipClock)
         : chip_(chip), clock_(clock) {}
 
-    void Reg(uint8_t r, uint8_t v) {
-        data_.push_back(chip_ == Chip::kOpm ? 0x54 : (chip_ == Chip::kOpn ? 0x55 : 0x5A));
-        data_.push_back(r);
+    void Reg(uint8_t r, uint8_t v) { Reg16(r, v); }
+
+    // ★ OPL3 有 18 个通道，寄存器地址跨到 0x100+（bank 1 走 port 1 = 0x5F）。
+    //   其余芯片的寄存器都是 8 位，这条重载只为 OPL3 存在。
+    void Reg16(uint16_t r, uint8_t v) {
+        if (chip_ == Chip::kOpl3 && r >= 0x100) {
+            data_.push_back(0x5F);
+            data_.push_back(static_cast<uint8_t>(r & 0xFF));
+            data_.push_back(v);
+            return;
+        }
+        switch (chip_) {
+            case Chip::kOpm: data_.push_back(0x54); break;
+            case Chip::kOpn: data_.push_back(0x55); break;
+            case Chip::kOpl: data_.push_back(0x5A); break;
+            case Chip::kOpl3: data_.push_back(0x5E); break;
+        }
+        data_.push_back(static_cast<uint8_t>(r & 0xFF));
         data_.push_back(v);
     }
+    // 算子级寄存器（0x20/0x40/0x60/0x80/0xE0 基址）。OPL 的算子偏移不是线性的
+    // （3 组 × 2 算子），OPL3 的 bank 1 还要再加 0x100。
+    void RegOp(int ch, int op, uint8_t base, uint8_t v) {
+        if (chip_ != Chip::kOpl3) {
+            Reg(static_cast<uint8_t>(base + csmchip::OplOff(ch, op)), v);
+            return;
+        }
+        Reg16(static_cast<uint16_t>(base + csmchip::Opl3OpOff(ch, op) +
+                                    0x100 * csmchip::Opl3Bank(ch)),
+              v);
+    }
+    // 通道级寄存器（0xA0/0xB0/0xC0 基址）：OPL3 的 bank 1 要加 0x100，走 port 1。
+    void RegCh(int ch, uint8_t base, uint8_t v) {
+        if (chip_ != Chip::kOpl3) {
+            Reg(static_cast<uint8_t>(base + ch), v);
+            return;
+        }
+        Reg16(static_cast<uint16_t>(base + csmchip::Opl3Idx(ch) +
+                                    0x100 * csmchip::Opl3Bank(ch)),
+              v);
+    }
+
     void Wait(uint32_t n) {
         while (n > 0) {
             if (n <= 16) {
@@ -134,13 +173,17 @@ public:
         std::vector<uint8_t> out(0x80, 0);
         std::memcpy(out.data(), "Vgm ", 4);
         PutLE32(&out, 0x04, static_cast<uint32_t>(0x80 - 4 + data_.size()));
-        PutLE32(&out, 0x08, 0x150);
+        // YMF262 的命令是 VGM 1.51 才加的；其余三颗 1.50 就够。
+        PutLE32(&out, 0x08, chip_ == Chip::kOpl3 ? 0x151 : 0x150);
         PutLE32(&out, 0x18, samples_);
         PutLE32(&out, 0x24, 60);
         switch (chip_) {
             case Chip::kOpm: PutLE32(&out, 0x30, clock_); break;
             case Chip::kOpn: PutLE32(&out, 0x44, clock_); break;
             case Chip::kOpl: PutLE32(&out, 0x50, clock_); break;
+            case Chip::kOpl3:
+                PutLE32(&out, 0x5C, clock_);   // YMF262 clock
+                break;
         }
         PutLE32(&out, 0x34, 0x80 - 0x34);
         out.insert(out.end(), data_.begin(), data_.end());
@@ -228,6 +271,8 @@ uint16_t TimerAIndex(double f0) {
 // OPM：0x10/0x11（0x11 的 bit7 是音素末条标志，芯片靠它做应答）
 // OPN：0x24/0x25（load 位不重装，见 docs/CSM-OPN-OPL.md §1.4）
 // OPL：0x02（0x04 的启动位只在开头置一次）
+// OPL3：**没有 Timer A 可用**（0x08 bit7 是死位），周期起点改由软件 key-off→key-on
+//       制造（见 EmitOpl3Cycle），所以这里什么都不写。
 void EmitTimerA(VgmWriter* v, Chip chip, uint32_t clock, double f0, bool end_flag,
                 int* opl_last_na) {
     switch (chip) {
@@ -264,6 +309,9 @@ void EmitTimerA(VgmWriter* v, Chip chip, uint32_t clock, double f0, bool end_fla
             *opl_last_na = na;   // 仅用于调试跟踪
             break;
         }
+        case Chip::kOpl3:
+            // 软件重触发：周期由 EmitOpl3Cycle 的 key-off/key-on 制造，无寄存器要写。
+            break;
     }
 }
 
@@ -327,7 +375,112 @@ void EmitCarriers(VgmWriter* v, Chip chip, uint32_t clock, const double* hz, con
             }
             break;
         }
+        case Chip::kOpl3: {
+            // 只写频率与 TL，**不写 key 位** —— key 由调用方在 EmitOpl3Cycle 里
+            // 按"关 → 等 2 个采样 → 开"的顺序单独发（那是软件 CSM 的相位清零点）。
+            for (int z = 0; z < n && z < 9; z++) {
+                const int idx = csmchip::Opl3Idx(z);
+                if (silent || tl[z] >= 127 || hz[z] <= 0.0) {
+                    v->RegOp(z, 1, 0x40, 0x3F);
+                    continue;
+                }
+                int blk = 0, fnum = 0;
+                if (csmchip::Opl3Fnum(hz[z], clock, &blk, &fnum)) {
+                    v->RegCh(idx, 0xA0, static_cast<uint8_t>(fnum & 0xFF));
+                    v->RegCh(idx, 0xB0, csmchip::OplPack(blk, fnum));   // key 位 = 0
+                }
+                v->RegOp(z, 1, 0x40,
+                         static_cast<uint8_t>(std::lround(tl[z] * 63.0 / 127.0)));
+            }
+            break;
+        }
     }
+}
+
+// ── OPL3 的 BGM 轨（只为验证"语音 + 音乐共存"，默认关）───────────────────
+// ★ 这条轨存在的意义就是**证据**：软件 CSM 是逐通道的，所以 ch0..3 说话时
+//   bank 1 的 ch9..11 可以是完全独立的普通 FM 音符。OPN 靠 ch3 特殊模式做到
+//   同样的事；OPL2 做不到（硬件 CSM 是整片触发）。
+struct Music {
+    bool on = false;
+    bool started = false;
+    uint32_t next_at = 0;   // 下一个音符的绝对采样位置
+    int step = 0;           // 第几个音（音阶表下标会取模）
+    int8_t note_bit = 0;    // 当前是否按着
+};
+
+// 五声音阶（A3 C4 D4 E4 G4），0.28 秒一个音
+inline const double* MusicScale() {
+    static const double hz[5] = {220.0, 261.6256, 293.6648, 329.6276, 391.9954};
+    return hz;
+}
+constexpr uint32_t kMusicStep = 12348;   // 0.28 s @ 44100
+
+// 发一个音乐音符：key-off → 等 1 个采样 → 写频率 → key-on。
+// 那个 1 采样与语音重触发同理（同一采样内 off/on 是净 on，不会重新起音）。
+void MusicEmit(VgmWriter* v, Music* m) {
+    const double hz = MusicScale()[m->step % 5];
+    int blk = 0, fnum = 0;
+    if (!csmchip::Opl3Fnum(hz, kOpl3Clock, &blk, &fnum)) return;
+    const uint8_t pack = csmchip::OplPack(blk, fnum);
+    v->RegCh(9, 0xB0, pack);     // key off
+    v->Wait(1);
+    v->RegCh(9, 0xA0, static_cast<uint8_t>(fnum & 0xFF));
+    v->RegCh(9, 0xB0, static_cast<uint8_t>(pack | 0x20));   // key on
+    m->step++;
+}
+
+// 把 n 个采样拆开，在每个音符的起点插入寄存器写。
+void WaitWithMusic(VgmWriter* v, Music* m, uint32_t n) {
+    uint32_t done = 0;
+    while (done < n) {
+        uint32_t step = n - done;
+        if (m->next_at > v->samples()) step = std::min(step, m->next_at - v->samples());
+        if (step > 0) {
+            v->Wait(step);
+            done += step;
+        }
+        while (m->next_at <= v->samples()) {
+            MusicEmit(v, m);
+            m->next_at += kMusicStep;
+        }
+    }
+}
+
+// OPL3 的"一个 CSM 周期"：key-off → 等 → key-on。
+//
+// ★ 为什么必须有那 2 个采样的间隔：ymfm 的 keyonoff 只给 m_keyon_live 置位，
+//   真正的 clock_keystate()（以及 start_attack 里的 m_phase = 0）在每个**原生
+//   采样**的 prepare() 里跑。off 与 on 落在同一个采样内就是净 ON ⇒ 相位不清零
+//   ⇒ 完全没有硬同步（实测栅格能量反而低 24 dB）。
+//   实测 gap=1/2/4 效果一样（栅格/原频比 +31.7/+31.9/+31.9 dB），取 2 个 44100
+//   采样（≈2.26 个原生采样）最稳。
+//
+// ★ 静音记录（TL 全 127）不能只靠 TL：OPL 的 TL 只有 47 dB 行程，0x3F 实测仍有
+//   −47 dBFS，而 RR=0 意味着 key-off 之后包络**永不衰减** ⇒ 停顿时从 −47 直上
+//   −39.5（两个并联算子叠加）。真正的静音只有一条路：把 0xC0 的 bit4 清掉
+//   （NEW 模式下 `ch_output_0()==0` ⇒ add_to_output 直接跳过，是数字静音）。
+void EmitOpl3Cycle(VgmWriter* v, int n, const uint8_t* kc, bool silent, uint32_t per,
+                   Music* music) {
+    const uint8_t out_bits = silent ? 0x01 : 0x11;   // bit4 = 输出到 out0
+    for (int z = 0; z < n && z < 9; z++) {
+        const int idx = csmchip::Opl3Idx(z);
+        v->RegCh(idx, 0xB0, kc[z]);        // key off（保留 block/fnum）
+        v->RegCh(idx, 0xC0, out_bits);     // 输出总线开关
+    }
+    if (silent) {
+        if (music) WaitWithMusic(v, music, per);
+        else v->Wait(per);
+        return;
+    }
+    if (music) WaitWithMusic(v, music, 2);
+    else v->Wait(2);
+    for (int z = 0; z < n && z < 9; z++) {
+        v->RegCh(csmchip::Opl3Idx(z), 0xB0, static_cast<uint8_t>(kc[z] | 0x20));   // key on
+    }
+    const uint32_t rest = per > 2 ? per - 2 : per;
+    if (music) WaitWithMusic(v, music, rest);
+    else v->Wait(rest);
 }
 
 // 一个共振峰的"寄存器编码"：CSV 的 kc 列 + 该编码实际代表的频率。
@@ -354,6 +507,10 @@ CarrierCode EncodeCarrier(Chip chip, uint32_t clock, double hz) {
         if (!csmchip::OpnFnum(hz, clock, 1, &blk, &fnum)) return c;
         c.reg = csmchip::OpnPack(blk, fnum);
         c.hz = csmchip::OpnPhaseHz(blk, fnum, clock, 1);
+    } else if (chip == Chip::kOpl3) {
+        if (!csmchip::Opl3Fnum(hz, clock, &blk, &fnum)) return c;
+        c.reg = csmchip::OplPack(blk, fnum);
+        c.hz = csmchip::Opl3PhaseHz(blk, fnum, clock);
     } else {
         if (!csmchip::OplFnum(hz, clock, &blk, &fnum)) return c;
         c.reg = csmchip::OplPack(blk, fnum);
@@ -370,6 +527,7 @@ double ChipCeilingHz(Chip chip, uint32_t clock) {
         case Chip::kOpm: return 4190.0;
         case Chip::kOpn: return 8000.0;   // 留余量，超了也没意义
         case Chip::kOpl: return 7000.0;
+        case Chip::kOpl3: return 7000.0;
     }
     return 4190.0;
 }
@@ -1091,6 +1249,9 @@ struct Options {
     //    1459-1466 `if (noise & 0x80) chanout[7] += ±noiseout`），
     //   所以 ch7 不可能同时是载波和噪声源。8 通道时自动降级为 --cons csm。
     int channels = 4;
+    // ★ 只有 --chip opl3 有意义：在 bank 1 的 ch9 上叠一条五声音阶，用来证明
+    //   "软件 CSM 是逐通道的，语音只占 ch0..3"。其余芯片忽略此开关。
+    bool music = false;
     bool tag_name = true;     // 把朗读文本写进输出文件名
     bool wav = false;         // 同时渲染 .wav（libvgm 进程内）
     bool check = false;       // 渲染后跑 SpeechCheck 自检
@@ -1308,14 +1469,23 @@ void Usage() {
         "  --phonemes \"ni35XA\"  直接给音素串（调试用，跳过文本前端）\n"
         "\n"
         "目标芯片：\n"
-        "  --chip NAME          默认 opm（YM2151）。另一支识别 opn（YM2203）、opl（YM3812）。\n"
+        "  --chip NAME          默认 opm（YM2151）。另有 opn（YM2203）、opl（YM3812）、\n"
+        "                       opl3（YMF262）。\n"
         "      opm / ym2151   8 通道 CSM，共振峰路数由 --channels 决定（4 或 8）\n"
         "      opn / ym2203   ★ 只用 ch3 特殊模式（4 个算子），ch1/ch2 还能放 BGM；\n"
         "                     通道数固定 4，噪声关闭（辅音改用 CSM 载波）\n"
         "      opl / ym3812   9 通道 CSM，但整片芯片让给语音；噪声关闭。\n"
         "                    ★ 回放必须用带 ymfm 级实现的播放器（Furnace / MAME）；\n"
         "                      libvgm 的 fmopl 不给 OPL 定时器计时，会整段静音。\n"
+        "      opl3 / ymf262  ★ YMF262 没有硬件 CSM（0x08 bit7 是死位），改软件逐通道\n"
+        "                    重触发：每 1/F0 秒 key-off→key-on 一次。18 个通道里语音\n"
+        "                    只占 ch0..3，其余可放 BGM（--music 就是证据）。\n"
+        "                    回放同样需要 ymfm（命令是 VGM 1.51 的 0x5E/0x5F）。\n"
         "  --chip-clock HZ      覆盖主时钟（一般不用改）\n"
+        "\n"
+        "语音 + 音乐共存（只对 opl3 有效）：\n"
+        "  --music              在 bank-1 的 ch9 上叠一条五声音阶（220..392 Hz，\n"
+        "                       0.28 s 一个音），用来证明语音只占 ch0..3。\n"
         "\n"
         "声音角色：\n"
         "  --voice NAME         语言名或「语言+变体」：cmn / en / ja / cmn+f3 / en+anika …\n"
@@ -1346,7 +1516,8 @@ void Usage() {
         "      ★ 8 通道必须关噪声：YM2151 的噪声直接加在 ch7 的 C2 输出上\n"
         "        （ym2151.c chan7_calc），ch7 不可能同时当载波和噪声源，\n"
         "        所以 --channels 8 会自动降级为 --cons csm。\n"
-        "      ★ 非 opm 芯片忽略此参数：opn 固定 4（ch3 的 4 个算子），opl 固定 9。\n"
+        "      ★ 非 opm 芯片忽略此参数：opn 固定 4（ch3 的 4 个算子），opl 固定 9，\n"
+        "        opl3 固定 4（bank 0 的 ch0..3；剩下的 14 个通道留给 BGM）。\n"
         "  --formant-gain N     共振峰 → TL 的整体偏置（默认 8，越小越响）\n"
         "  --f0 HZ              拿不到音高包络时的兜底基频（默认 120）\n"
         "\n"
@@ -1470,11 +1641,65 @@ void WritePatchOpl(VgmWriter* vgm, int nband) {
     vgm->Reg(0x04, 0x40 | 0x01);
 }
 
+// YMF262（OPL3）：软件 CSM。**没有** 0x08 bit7 可用（实测死位），所以：
+//   · 每个通道的载波当一条正弦（与 OPL2 相同的两算子并联布局）
+//   · 周期的起点由软件 key-off → key-on 制造（EmitOpl3Cycle）
+//
+// ★ 三条与 OPL2 不同的地方：
+//   1. 只需要写 2 个算子寄存器组；但 NEW 模式（0x105 bit0）必须打开，否则
+//      18 个通道全折到 out0，且 bank 1 的地址会被屏蔽（ymf262::write_address_hi
+//      只在 newflag 时才保留 0x100）。
+//   2. 输出路由：NEW 模式每通道的 0xC0 bit4..7 决定去哪 4 个输出。让 ch0 走
+//      out0（bit4=1），其余通道也走 out0 —— 这样渲染端只要取一路，且不用关心
+//      L/R 的 3 dB 差异。
+//   3. AR 仍然要 15 且 KSR=1：软件重触发的 key-off 之后 1~2 个采样就 key-on，
+//      与硬件 CSM 一样靠"瞬时起音"。
+void WritePatchOpl3(VgmWriter* vgm, int nband) {
+    // ★★ 0x105（NEW 模式）必须是**第一条** port-1 写。
+    //   ymf262::write_address_hi() 在兼容模式下会把 0x100 位屏蔽掉
+    //   （`if (newflag() == 0 && m_address != 0x105) m_address &= 0xff`），
+    //   所以 NEW 模式没打开之前，所有 bank 1 的写都会落到 bank 0 的同名寄存器上
+    //   ——实测的后果是 18 个通道全被改坏、BGM 轨一个音都不响。
+    vgm->Reg16(0x105, 0x01);
+    vgm->Reg(0xBD, 0x00);      // 不要 rhythm / LFO
+    for (int ch = 0; ch < 18; ch++) {
+        for (int op = 0; op < 2; op++) {
+            const int r = csmchip::Opl3OpOff(ch, op);
+            const int bank = csmchip::Opl3Bank(ch);
+            const auto reg = static_cast<uint16_t>(r + 0x100 * bank);
+            // 0x20：AM=0 VIB=0 EGTYP=0 KSR=1 MUL=1
+            vgm->Reg16(static_cast<uint16_t>(reg + 0x20), 0x11);
+            vgm->Reg16(static_cast<uint16_t>(reg + 0x40), 0x3F);   // TL 静音（每周期再写）
+            vgm->Reg16(static_cast<uint16_t>(reg + 0x60), 0xF0);   // AR=15, DR=0
+            vgm->Reg16(static_cast<uint16_t>(reg + 0x80), 0x00);   // SL=0, RR=0
+            vgm->Reg16(static_cast<uint16_t>(reg + 0xE0), 0x00);   // 全正弦
+        }
+        // 0xC0：bit4 = 输出到 out0（NEW 模式只有置了输出位的通道才出声），
+        //       bit0 = CNT=1（两算子并联）
+        vgm->RegCh(ch, 0xC0, 0x11);
+        // 频率先写成静音档（block 0/fnum 1），key 位先不置。
+        vgm->RegCh(ch, 0xA0, 0x01);
+        vgm->RegCh(ch, 0xB0, 0x00);
+    }
+    (void)nband;
+}
+
+// BGM 轨用 bank 1 的 ch9（第一个 18 通道模式下"语音之外"的通道）。
+// 它同样两算子并联、调制器静音，只是载波 TL 给一个正常音量。
+// 放这里而不是 WritePatchOpl3 里，是因为 --music 是可选开关。
+void WritePatchOpl3Music(VgmWriter* vgm) {
+    // TL 0x14：比语音载波（0x00..0x30 量级）轻约 15 dB，位置是"背景伴奏"。
+    // 实测这个档位下语音四路的共振峰前后差 < 0.5 dB（1806/2540 Hz 上 −0.5/−0.3），
+    // 而音乐音符本身在谱上高 15~20 dB，两条轨都听得见。
+    vgm->RegOp(9, 1, 0x40, 0x14);
+}
+
 void WritePatch(VgmWriter* vgm, Chip chip, uint32_t clock) {
     switch (chip) {
         case Chip::kOpm: WritePatchOpm(vgm); break;
         case Chip::kOpn: WritePatchOpn(vgm); break;
         case Chip::kOpl: WritePatchOpl(vgm, 4); break;
+        case Chip::kOpl3: WritePatchOpl3(vgm, 4); break;
     }
     (void)clock;
 }
@@ -1496,6 +1721,13 @@ void WriteTeardown(VgmWriter* vgm, Chip chip) {
             vgm->Reg(0x04, 0x40);   // 停定时器
             for (int ch = 0; ch < 9; ch++)
                 vgm->Reg(static_cast<uint8_t>(0x40 + csmchip::OplOff(ch, 1)), 0x3F);
+            break;
+        case Chip::kOpl3:
+            // 软件 CSM 没有定时器可关：全部 18 通道 key-off + 载波 TL 拉静音。
+            for (int ch = 0; ch < 18; ch++) {
+                vgm->RegOp(ch, 1, 0x40, 0x3F);
+                vgm->RegCh(ch, 0xB0, 0x00);
+            }
             break;
     }
     vgm->Wait(2048);
@@ -1878,8 +2110,12 @@ int main(int argc, char** argv) {
             if (v == "opm" || v == "ym2151") { o.chip = Chip::kOpm; o.chip_clock = kChipClock; }
             else if (v == "opn" || v == "ym2203") { o.chip = Chip::kOpn; o.chip_clock = kOpnClock; }
             else if (v == "opl" || v == "ym3812") { o.chip = Chip::kOpl; o.chip_clock = kOplClock; }
+            else if (v == "opl3" || v == "ymf262") {
+                o.chip = Chip::kOpl3; o.chip_clock = kOpl3Clock;
+            }
             else {
-                std::fprintf(stderr, "error: --chip wants opm|opn|opl, got '%s'\n", v.c_str());
+                std::fprintf(stderr,
+                             "error: --chip wants opm|opn|opl|opl3, got '%s'\n", v.c_str());
                 return 1;
             }
         }
@@ -1934,6 +2170,8 @@ int main(int argc, char** argv) {
             o.channels = n;
         } else if (a == "--no-tag") {
             o.tag_name = false;
+        } else if (a == "--music") {
+            o.music = true;
         } else {
             std::fprintf(stderr, "unknown argument: %s\n", a.c_str());
             Usage();
@@ -1971,14 +2209,20 @@ int main(int argc, char** argv) {
         o.noise = false;
         o.cons_csm = true;
         o.cons_off = false;
+        const char* name = o.chip == Chip::kOpn ? "opn" : (o.chip == Chip::kOpl ? "opl" : "opl3");
         std::fprintf(stderr,
                      "note: --chip %s -> noise off (no usable noise channel), "
                      "consonants use CSM carriers\n",
-                     o.chip == Chip::kOpn ? "opn" : "opl");
+                     name);
     }
     if (o.chip == Chip::kOpn && o.channels > 4) {
         o.channels = 4;
         std::fprintf(stderr, "note: --chip opn -> channels forced to 4 (ch3 has 4 operators)\n");
+    }
+    if (o.music && o.chip != Chip::kOpl3) {
+        o.music = false;
+        std::fprintf(stderr,
+                     "note: --music only works with --chip opl3 (BGM on bank-1 ch9); ignored\n");
     }
     if (o.channels == 8 && o.noise) {
         o.noise = false;
@@ -2340,6 +2584,7 @@ int main(int argc, char** argv) {
     // ── 写出 VGM + CSV ───────────────────────────────────────────────────
     VgmWriter vgm(o.chip, o.chip_clock);
     WritePatch(&vgm, o.chip, o.chip_clock);
+    if (o.music) WritePatchOpl3Music(&vgm);
 
     std::string csv;
     csv.reserve(1 << 16);
@@ -2356,6 +2601,20 @@ int main(int argc, char** argv) {
     unsigned record_no = 0;
     unsigned phoneme_id = 0;
     int opl_last_na = -1;   // OPL 的 Timer A 需要"先停再启"才能换周期，见 EmitTimerA
+    // OPL3 的 BGM 轨（--music 且 --chip opl3）：证明语音只占 ch0..3、
+    // bank 1 的 ch9 仍能独立发声。其余芯片为空对象，零开销。
+    Music music;
+    music.on = (o.chip == Chip::kOpl3 && o.music);
+    // 一个 CSM 周期的"等待"，同时负责 OPL3 的重触发与 BGM 的插入。
+    // 其余芯片就是裸 Wait —— 分发放在这里，避免在每个调用点写 if。
+    auto wait_period = [&](const uint8_t* kc, bool silent, uint32_t per) {
+        if (o.chip == Chip::kOpl3)
+            EmitOpl3Cycle(&vgm, nband, kc, silent, per, music.on ? &music : nullptr);
+        else if (music.on)
+            WaitWithMusic(&vgm, &music, per);
+        else
+            vgm.Wait(per);
+    };
     for (size_t seg_ix = 0; seg_ix < segs.size(); seg_ix++) {
         const Seg& s = segs[seg_ix];
         const Token& t = s.tok;
@@ -2388,7 +2647,7 @@ int main(int argc, char** argv) {
                                static_cast<unsigned>(vgm.samples()), per,
                                (k + 1 == n_rec) ? 1 : 0, 0, 0,
                                o.chip == Chip::kOpm ? nullptr : hz0);
-                vgm.Wait(per);
+                wait_period(kc0, true, per);
                 record_no++;
             }
             phoneme_id++;
@@ -2430,7 +2689,7 @@ int main(int argc, char** argv) {
                                s.f0_start, static_cast<unsigned>(vgm.samples()), per,
                                (k + 1 == gn) ? 1 : 0, 0, 0,
                                o.chip == Chip::kOpm ? nullptr : hz0);
-                vgm.Wait(per);
+                wait_period(kc0, true, per);
                 record_no++;
             }
             // ★ 静音空隙要单独成组：否则 wavcheck 会把"空隙 + 后面的音素"当成同一段，
@@ -2660,7 +2919,15 @@ int main(int argc, char** argv) {
                            f0, static_cast<unsigned>(vgm.samples()), per, (k + 1 == n_rec) ? 1 : 0,
                            (o.noise && fric) ? (noise_period + 1) : 0, aux_now,
                            o.chip == Chip::kOpm ? nullptr : rec_hz);
-            vgm.Wait(per);
+            // OPL3 的静音记录（TL 全 127）也要 key-off 再 key-on：那正是"周期起点"。
+            bool rec_silent = true;
+            for (int z = 0; z < nband; z++)
+                if (tl[z] != 127) rec_silent = false;
+            // ★ 但全静音的记录**不重触发**：OPL 的 TL 只有 47 dB 行程（0x3F 不是
+            //   真静音，实测 −47 dBFS），重触发会让两个算子同相位叠加、再响 6 dB
+            //   （实测 −43.5 dBFS，撞上自检的 −40 门槛）。只 key-off 就停在
+            //   −49 dBFS，与停顿段的行为一致。
+            wait_period(kc, rec_silent, per);
             record_no++;
         }
         phoneme_id++;
@@ -2732,7 +2999,7 @@ int main(int argc, char** argv) {
                     return 1;
                 }
                 const std::vector<speech::CsvRow> rows = speech::ReadCsv(csv_path);
-                const speech::CheckResult cr = speech::RunChecks(w, rows);
+                const speech::CheckResult cr = speech::RunChecks(w, rows, o.music);
                 std::printf("\n--- self check (%d checks) ---\n", cr.checks);
                 std::fputs(cr.report.c_str(), stdout);
                 if (cr.failures) {
