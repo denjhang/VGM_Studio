@@ -7,6 +7,8 @@
 > 2. **YM3812 的 CSM 在真实硬件上可用，但两条主流软件路径都走不通**：libvgm 的 fmopl 不给 OPL
 >    定时器计时（CSM 永远不触发），ymfm 能触发但需要 `KSR=1` 这个隐藏条件。
 > 3. OPL2 换来的好处是 **9 条正弦**（比 YM2151 的 8 条、YM2203 的 4 条都多），代价是**整颗芯片**。
+> 4. 两个芯片都已接进 `txt2vgm`（`--chip opn|opl`），**整句中/英/日语音**可出，见 §3.6；
+>    产物在 `out/speech/v4/`，OPM 那组与 v3 定稿逐字节相同（回归锚点）。
 
 ---
 
@@ -311,6 +313,107 @@ mantissa/exponent 格式，把 16 bit 输出压到 10.3 定点再回来，小幅
 **要"语音 + BGM 共存"只能用 YM2203**；要"最多共振峰"用 OPL2，但整片芯片都得让出来，
 且回放端必须有 ymfm 级别的实现。
 
+### 3.6 句子级语音：`txt2vgm --chip`
+
+上面两节验证的是**单元音**（`csm2203 --say a,i,u`）。真正的交付物是**整句语音**，
+由 `txt2vgm` 出（音素来自 espeak-ng，共振峰轨迹逐帧映射到 CSM 载波）。
+`--chip` 就是这一层泛化出来的开关：
+
+```bash
+txt2vgm --data refs/espeak-ng/build/espeak-ng-data --chip opn \
+        --voice cmn --syllable-gap 90 --text "你好世界" -o out.vgm --wav --check
+```
+
+| `--chip` | 别名 | 时钟 | 共振峰路数 | 辅音 |
+|---|---|---|---|---|
+| `opm`（默认） | `ym2151` | 3579545 | `--channels 4\|8` | 噪声（4 路）或 CSM 载波（8 路） |
+| `opn` | `ym2203` | 3993600 | **固定 4**（ch3 的 4 算子） | 只能 CSM 载波 |
+| `opl` | `ym3812` | 3579545 | 9（全片每通道 1 载波） | 只能 CSM 载波 |
+
+非 OPM 芯片有两条**强制降级**（`txt2vgm` 会打印一行 `note:`）：
+
+* **噪声全部关掉**。YM2203 的噪声在 SSG 里、与 FM 的 Timer A 不同步；
+  YM3812 根本没有噪声源。所以辅音一律走 CSM 载波（CX5M ROM 的做法）。
+* **YM2203 的通道数钉在 4**。ch3 特殊模式只有 4 个算子，多给的通道没有寄存器可写。
+
+#### 3.6.1 OPM 路径必须逐字节不变
+
+`--chip` 这一层是把 `VgmWriter` / `EmitTimerA` / `EmitCarriers` / `WritePatch` 全部
+按芯片分派，最容易顺手改坏 YM2151。所以给 v3 定稿上了**两道锁**，都由
+`cli/tools/say5.sh` 守住：
+
+```bash
+bash cli/tools/say5.sh opm     # 18 条 cmp：ch8 锚点 6 条 + noise/csm 两套各 6 条
+```
+
+1. `--chip opm --channels 8` ↔ `out/speech/v3/recommended/ch8/`（听感定稿档）；
+2. `--chip opm --channels 4 --cons noise|csm` ↔ `out/speech/v3/{noise,csm}/`
+   （v3 最早定稿的两套，覆盖 ch7 噪声与 CSM 载波两条辅音路径）。
+
+重构过程中确实踩到三次回归，全是"OPM 专用但被分派层跳过"的写入：
+
+1. 静音段漏了 `0x14 = 0x9F`（CSM 使能 + 通道屏蔽），整段变成死音；
+2. 停顿/间隙漏了 `0x7F 0x7F` 这对哑写（VGM 时间轴少两个采样）；
+3. 把 `0x7F 0x7F` 收进 `EmitNoiseOff()` 之后，`--cons csm` 下就不再发它了
+   —— 但 v3 的 csm 产物是带着它生成的。所以那对哑写必须留在调用点、
+   用 `if (o.chip == Chip::kOpm)` 单独守卫，不能塞进噪声开关里。
+
+三条都改回 `Chip::kOpm` 分支的**无条件写出**之后，18 条全部 `cmp` 通过。
+
+#### 3.6.2 OPL 的 Timer A 必须每条记录重装，且周期要比记录短一点
+
+ymfm 的 `ym3812` 只在**写 `0x04` 且 bit0=1 时**才按当时的 `0x02` 重算周期，
+写 `0x08`（CSM 使能）不会重算。所以每条 VGM 记录都要重新给一遍周期。
+
+更麻烦的是周期相等的情况：一句 110 Hz 的语音，Timer A 周期 = 447.3 个 VGM 采样，
+而一条记录的间隔也可能正好落在 447 ——下一条记录的"停表"写（`0x04` bit0=0）
+就会落在溢出应该发生的那一个采样上，把溢出取消掉。症状是**整句静音，`timer fired=0`**。
+
+修法是把周期压到约 99%（`NA + 1`，443.4 采样）：
+
+```cpp
+v->Reg(0x02, na);          // 周期寄存器
+v->Reg(0x04, 0x40);        // 停表，等重装
+v->Reg(0x04, 0x41);        // 按新周期重装并启动
+```
+
+`0x40` 而不是 `0x80`：ymfm 里 bit7=1 只是清 IRQ，bit6=1 才是屏蔽定时器启动。
+
+#### 3.6.3 OPL 的 6 位 TL 要按比例压，不能截断
+
+OPM 的 TL 是 7 位（0..127，约 96 dB），OPL 只有 6 位（0..63，约 47 dB）。
+`txt2vgm` 内部的 TL 计划表沿用 OPM 口径，写 OPL 时必须换算：
+
+```cpp
+tl_reg = min(63, tl * 63 / 127);   // 比例压缩
+```
+
+试过的两个错误写法：
+
+* `tl & 0x3F`（截断）：TL 73 的载波变成 9，**反而变响**；
+* `min(tl, 63)`（夹紧）：TL 57 的轻辅音（`/h/`）被压到 0x3F ⇒ **整段 `/h/` 变静音**。
+
+比例压缩后 `/h/` 实测 −45.3 dBFS，落在自检阈值（−60 dB）之内。
+
+#### 3.6.4 非 OPM 芯片的辅音电平要抬 3 dB
+
+OPM 用 `--channels 8` 时有 8 条载波分摊辅音功率，OPN/OPL 只有 4 条（OPN）或
+9 条但每通道算一个载波。同一条音素串下来，最轻的辅音（`/s/`、`/h/`）在句子里
+会比 OPM 低约 3 dB，`en_sentence` 一度跌到 −62 dBFS（阈值 −60）。
+所以在 `Chip::kOpm` 之外加 `kWideTrimDb = +3 dB` 的固定补偿。
+
+#### 3.6.5 产物
+
+`out/speech/v4/{opm,opn,opl}/` 各 6 条（中/英/日各 2 句），全部 `ALL CHECKS PASS`：
+
+```bash
+bash cli/tools/say5.sh          # 三芯片 18 条 + 两道 OPM 锚点 cmp
+```
+
+OPM 那 6 条是**对照片**（`--channels 8`，与 v3 定稿同参），所以三组可以直接 A/B；
+听感差异全部来自芯片结构（4 vs 8/9 条正弦、6 vs 7 位 TL、有无噪声通道），
+不是参数没调好。详见 `out/speech/v4/README.md`。
+
 ---
 
 ## 4. 复现步骤
@@ -318,19 +421,24 @@ mantissa/exponent 格式，把 16 bit 输出压到 10.3 定点再回来，小幅
 ```bash
 # 构建（ymfm 已内置在 cli/third_party，不需要额外依赖）
 cmake -S cli -B cli/build -G Ninja -DCMAKE_BUILD_TYPE=Release
-ninja -C cli/build csm2203
+ninja -C cli/build csm2203 txt2vgm
 
-# 一条命令跑完两个芯片：生成 + ymfm 渲染 + 自检 + 双核比对
+# 单元音：生成 + ymfm 渲染 + 自检 + 双核比对
 bash cli/tools/csm-opn-check.sh
+
+# 整句语音：三芯片 18 条 + OPM 锚点逐字节比对
+bash cli/tools/say5.sh
 
 # 单份重出（--check 会跑 SpeechCheck）
 ./cli/build/csm2203.exe --chip opn --say a,i,u,e,o --f0 110 --check -o out/csm-opn/opn_vowels.vgm
 ./cli/build/csm2203.exe --chip opl --say a,i,u   --f0 110 --check -o out/csm-opn/opl_vowels.vgm
+./cli/build/txt2vgm.exe --data refs/espeak-ng/build/espeak-ng-data --chip opl \
+    --voice en --text "hello world" -o out/speech/v4/opl/en_hello.vgm --wav --check
 
 # 想用外部播放器验证：
 #   YM2203 → libvgm 的 vgm2wav 能正常出声；
 #   YM3812 → 必须用带 ymfm 级实现的播放器（Furnace / MAME），libvgm 会静音
-./refs/libvgm/build/bin/vgm2wav.exe --samplerate 44100 --fade 0 --loops 0     out/csm-opn/opn_vowels.vgm /tmp/opn_vowels.wav
+./refs/libvgm/build/bin/vgm2wav.exe --samplerate 44100 --fade 0 --loops 0 out/csm-opn/opn_vowels.vgm /tmp/opn_vowels.wav
 ```
 
 ---

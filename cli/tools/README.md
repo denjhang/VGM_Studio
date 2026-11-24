@@ -108,6 +108,16 @@ cli/tools/wav2vgm/
 | `shimmer_probe.c` | 离开谐波网格的幅度占比 |
 | `pops2.py` | 从 VGM 直接数"静音→可闻 / 可闻→静音"的 ≥19 dB 跳变；三颗芯片都认（0x5E/0x54/0x55），7 位 TL 的不可闻区间不计数 |
 
+## 语音回归脚本
+
+| 文件 | 作用 |
+|---|---|
+| `say4.sh` | OPM（YM2151）v3 演示全集：noise/csm/voices/speed/wordgap/channels/syllable，58 条，产物 `out/speech/v3/` |
+| `say5.sh` | **三芯片句子级回归**：同一批中/英/日 6 句 × `opm`/`opn`/`opl`，18 条全部 `--check`；并 `cmp` OPM 那组与 `out/speech/v3/recommended/ch8/`（锚点，逐字节） |
+| `csm-opn-check.sh` | `csm2203` 的单元音回归：YM2203/YM3812 生成 + ymfm 渲染 + `SpeechCheck` + `--crosscheck` 双核比对（含"OPL2 在 libvgm 下必须静音"的反向断言） |
+| `ab_speech.sh` | 历史版本（v1/v2/v3）A/B 对照表 |
+| `say3.sh` | 复现 v1/v2（`build_v1.sh` / `build_v2.sh` 编历史版本） |
+
 ## 其它
 
 | 工具 | 作用 |

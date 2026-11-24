@@ -37,6 +37,8 @@ out/**
 # csm2203 的应然值 CSV 只有几百行（不是 .json 那种大文件），
 # 它是 SpeechCheck 的基线，跟 .vgm 一起入库
 !out/csm-opn/*.csv
+# v4 三芯片对照的 CSV 是"寄存器应然值"，也是 OPM 锚点比对的旁证（共 364 KB）
+!out/speech/v4/**/*.csv
 # 回归脚本的中间产物
 out/csm-opn/_check/
 # 探针产物只是诊断中间件，不入库

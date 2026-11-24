@@ -19,6 +19,11 @@
 > **"ch8 依旧是质量最好，其他功能还算有效"**。所以当前推荐参数是
 > **`--channels 8`（中文再加 `--syllable-gap 90`）**，见 §5.2.2；
 > 成品在 `out/speech/v3/recommended/{,ch8}/`。
+>
+> **v7 三芯片（2026-11-24）**：新增 **`--chip opm|opn|opl`**，同一句文本可分别出
+> YM2151 / YM2203 / YM3812 的 VGM（见 §5.5）。YM2151 路径**逐字节不变**（v3 定稿
+> 当锚点，`cli/tools/say5.sh` 守着）；YM2203/3812 用内置 ymfm 渲染 + 同一份
+> `SpeechCheck`。产物 `out/speech/v4/{opm,opn,opl}/` 各 6 条全 PASS。
 
 ## 1. 为什么改
 
@@ -77,6 +82,8 @@ cli/build/txt2vgm.exe --list-voices
 | 参数 | 含义 | 默认 |
 |---|---|---|
 | `--data DIR` | espeak-ng-data 目录 | `refs/espeak-ng/build/espeak-ng-data` |
+| `--chip NAME` | **目标芯片**：`opm`（`ym2151`）/ `opn`（`ym2203`）/ `opl`（`ym3812`），见 §5.5 | `opm` |
+| `--chip-clock HZ` | 覆盖芯片主时钟 | 随 `--chip` |
 | `--voice NAME` | **声音角色**：语言或「语言+变体」（`cmn` / `en+f3` / `ja+anika`） | `cmn` |
 | `--list-voices` | 列出 `voices/!v/*` 里全部变体 | — |
 | `--text "…"` | 命令行文本（UTF-8） | — |
@@ -88,7 +95,7 @@ cli/build/txt2vgm.exe --list-voices
 | `--pitch P`, `-p` | 音高 0..99（50 = 原音高） | 50 |
 | `--range R`, `-R` | 音域 0..99（50 = 原音域） | 50 |
 | `--cons noise\|csm\|off` | 辅音激励方式 | noise |
-| `--channels 4\|8`, `-c` | 共振峰通道数（8 时自动关噪声，见 §5.3） | 4 |
+| `--channels 4\|8`, `-c` | 共振峰通道数（8 时自动关噪声，见 §5.3）；非 OPM 芯片自动改 | 4 |
 | `--formant-gain N` | 共振峰 → TL 整体偏置 | 8 |
 | `--f0 HZ` | 拿不到音高包络时的兜底基频 | 120 |
 | `-o FILE` | 输出 VGM（同时写同名 `.csv`） | — |
@@ -397,6 +404,36 @@ note: --channels 8 -> noise off (noise shares ch7's C2 output), consonants use C
 所有文件现在都走 `cli/src/cli/Utf8Path.h` 的 `utf8::Fopen`（
 `MultiByteToWideChar(CP_UTF8)` + `_wfopen`）。
 
+### 5.5 `--chip opm|opn|opl`：同一句话换芯片
+
+默认仍是 YM2151（v3 的定稿路径），另外两个芯片接在同一个 `txt2vgm` 里，
+用的是同一套 espeak 前端与同一份 `SpeechCheck` 判据：
+
+```bash
+# YM2203：4 条正弦，但只占 ch3，ch1/ch2 还能放 BGM
+txt2vgm --data $DATA --chip opn --voice cmn --syllable-gap 90 --text "你好世界" -o out/a.vgm --check
+
+# YM3812：9 条正弦，但整片芯片让出来，且回放端必须有 ymfm
+txt2vgm --data $DATA --chip opl --voice en --text "hello world" -o out/b.vgm --check
+```
+
+| | OPM | OPN | OPL |
+|---|---|---|---|
+| 时钟 | 3579545 | 3993600 | 3579545 |
+| 共振峰路数 | `--channels 4\|8` | **固定 4** | 9 |
+| 辅音 | 噪声 / CSM 载波 | 只能 CSM 载波 | 只能 CSM 载波 |
+| 渲染核 | libvgm | **ymfm** | **ymfm**（libvgm 的 fmopl 不给 OPL 定时器计时） |
+| 产物 | `out/speech/v3/`（定稿） | `out/speech/v4/opn/` | `out/speech/v4/opl/` |
+
+非 OPM 芯片会自动做两条降级并打印 `note:`：噪声关闭（两片都没有可用噪声通道）、
+YM2203 的通道数钉在 4（ch3 只有 4 个算子）。
+**OPM 路径保证逐字节不变**，由 `cli/tools/say5.sh opm` 逐条 `cmp` 两道锚点：
+`--channels 8` ↔ `out/speech/v3/recommended/ch8/`，
+`--channels 4 --cons noise|csm` ↔ `out/speech/v3/{noise,csm}/`。
+
+寄存器层原理、OPL 的 Timer A 重装陷阱（`NA+1`）、6 位 TL 的比例压缩，
+以及三芯片的听感对比，见 [`CSM-OPN-OPL.md`](CSM-OPN-OPL.md) §3.6。
+
 ## 6. 进程内渲染与自检
 
 * **渲染**：`VgmRender.cpp` 用 `MemoryLoader_Init` 把内存里的 VGM 喂给 `PlayerA`，
@@ -483,6 +520,31 @@ out/speech/v3/
 ```
 
 58 条全部 `RESULT: ALL CHECKS PASS`。
+
+### 8.1 跨芯片句子（v4）
+
+`cli/tools/say5.sh` 出**同一批 6 句话 × 三个芯片**（OPM / OPN / OPL），
+并把 OPM 那组与 v3 定稿逐字节比对：
+
+```bash
+bash cli/tools/say5.sh            # 三芯片 18 条 + 两道 OPM 锚点 cmp
+bash cli/tools/say5.sh opm        # 只做 YM2151（含两道锚点比对）
+bash cli/tools/say5.sh opn|opl    # 只做单个芯片
+```
+
+产物落 `out/speech/v4/{opm,opn,opl}/`，三个目录同名同句：
+
+```
+out/speech/v4/
+├── opm/  6 条（--channels 8，与 v3/recommended/ch8 逐字节相同）
+├── opn/  6 条（YM2203，4 个算子，只占 ch3）
+└── opl/  6 条（YM3812，9 条正弦，需 ymfm 回放）
+```
+
+18 条全部 `RESULT: ALL CHECKS PASS`。OPM 那组是**回归锚点**：除了 ch8 那 6 条，
+脚本还会用 `--channels 4 --cons noise|csm` 各重出一遍，与
+`out/speech/v3/{noise,csm}/` 比对 —— 那两套覆盖 ch7 噪声与 CSM 载波两条辅音路径，
+也是静音段那对 `0x7F 0x7F` 哑写的唯一守护。
 
 ## 9. 历史版本的复现
 

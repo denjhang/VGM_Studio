@@ -199,7 +199,7 @@ target_link_libraries(csm2203 PRIVATE speechcheck ymfmrender vgmrender)
 # 文本 → CSM VGM 的完整合成器（进程内音素化 + 进程内渲染 + 自检）
 add_executable(txt2vgm src/cli/txt2vgm.cpp)
 target_include_directories(txt2vgm PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src/cli)
-target_link_libraries(txt2vgm PRIVATE speechcheck vgmrender espeak_static ucd_static)
+target_link_libraries(txt2vgm PRIVATE speechcheck vgmrender ymfmrender espeak_static ucd_static)
 if(WIN32)
     target_link_libraries(txt2vgm PRIVATE kernel32 user32 gdi32 winspool shell32 ole32
         oleaut32 uuid comdlg32 advapi32)
@@ -219,7 +219,7 @@ add_executable(espk_dump src/cli/espk_dump.cpp)
 add_executable(phoneme2csm src/cli/txt2vgm.cpp)
 target_include_directories(phoneme2csm PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src/cli)
 target_compile_definitions(phoneme2csm PRIVATE TXT2VGM_COMPAT_NAME=1)
-target_link_libraries(phoneme2csm PRIVATE speechcheck vgmrender espeak_static ucd_static)
+target_link_libraries(phoneme2csm PRIVATE speechcheck vgmrender ymfmrender espeak_static ucd_static)
 if(WIN32)
     target_link_libraries(phoneme2csm PRIVATE kernel32 user32 gdi32 winspool shell32 ole32
         oleaut32 uuid comdlg32 advapi32)

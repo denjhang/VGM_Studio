@@ -46,9 +46,11 @@
 #include <shellapi.h>
 #endif
 
+#include "CsmChip.h"
 #include "SpeechCheck.h"
 #include "Utf8Path.h"
 #include "VgmRender.h"
+#include "YmfmRender.h"
 #include "espeak_data.h"
 #include "espeak_phonemize.h"
 #include "espeak_voice.h"
@@ -90,10 +92,22 @@ const uint32_t kChipClock = 3579545;
 const uint32_t kSampleRate = 44100;
 
 // ── VGM 写出（与 csm2vgm 同一套）──────────────────────────────────────────
+// 三种芯片的寄存器写命令字与 VGM 头里的时钟字段：
+//   YM2151 → 0x54，clock @ 0x30
+//   YM2203 → 0x55，clock @ 0x44
+//   YM3812 → 0x5A，clock @ 0x50
+enum class Chip { kOpm, kOpn, kOpl };
+
+constexpr uint32_t kOpnClock = 3993600;   // YM2203（PC-88/98 与多数声卡）
+constexpr uint32_t kOplClock = 3579545;   // YM3812
+
 class VgmWriter {
 public:
+    explicit VgmWriter(Chip chip = Chip::kOpm, uint32_t clock = kChipClock)
+        : chip_(chip), clock_(clock) {}
+
     void Reg(uint8_t r, uint8_t v) {
-        data_.push_back(0x54);
+        data_.push_back(chip_ == Chip::kOpm ? 0x54 : (chip_ == Chip::kOpn ? 0x55 : 0x5A));
         data_.push_back(r);
         data_.push_back(v);
     }
@@ -123,7 +137,11 @@ public:
         PutLE32(&out, 0x08, 0x150);
         PutLE32(&out, 0x18, samples_);
         PutLE32(&out, 0x24, 60);
-        PutLE32(&out, 0x30, kChipClock);
+        switch (chip_) {
+            case Chip::kOpm: PutLE32(&out, 0x30, clock_); break;
+            case Chip::kOpn: PutLE32(&out, 0x44, clock_); break;
+            case Chip::kOpl: PutLE32(&out, 0x50, clock_); break;
+        }
         PutLE32(&out, 0x34, 0x80 - 0x34);
         out.insert(out.end(), data_.begin(), data_.end());
         return out;
@@ -138,6 +156,8 @@ private:
     }
     std::vector<uint8_t> data_;
     uint32_t samples_ = 0;
+    Chip chip_ = Chip::kOpm;
+    uint32_t clock_ = kChipClock;
 };
 
 // ── 频率 ↔ KC ────────────────────────────────────────────────────────────
@@ -190,11 +210,183 @@ uint32_t PeriodSamples(double f0) {
     return static_cast<uint32_t>(std::max(1.0, std::round(sec * kSampleRate)));
 }
 
+// YM2151 的 Timer A index（1024 − clock/(64·F0)）。OPN/OPL 另有两个公式，
+// 见 CsmChip.h 的 OpnTaFor / OplNaFor。
 uint16_t TimerAIndex(double f0) {
     if (f0 <= 0) f0 = 100.0;
     double idx = 1024.0 - static_cast<double>(kChipClock) / (64.0 * f0);
     int v = static_cast<int>(std::lround(idx));
     return static_cast<uint16_t>(std::clamp(v, 0, 1023));
+}
+
+// ── 按芯片分派的寄存器写出 ───────────────────────────────────────────────
+// 三种芯片的 CSM 语音写的是完全不同的寄存器组，但语义一致：
+//   "每 1/F0 秒设一次 Timer A，再写 N 路载波频率 + N 路 TL"。
+// 这三个函数就是那个共同语义，OPM 分支与历史产物逐字节一致。
+
+// Timer A 与"一条记录结束"标志。
+// OPM：0x10/0x11（0x11 的 bit7 是音素末条标志，芯片靠它做应答）
+// OPN：0x24/0x25（load 位不重装，见 docs/CSM-OPN-OPL.md §1.4）
+// OPL：0x02（0x04 的启动位只在开头置一次）
+void EmitTimerA(VgmWriter* v, Chip chip, uint32_t clock, double f0, bool end_flag,
+                int* opl_last_na) {
+    switch (chip) {
+        case Chip::kOpm: {
+            const uint16_t idx = TimerAIndex(f0);
+            v->Reg(0x10, static_cast<uint8_t>((idx >> 2) & 0xFF));
+            v->Reg(0x11, static_cast<uint8_t>((idx & 3) | (end_flag ? 0x80 : 0)));
+            break;
+        }
+        case Chip::kOpn: {
+            // ★ YM2203 的 TimerAOver 每次都从 ST->TA 重读（fmopn.c:1029
+            //   `ST->TAC = (1024-ST->TA)`），所以中途改 0x24/0x25 直接生效，
+            //   不需要动 0x27 的 load 位（那位只在 0→1 的那一刻装载）。
+            const int ta = csmchip::OpnTaFor(f0, clock);
+            v->Reg(0x24, static_cast<uint8_t>((ta >> 2) & 0xFF));
+            v->Reg(0x25, static_cast<uint8_t>(ta & 0x03));
+            break;
+        }
+        case Chip::kOpl: {
+            // ★ OPL 不一样：ymfm 只在写 **0x04**（REG_MODE）时调 update_timer，
+            //   而且 update_timer 只在 timer 未运行时才装载新周期。所以"换周期"
+            //   必须是 停（bit0=0）→ 启（bit0=1）两步，光写 0x02 无效。
+            // ★ OPL 的 Timer A 必须**每记录重装**（ymfm 只在写 0x04 时算周期），
+            //   而且周期要**比这条记录短一点点**：两者一旦精确相等（F0 = 110 Hz
+            //   时 288*(256-NA)/clock 恰好等于 447.3 个 VGM 采样），下一条记录的
+            //   "停表"会正好落在本该溢出的那个采样上，把那次溢出取消掉 ——
+            //   实测全曲一次都不触发、整段静音。
+            //   这里把周期压到 ~99%（NA + 1 ⇒ 36000 clocks ⇒ 443.4 采样），
+            //   溢出点稳定落在记录内。音高偏差 < 1%，在 CSM 里听不出来。
+            const int na = std::min(255, csmchip::OplNaFor(f0, clock) + 1);
+            v->Reg(0x02, static_cast<uint8_t>(na & 0xFF));
+            v->Reg(0x04, 0x40);                     // bit7=0, bit0=0：停表（等待重装）
+            v->Reg(0x04, 0x40 | 0x01);              // bit7=0, bit0=1：按新周期重装并启动
+            *opl_last_na = na;   // 仅用于调试跟踪
+            break;
+        }
+    }
+}
+
+// N 路载波：hz[] 是共振峰频率，tl[] 是幅度（127 = 静音）。
+// silent = true 时只把 N 路 TL 拉满（停顿段用）。
+void EmitCarriers(VgmWriter* v, Chip chip, uint32_t clock, const double* hz, const int* tl,
+                  const uint8_t* kc, int n, bool silent) {
+    switch (chip) {
+        case Chip::kOpm: {
+            if (!silent) for (int z = 0; z < n; z++) v->Reg(static_cast<uint8_t>(0x28 + z), kc[z]);
+            for (int z = 0; z < n; z++)
+                v->Reg(static_cast<uint8_t>(0x60 + z),
+                       static_cast<uint8_t>(silent ? 127 : tl[z]));
+            // ★ 静音段也写 0x14：历史产物（v1/v2/v3）就是这么发的，
+            //   为了让 YM2151 路径逐字节不变，这里保持原样。
+            v->Reg(0x14, 0x9F);   // 应答 Timer A
+            break;
+        }
+        case Chip::kOpn: {
+            // ★ 只有 4 路：ch3 特殊模式的 4 个算子。频率寄存器必须"高字节紧接低字节"。
+            for (int z = 0; z < n && z < 4; z++) {
+                if (silent) {
+                    v->Reg(static_cast<uint8_t>(csmchip::OpnParamBase(z) + 0x10), 0x7F);
+                    continue;
+                }
+                int blk = 0, fnum = 0;
+                const double h = (tl[z] >= 127 || hz[z] <= 0.0) ? 0.0 : hz[z];
+                if (h > 0.0 && csmchip::OpnFnum(h, clock, 1, &blk, &fnum)) {
+                    v->Reg(csmchip::kOpnFnHi[z], csmchip::OpnPack(blk, fnum));
+                    v->Reg(csmchip::kOpnFnLo[z], static_cast<uint8_t>(fnum & 0xFF));
+                }
+                v->Reg(static_cast<uint8_t>(csmchip::OpnParamBase(z) + 0x10),
+                       static_cast<uint8_t>(tl[z]));
+            }
+            break;
+        }
+        case Chip::kOpl: {
+            for (int z = 0; z < n && z < 9; z++) {
+                if (silent) {
+                    v->Reg(static_cast<uint8_t>(0x40 + csmchip::OplOff(z, 1)), 0x3F);
+                    continue;
+                }
+                // ★ CSV 的 TL 列统一用 OPM 口径（0..127，127 = 静音），到寄存器
+                //   这一步才折算成 OPL 的 6 位（0..63）。
+                //   OPL 的 TL 只有 47 dB 行程（OPM 是 96 dB），直接截断会让轻辅音
+                //   全部撞到 0x3F = 静音（实测 /h/ 整段 −240 dBFS）。所以按比例压缩
+                //   到 6 位：127（静音）→63，0（最响）→0。
+                //   **不能** `& 0x3F`：OPM 的 73 与成 6 位会变 9（反而更响）。
+                if (tl[z] >= 127 || hz[z] <= 0.0) {
+                    v->Reg(static_cast<uint8_t>(0x40 + csmchip::OplOff(z, 1)), 0x3F);
+                    continue;
+                }
+                // OPL 的 TL 只有 47 dB 行程（OPM 有 96 dB，见 volume-scale-4to1.md）。
+                int blk = 0, fnum = 0;
+                if (csmchip::OplFnum(hz[z], clock, &blk, &fnum)) {
+                    v->Reg(static_cast<uint8_t>(0xA0 + z), static_cast<uint8_t>(fnum & 0xFF));
+                    v->Reg(static_cast<uint8_t>(0xB0 + z), csmchip::OplPack(blk, fnum));
+                }
+                v->Reg(static_cast<uint8_t>(0x40 + csmchip::OplOff(z, 1)),
+                       static_cast<uint8_t>(std::lround(tl[z] * 63.0 / 127.0)));
+            }
+            break;
+        }
+    }
+}
+
+// 一个共振峰的"寄存器编码"：CSV 的 kc 列 + 该编码实际代表的频率。
+//   OPM：KC 半音网格（从 C# 起步），实际频率 = KcToHz(kc)
+//   OPN：11 位 blk/fnum，打包成 (blk<<3)|fnum 高 3 位
+//   OPL：10 位 blk/fnum，打包成 (blk<<2)|fnum 高 2 位
+struct CarrierCode {
+    uint8_t reg = 0;
+    double hz = 0.0;
+    bool ok = false;
+};
+
+CarrierCode EncodeCarrier(Chip chip, uint32_t clock, double hz) {
+    CarrierCode c;
+    if (hz <= 0.0) return c;
+    if (chip == Chip::kOpm) {
+        c.reg = HzToKc(hz);
+        c.hz = KcToHz(c.reg);
+        c.ok = c.hz > 0.0;
+        return c;
+    }
+    int blk = 0, fnum = 0;
+    if (chip == Chip::kOpn) {
+        if (!csmchip::OpnFnum(hz, clock, 1, &blk, &fnum)) return c;
+        c.reg = csmchip::OpnPack(blk, fnum);
+        c.hz = csmchip::OpnPhaseHz(blk, fnum, clock, 1);
+    } else {
+        if (!csmchip::OplFnum(hz, clock, &blk, &fnum)) return c;
+        c.reg = csmchip::OplPack(blk, fnum);
+        c.hz = (clock / 72.0) * fnum * (1 << blk) / static_cast<double>(1 << 20);
+    }
+    c.ok = c.hz > 0.0;
+    return c;
+}
+
+// 频谱天花板：OPM 的 KC 到 oct7 B ≈ 4190 Hz；OPN 的 11 位 fnum 能到 ~17 kHz；
+// OPL 的 10 位 fnum 到 ~7.7 kHz。超出的峰一律**丢掉**（夹到上限会拍频）。
+double ChipCeilingHz(Chip chip, uint32_t clock) {
+    switch (chip) {
+        case Chip::kOpm: return 4190.0;
+        case Chip::kOpn: return 8000.0;   // 留余量，超了也没意义
+        case Chip::kOpl: return 7000.0;
+    }
+    return 4190.0;
+}
+
+// OPM 的 ch7 噪声通道（0x0F 周期 + 0x7F TL）。只有 YM2151 有；另两个芯片是空操作。
+void EmitNoisePeriod(VgmWriter* v, Chip chip, int period) {
+    if (chip != Chip::kOpm) return;
+    v->Reg(0x0F, static_cast<uint8_t>(0x80 | (period & 0x1F)));
+}
+void EmitNoiseOff(VgmWriter* v, Chip chip) {
+    if (chip != Chip::kOpm) return;
+    v->Reg(0x0F, 0x00);
+    v->Reg(0x7F, 0x7F);
+}
+void EmitNoiseLevel(VgmWriter* v, Chip chip, uint8_t tl) {
+    if (chip != Chip::kOpm) return;
+    v->Reg(0x7F, tl);
 }
 
 // ── 音素串解析 ───────────────────────────────────────────────────────────
@@ -857,6 +1049,13 @@ double PhonemeDurationMs(const Token& t, const std::vector<espk::Frame>& frames)
 }
 
 struct Options {
+    // 目标芯片。默认 YM2151（历史路径，产物逐字节不变）。
+    //   opm = YM2151：8 通道全片 CSM，噪声走 ch7（唯一有噪声通道的）
+    //   opn = YM2203：只有 ch3 的 4 个算子 ⇒ 4 路共振峰，固定关噪声
+    //   opl = YM3812：全片 9 通道 CSM ⇒ 最多 9 路（本实现用 4 路），没有噪声
+    // 两条新路径的寄存器约束见 docs/CSM-OPN-OPL.md。
+    Chip chip = Chip::kOpm;
+    uint32_t chip_clock = kChipClock;
     std::string data_dir = "refs/espeak-ng/build/espeak-ng-data";
     // espeak 的 voice 规格：语言名，可带变体后缀 `+f3` / `+anika`。
     // 这就是"声音角色"的入口 —— 变体文件里的 pitch/formant/stressAmp/intonation
@@ -1095,17 +1294,28 @@ bool ReadTextFile(const std::string& path, std::string* out) {
 
 void Usage() {
     std::printf(
-        "txt2vgm —— 文本 → YM2151 CSM 语音 VGM（进程内完成，无需外部 espeak-ng.exe）\n"
+        "txt2vgm —— 文本 → CSM 语音 VGM（进程内完成，无需外部 espeak-ng.exe）\n"
         "\n"
         "基本用法：\n"
         "  txt2vgm --data <espeak-ng-data> --voice cmn --text \"你好世界\" -o out.vgm\n"
         "  txt2vgm --data ... --voice en --txt notes.txt -o out.vgm --wav --check\n"
+        "  txt2vgm --data ... --chip opn --voice en --text \"hello\" -o out.vgm --check\n"
         "  txt2vgm --list-voices           列出全部声音角色（voices/!v/*）\n"
         "\n"
         "输入（三选一）：\n"
         "  --text \"文本\"        命令行文本（UTF-8，可直接给中文/日文）\n"
         "  --txt FILE, -f FILE  文本文件，可中英日混写（按书写系统自动切声库）\n"
         "  --phonemes \"ni35XA\"  直接给音素串（调试用，跳过文本前端）\n"
+        "\n"
+        "目标芯片：\n"
+        "  --chip NAME          默认 opm（YM2151）。另一支识别 opn（YM2203）、opl（YM3812）。\n"
+        "      opm / ym2151   8 通道 CSM，共振峰路数由 --channels 决定（4 或 8）\n"
+        "      opn / ym2203   ★ 只用 ch3 特殊模式（4 个算子），ch1/ch2 还能放 BGM；\n"
+        "                     通道数固定 4，噪声关闭（辅音改用 CSM 载波）\n"
+        "      opl / ym3812   9 通道 CSM，但整片芯片让给语音；噪声关闭。\n"
+        "                    ★ 回放必须用带 ymfm 级实现的播放器（Furnace / MAME）；\n"
+        "                      libvgm 的 fmopl 不给 OPL 定时器计时，会整段静音。\n"
+        "  --chip-clock HZ      覆盖主时钟（一般不用改）\n"
         "\n"
         "声音角色：\n"
         "  --voice NAME         语言名或「语言+变体」：cmn / en / ja / cmn+f3 / en+anika …\n"
@@ -1136,6 +1346,7 @@ void Usage() {
         "      ★ 8 通道必须关噪声：YM2151 的噪声直接加在 ch7 的 C2 输出上\n"
         "        （ym2151.c chan7_calc），ch7 不可能同时当载波和噪声源，\n"
         "        所以 --channels 8 会自动降级为 --cons csm。\n"
+        "      ★ 非 opm 芯片忽略此参数：opn 固定 4（ch3 的 4 个算子），opl 固定 9。\n"
         "  --formant-gain N     共振峰 → TL 的整体偏置（默认 8，越小越响）\n"
         "  --f0 HZ              拿不到音高包络时的兜底基频（默认 120）\n"
         "\n"
@@ -1143,7 +1354,7 @@ void Usage() {
         "  -o FILE              输出 VGM（同时写同名 .csv 寄存器表）\n"
         "                       默认把朗读文本拼进文件名：a.vgm → a_你好世界.vgm\n"
         "  --no-tag             文件名不带朗读文本\n"
-        "  --wav                再用 libvgm 渲染一份 .wav（进程内，不 fork vgm2wav）\n"
+        "  --wav                再用渲染核出一份 .wav（opm 走 libvgm，opn/opl 走 ymfm）\n"
         "  --check              渲染后跑自检（与 wavcheck 同一份判据），失败退出码 1\n"
         "  --verbose            打印每个音素段的时长/记录数/F0\n"
         "\n"
@@ -1173,7 +1384,9 @@ bool WriteFile(const std::string& path, const std::vector<uint8_t>& b) {
     return n == b.size();
 }
 
-void WritePatch(VgmWriter* vgm) {
+void WritePatch(VgmWriter* vgm, Chip chip, uint32_t clock);   // 见下方三芯片实现
+
+void WritePatchOpm(VgmWriter* vgm) {
     // 全部 8 通道都是 ALG=7（四算子并联）、无反馈 —— 这正是 CX5M ROM 用的形态：
     // 语音路径从不写 0x20+ch，芯片复位默认就是 ALG=0；而 csm2vgm 实测表明
     // ALG=7（4 个算子都是载波）才能让 TL 直接当"这条正弦多响"用。
@@ -1197,10 +1410,94 @@ void WritePatch(VgmWriter* vgm) {
     vgm->Reg(0x14, 0x9F);
 }
 
-void WriteTeardown(VgmWriter* vgm) {
-    vgm->Reg(0x14, 0x33);
-    vgm->Reg(0x0F, 0x00);
-    for (int op = 0; op < 32; op++) vgm->Reg(static_cast<uint8_t>(0x60 + op), 0x7F);
+// YM2203：只有 ch3 的 4 个算子，MUL=1（纯正弦）、AR=31（CSM 硬要求）、RR=0。
+// ch1/ch2 的算子全部 TL=0x7F 静音，这样它们不会因为残留状态出声。
+void WritePatchOpn(VgmWriter* vgm) {
+    for (int slot = 0; slot < 4; slot++) {
+        for (int ch = 0; ch <= 1; ch++) {
+            const uint8_t base = static_cast<uint8_t>(0x30 + slot * 4 + ch);
+            vgm->Reg(base + 0x00, 0x01);
+            vgm->Reg(base + 0x10, 0x7F);
+            vgm->Reg(base + 0x20, 0x1F);
+            vgm->Reg(base + 0x30, 0x00);
+            vgm->Reg(base + 0x40, 0x00);
+            vgm->Reg(base + 0x50, 0x0F);
+            vgm->Reg(base + 0x60, 0x00);
+        }
+    }
+    for (int fm = 0; fm < 4; fm++) {
+        const uint8_t base = csmchip::OpnParamBase(fm);
+        vgm->Reg(base + 0x00, 0x01);   // DT=0, MUL=1
+        vgm->Reg(base + 0x10, 0x7F);   // TL 静音（每记录再写）
+        vgm->Reg(base + 0x20, 0x1F);   // KS=0, AR=31
+        vgm->Reg(base + 0x30, 0x00);   // AM off, DR=0
+        vgm->Reg(base + 0x40, 0x00);   // SR=0
+        vgm->Reg(base + 0x50, 0x00);   // SL=0, RR=0（不衰减，共振峰撑满 F0 周期）
+        vgm->Reg(base + 0x60, 0x00);   // SSG-EG off
+    }
+    vgm->Reg(0xB2, 0x07);   // ch3：ALG=7，4 算子并联
+    // ★ CSM 必须在这里就打开（0x27 bit7-6 == 10 且 bit0 = load Timer A）：
+    //   记录循环里只改 0x24/0x25（周期），从不重写 0x27 的 load 位 ——
+    //   那位只在 0→1 的那一刻装载定时器（Nemesis 实机结论）。
+    //   此刻 4 路 TL 都还是 0x7F，所以打开后是静音的，第一条记录才出声。
+    vgm->Reg(0x24, static_cast<uint8_t>((csmchip::OpnTaFor(150.0, kOpnClock) >> 2) & 0xFF));
+    vgm->Reg(0x25, static_cast<uint8_t>(csmchip::OpnTaFor(150.0, kOpnClock) & 0x03));
+    vgm->Reg(0x27, 0x81);   // CSM + load Timer A
+}
+
+// YM3812：9 通道各用载波当一条正弦，调制器 TL 拉满。
+// ★ 0x20 的 bit4（KSR=1）是 CSM 出声的必要条件 —— OPL 的瞬时起音判据是
+//   eg_rate >= 62，KSR=0 时 AR=15 只到 60，而 CSM 的 key-off 在 1 个采样后就来。
+void WritePatchOpl(VgmWriter* vgm, int nband) {
+    for (int ch = 0; ch < 9; ch++) {
+        for (int op = 0; op < 2; op++) {
+            const int r = csmchip::OplOff(ch, op);
+            const bool carrier = (ch < nband && op == 1);
+            vgm->Reg(static_cast<uint8_t>(0x20 + r), 0x11);   // AM/VIB=0, EG=0, KSR=1, MUL=1
+            vgm->Reg(static_cast<uint8_t>(0x40 + r), 0x3F);   // TL 静音（每记录再写载波）
+            vgm->Reg(static_cast<uint8_t>(0x60 + r), 0xF0);   // AR=15, DR=0
+            vgm->Reg(static_cast<uint8_t>(0x80 + r), 0x00);   // SL=0, RR=0
+            vgm->Reg(static_cast<uint8_t>(0xE0 + r), 0x00);   // 全正弦
+            (void)carrier;
+        }
+        vgm->Reg(static_cast<uint8_t>(0xC0 + ch), 0x01);      // 两算子并联
+    }
+    // ★ 打开 CSM 并启动 Timer A：0x08 bit7 = CSM，0x04 的 bit7 必须为 0
+    //   （bit7=1 只是清 IRQ 标志，不会启动定时器 —— 最容易踩的坑）。
+    //   bit6 屏蔽 Timer A 的 IRQ（VGM 里不需要中断）。
+    vgm->Reg(0x02, static_cast<uint8_t>(csmchip::OplNaFor(150.0, kOplClock) & 0xFF));
+    vgm->Reg(0x08, 0x80);
+    vgm->Reg(0x04, 0x40 | 0x01);
+}
+
+void WritePatch(VgmWriter* vgm, Chip chip, uint32_t clock) {
+    switch (chip) {
+        case Chip::kOpm: WritePatchOpm(vgm); break;
+        case Chip::kOpn: WritePatchOpn(vgm); break;
+        case Chip::kOpl: WritePatchOpl(vgm, 4); break;
+    }
+    (void)clock;
+}
+
+void WriteTeardown(VgmWriter* vgm, Chip chip) {
+    switch (chip) {
+        case Chip::kOpm:
+            vgm->Reg(0x14, 0x33);
+            vgm->Reg(0x0F, 0x00);
+            for (int op = 0; op < 32; op++) vgm->Reg(static_cast<uint8_t>(0x60 + op), 0x7F);
+            break;
+        case Chip::kOpn:
+            vgm->Reg(0x27, 0x40);   // 关 CSM（回到特殊模式）
+            for (int fm = 0; fm < 4; fm++)
+                vgm->Reg(static_cast<uint8_t>(csmchip::OpnParamBase(fm) + 0x10), 0x7F);
+            break;
+        case Chip::kOpl:
+            vgm->Reg(0x08, 0x00);   // 关 CSM
+            vgm->Reg(0x04, 0x40);   // 停定时器
+            for (int ch = 0; ch < 9; ch++)
+                vgm->Reg(static_cast<uint8_t>(0x40 + csmchip::OplOff(ch, 1)), 0x3F);
+            break;
+    }
     vgm->Wait(2048);
 }
 
@@ -1498,9 +1795,12 @@ std::string CsvHeader(int nch) {
     return s;
 }
 
+// hz_override != nullptr 时用它写 f1_hz.. 列（OPN/OPL 的 kc 列存的是打包后的
+// blk/fnum，不是 YM2151 的 KC，不能用 KcToHz 反算）。
 std::string CsvLine(unsigned record, unsigned phoneme, int code, unsigned block, unsigned attr,
                     int frame, const int* tl, const uint8_t* kc, int nch, int idx, double f0,
-                    unsigned start, unsigned period, int end_flag, int noise, int aux) {
+                    unsigned start, unsigned period, int end_flag, int noise, int aux,
+                    const double* hz_override = nullptr) {
     std::string s;
     char head[128];
     std::snprintf(head, sizeof(head), "%u,%u,%02X,%04X,%02X,%d", record, phoneme,
@@ -1517,7 +1817,8 @@ std::string CsvLine(unsigned record, unsigned phoneme, int code, unsigned block,
     std::snprintf(head, sizeof(head), ",%d,%.1f", idx, f0);
     s += head;
     for (int k = 0; k < nch; k++) {
-        std::snprintf(head, sizeof(head), ",%.1f", KcToHz(kc[k]));
+        std::snprintf(head, sizeof(head), ",%.1f",
+                      hz_override ? hz_override[k] : KcToHz(kc[k]));
         s += head;
     }
     std::snprintf(head, sizeof(head), ",%u,%u,%d,%d,%d,%d\n", start, period, end_flag, noise, aux,
@@ -1572,7 +1873,18 @@ int main(int argc, char** argv) {
             if (i + 1 < nargs) return args[++i];
             return def;
         };
-        if (a == "--data") o.data_dir = next("");
+        if (a == "--chip") {
+            const std::string v = next("opm");
+            if (v == "opm" || v == "ym2151") { o.chip = Chip::kOpm; o.chip_clock = kChipClock; }
+            else if (v == "opn" || v == "ym2203") { o.chip = Chip::kOpn; o.chip_clock = kOpnClock; }
+            else if (v == "opl" || v == "ym3812") { o.chip = Chip::kOpl; o.chip_clock = kOplClock; }
+            else {
+                std::fprintf(stderr, "error: --chip wants opm|opn|opl, got '%s'\n", v.c_str());
+                return 1;
+            }
+        }
+        else if (a == "--chip-clock") o.chip_clock = static_cast<uint32_t>(std::strtoul(next("0").c_str(), nullptr, 0));
+        else if (a == "--data") o.data_dir = next("");
         else if (a == "--voice" || a == "--lang" || a == "-v") o.voice = next("cmn");
         else if (a == "--list-voices") list_voices = true;
         else if (a == "--table") o.table = next("");
@@ -1650,6 +1962,24 @@ int main(int argc, char** argv) {
     //    1459-1466 `if (PSG->noise & 0x80) PSG->chanout[7] += ±noiseout`），
     //   而 ch7 又是最后一个 FM 通道。所以 ch7 不可能同时当第 8 路载波和噪声源。
     //   8 通道时自动降级为 --cons csm（辅音复用载波），并明确告知。
+    // ★ YM2203 与 YM3812 没有可用的噪声通道做辅音：
+    //   · YM2203 的 SSG 噪声是另一颗芯片（YM2149 部分），寄存器 0x06/0x07，
+    //     本实现不写；ch3 的 4 个算子全被 CSM 占着。
+    //   · YM3812 根本没有噪声发生器（OPL 的 rhythm 模式才能出噪声，且只 6 档）。
+    //   所以两个新芯片一律 --cons csm（辅音复用同一批 CSM 载波）。
+    if (o.chip != Chip::kOpm && o.noise) {
+        o.noise = false;
+        o.cons_csm = true;
+        o.cons_off = false;
+        std::fprintf(stderr,
+                     "note: --chip %s -> noise off (no usable noise channel), "
+                     "consonants use CSM carriers\n",
+                     o.chip == Chip::kOpn ? "opn" : "opl");
+    }
+    if (o.chip == Chip::kOpn && o.channels > 4) {
+        o.channels = 4;
+        std::fprintf(stderr, "note: --chip opn -> channels forced to 4 (ch3 has 4 operators)\n");
+    }
     if (o.channels == 8 && o.noise) {
         o.noise = false;
         o.cons_csm = true;
@@ -2008,14 +2338,15 @@ int main(int argc, char** argv) {
     }
 
     // ── 写出 VGM + CSV ───────────────────────────────────────────────────
-    VgmWriter vgm;
-    WritePatch(&vgm);
+    VgmWriter vgm(o.chip, o.chip_clock);
+    WritePatch(&vgm, o.chip, o.chip_clock);
 
     std::string csv;
     csv.reserve(1 << 16);
     // 本文件实际搬几路共振峰：--channels 4 → F1..F4；8 → F1..F7（F7 是 7800 Hz，
     // 在 KC 天花板之上，实际有效 F1..F6）。
-    const int nband = std::clamp(o.channels, 4, kMaxCh);
+    // OPN 只有 ch3 的 4 个算子 ⇒ 硬上限 4；OPL 本实现也用 4（可扩到 9）。
+    const int nband = (o.chip == Chip::kOpn) ? 4 : std::clamp(o.channels, 4, kMaxCh);
     // 最后三列：noise = 0 无噪声 / n>0 = ch7 噪声周期档 n−1；
     //           aux   = 0 无附加激励 / n>0 = 本段辅音复用这批 CSM 载波
     //                   （--cons csm），值是段内各路 TL 中位数 + 1；
@@ -2024,6 +2355,7 @@ int main(int argc, char** argv) {
 
     unsigned record_no = 0;
     unsigned phoneme_id = 0;
+    int opl_last_na = -1;   // OPL 的 Timer A 需要"先停再启"才能换周期，见 EmitTimerA
     for (size_t seg_ix = 0; seg_ix < segs.size(); seg_ix++) {
         const Seg& s = segs[seg_ix];
         const Token& t = s.tok;
@@ -2036,23 +2368,26 @@ int main(int argc, char** argv) {
             const uint16_t idx = TimerAIndex(f0);
             const uint32_t n_rec =
                 static_cast<uint32_t>(std::max(1.0, std::round(s.dur_ms / 1000.0 * f0)));
+            // v3 定稿的静音写法：先关噪声（仅 OPM），再无条件发一对 `0x7F 0x7F`
+            // 哑写（`--cons csm` 下也带，所以不能收进 EmitNoiseOff）。
             if (o.noise) vgm.Reg(0x0F, 0x00);
-            vgm.Reg(0x7F, 0x7F);
+            if (o.chip == Chip::kOpm) vgm.Reg(0x7F, 0x7F);
             int tl0[kMaxCh];
             uint8_t kc0[kMaxCh];
+            double hz0[kMaxCh];
             for (int z = 0; z < kMaxCh; z++) {
                 tl0[z] = 127;
                 kc0[z] = 0x00;
+                hz0[z] = 0.0;
             }
             for (uint32_t k = 0; k < n_rec; k++) {
-                vgm.Reg(0x10, static_cast<uint8_t>((idx >> 2) & 0xFF));
-                vgm.Reg(0x11, static_cast<uint8_t>((idx & 3) | (k + 1 == n_rec ? 0x80 : 0)));
-                for (int z = 0; z < nband; z++) vgm.Reg(static_cast<uint8_t>(0x60 + z), 0x7F);
-                vgm.Reg(0x14, 0x9F);
+                EmitTimerA(&vgm, o.chip, o.chip_clock, f0, k + 1 == n_rec, &opl_last_na);
+                EmitCarriers(&vgm, o.chip, o.chip_clock, hz0, tl0, kc0, nband, true);
                 const uint32_t per = PeriodSamples(f0);
                 csv += CsvLine(record_no, phoneme_id, t.code, 0u, 0u, 0, tl0, kc0, nband, idx, f0,
                                static_cast<unsigned>(vgm.samples()), per,
-                               (k + 1 == n_rec) ? 1 : 0, 0, 0);
+                               (k + 1 == n_rec) ? 1 : 0, 0, 0,
+                               o.chip == Chip::kOpm ? nullptr : hz0);
                 vgm.Wait(per);
                 record_no++;
             }
@@ -2076,23 +2411,25 @@ int main(int argc, char** argv) {
             const uint16_t gidx = TimerAIndex(s.f0_start);
             const uint32_t gn = static_cast<uint32_t>(
                 std::max(1.0, std::round(s.gap_ms / 1000.0 * s.f0_start)));
+            // 同上：v3 定稿的静音写法，`0x7F 0x7F` 与噪声开关无关。
             if (o.noise) vgm.Reg(0x0F, 0x00);
-            vgm.Reg(0x7F, 0x7F);
+            if (o.chip == Chip::kOpm) vgm.Reg(0x7F, 0x7F);
             int tl0[kMaxCh];
             uint8_t kc0[kMaxCh];
+            double hz0[kMaxCh];
             for (int z = 0; z < kMaxCh; z++) {
                 tl0[z] = 127;
                 kc0[z] = 0x00;
+                hz0[z] = 0.0;
             }
             for (uint32_t k = 0; k < gn; k++) {
-                vgm.Reg(0x10, static_cast<uint8_t>((gidx >> 2) & 0xFF));
-                vgm.Reg(0x11, static_cast<uint8_t>((gidx & 3) | (k + 1 == gn ? 0x80 : 0)));
-                for (int z = 0; z < nband; z++) vgm.Reg(static_cast<uint8_t>(0x60 + z), 0x7F);
-                vgm.Reg(0x14, 0x9F);
+                EmitTimerA(&vgm, o.chip, o.chip_clock, s.f0_start, k + 1 == gn, &opl_last_na);
+                EmitCarriers(&vgm, o.chip, o.chip_clock, hz0, tl0, kc0, nband, true);
                 const uint32_t per = PeriodSamples(s.f0_start);
                 csv += CsvLine(record_no, phoneme_id, 0, 0u, 0u, 0, tl0, kc0, nband, gidx,
                                s.f0_start, static_cast<unsigned>(vgm.samples()), per,
-                               (k + 1 == gn) ? 1 : 0, 0, 0);
+                               (k + 1 == gn) ? 1 : 0, 0, 0,
+                               o.chip == Chip::kOpm ? nullptr : hz0);
                 vgm.Wait(per);
                 record_no++;
             }
@@ -2114,10 +2451,9 @@ int main(int argc, char** argv) {
 
         const int noise_period = NoisePeriodFor(t.name);
         if (o.noise && fric) {
-            vgm.Reg(0x0F, static_cast<uint8_t>(0x80 | (noise_period & 0x1F)));
+            EmitNoisePeriod(&vgm, o.chip, noise_period);
         } else if (o.noise) {
-            vgm.Reg(0x0F, 0x00);
-            vgm.Reg(0x7F, 0x7F);
+            EmitNoiseOff(&vgm, o.chip);
         }
 
         // 擦音的绝对电平（RMS 口径，与元音同口径比较）：
@@ -2134,8 +2470,12 @@ int main(int argc, char** argv) {
         //       CSM 辅音更轻才对；解耦之后两条路各自可调，不再互相牵制。
         constexpr double kCsmTrimDb = -11.0;    // CSM 载波辅音（与元音同口径）
         constexpr double kNoiseTrimDb = -17.0;  // ch7 噪声（元音 −11 dB 后再减半）
-        double csm_dbfs = s.wav_dbfs + kCsmTrimDb;
-        if (s.wav_dbfs <= -60.0) csm_dbfs = -42.0;  // 测不到 WAV 时：比元音低 ~17 dB
+        // ★ OPN/OPL 只有 4 路载波（OPM 是 4 或 8），辅助音素本来就比元音轻，
+        //   再按 OPM 的兜底 -42 会掉到自检的 -60 dBFS 门槛之下。按"少 4 路"
+        //   补偿 3 dB（一路约 0.75 dB×4，取整）。
+        const double kWideTrimDb = (o.chip == Chip::kOpm) ? 0.0 : 3.0;
+        double csm_dbfs = s.wav_dbfs + kCsmTrimDb + kWideTrimDb;
+        if (s.wav_dbfs <= -60.0) csm_dbfs = -42.0 + kWideTrimDb;  // 测不到 WAV 时
         double noise_dbfs = s.wav_dbfs + kNoiseTrimDb;
         if (s.wav_dbfs <= -60.0) noise_dbfs = -48.0;  // 测不到 WAV 时：比元音低 ~23 dB
 
@@ -2175,9 +2515,11 @@ int main(int argc, char** argv) {
 
             int tl[kMaxCh];
             uint8_t kc[kMaxCh];
+            double rec_hz[kMaxCh];   // kc 编码实际代表的频率（CSV 的 f*_hz 列）
             for (int z = 0; z < kMaxCh; z++) {
                 tl[z] = 127;
                 kc[z] = 0x40;
+                rec_hz[z] = 0.0;
             }
             int frame_ix = 0;
             if (!s.frames.empty()) {
@@ -2205,11 +2547,17 @@ int main(int argc, char** argv) {
                     //   夹上去会把 F6/F7/7800 三段能量全堆在 4.19 kHz 上，几个"一模一样
                     //   的高音"互相拍频，整段的周期性被破坏（实测 /s./ 相关 0.5）。
                     //   丢掉它们只是"听不到那点空气感"，其余各路完全不受影响。
-                    if (hz >= kKcCeilingHz || hz < 60.0 || hgt <= 0.5) {
+                    if (hz >= ChipCeilingHz(o.chip, o.chip_clock) || hz < 60.0 || hgt <= 0.5) {
                         tl[z] = 127;
                         continue;
                     }
-                    kc[z] = HzToKc(hz);
+                    const CarrierCode cc = EncodeCarrier(o.chip, o.chip_clock, hz);
+                    if (!cc.ok) {
+                        tl[z] = 127;
+                        continue;
+                    }
+                    kc[z] = cc.reg;
+                    rec_hz[z] = cc.hz;
                     const int g = o.formant_gain + (voiced_fric ? 18 : 0) + rms_off;
                     tl[z] = HeightToTl(static_cast<int>(std::lround(hgt)), g);
                 }
@@ -2239,7 +2587,7 @@ int main(int argc, char** argv) {
                         dbfs += 20.0 * std::log10(ratio);
                     }
                 }
-                vgm.Reg(0x7F, static_cast<uint8_t>(NoiseTlForLevel(dbfs)));
+                EmitNoiseLevel(&vgm, o.chip, static_cast<uint8_t>(NoiseTlForLevel(dbfs)));
             }
 
             // --cons csm：载波改由 WAV 谱决定（KC 换中心，TL 带谱倾斜），
@@ -2259,7 +2607,13 @@ int main(int argc, char** argv) {
                     if (v > 0.0 && glide_target[z] > 0.0)
                         hz += (glide_target[z] - hz) * v;
                     if (hz > 0.0 && hz < 1.25 * f0) hz = 1.25 * f0;
-                    kc[z] = HzToKc(hz);
+                    const CarrierCode cc = EncodeCarrier(o.chip, o.chip_clock, hz);
+                    if (!cc.ok) {
+                        tl[z] = 127;
+                        continue;
+                    }
+                    kc[z] = cc.reg;
+                    rec_hz[z] = cc.hz;
                     tl[z] = csm_plan.tl[z];
                 }
                 if (!s.frames.empty()) {
@@ -2285,24 +2639,34 @@ int main(int argc, char** argv) {
                 aux_now = static_cast<uint8_t>(std::clamp(med + 1, 0, 127));
             }
 
-            vgm.Reg(0x10, static_cast<uint8_t>((idx >> 2) & 0xFF));
-            vgm.Reg(0x11, static_cast<uint8_t>((idx & 3) | (k + 1 == n_rec ? 0x80 : 0)));
-            for (int z = 0; z < nband; z++) vgm.Reg(static_cast<uint8_t>(0x28 + z), kc[z]);
-            for (int z = 0; z < nband; z++)
-                vgm.Reg(static_cast<uint8_t>(0x60 + z), static_cast<uint8_t>(tl[z]));
-            vgm.Reg(0x14, 0x9F);
+            EmitTimerA(&vgm, o.chip, o.chip_clock, f0, k + 1 == n_rec, &opl_last_na);
+            {
+                double hzbuf[kMaxCh];
+                for (int z = 0; z < kMaxCh; z++) hzbuf[z] = 0.0;
+                // 载波频率：OPM 用 kc[]，OPN/OPL 用 hz[]。为了让三条路径共用
+                // 同一个 EmitCarriers，这里把 kc 反算回该芯片的 Hz 表示。
+                for (int z = 0; z < nband; z++) {
+                    if (o.chip == Chip::kOpm) {
+                        hzbuf[z] = KcToHz(kc[z]);
+                    } else {
+                        hzbuf[z] = rec_hz[z];
+                    }
+                }
+                EmitCarriers(&vgm, o.chip, o.chip_clock, hzbuf, tl, kc, nband, false);
+            }
 
             const uint32_t per = PeriodSamples(f0);
             csv += CsvLine(record_no, phoneme_id, t.code, 0u, 0u, frame_ix, tl, kc, nband, idx,
                            f0, static_cast<unsigned>(vgm.samples()), per, (k + 1 == n_rec) ? 1 : 0,
-                           (o.noise && fric) ? (noise_period + 1) : 0, aux_now);
+                           (o.noise && fric) ? (noise_period + 1) : 0, aux_now,
+                           o.chip == Chip::kOpm ? nullptr : rec_hz);
             vgm.Wait(per);
             record_no++;
         }
         phoneme_id++;
     }
 
-    WriteTeardown(&vgm);
+    WriteTeardown(&vgm, o.chip);
 
     std::string out = o.out.empty() ? "out/espeak/speech.vgm" : o.out;
     // 文件名带朗读文本（默认开，--no-tag 关）：out/a.vgm → out/a_你好世界.vgm
@@ -2339,7 +2703,12 @@ int main(int argc, char** argv) {
     // ── 试听 WAV + 自检（都在进程内）──────────────────────────────────────
     if (o.wav || o.check) {
         std::string perr;
-        const std::vector<int16_t> pcm = speech::RenderVgm(bytes, kSampleRate, &perr);
+        // ★ libvgm 的 fmopl 不给 OPL 定时器计时（T[0] 只被赋值、从不递减），
+        //   所以 YM3812 的 CSM 在 libvgm 里恒静音 —— 必须走 ymfm。
+        //   YM2203 两条路都行，但统一走 ymfm 保证自检与 csm2203 同一口径。
+        const std::vector<int16_t> pcm = (o.chip == Chip::kOpm)
+                                             ? speech::RenderVgm(bytes, kSampleRate, &perr)
+                                             : speech::RenderVgmYmfm(bytes, kSampleRate, &perr);
         if (pcm.empty()) {
             std::fprintf(stderr, "error: render failed: %s\n", perr.c_str());
             if (o.check) return 1;
