@@ -129,6 +129,12 @@ cli/tools/wav2vgm/
 | `ab_speech.sh` | 历史版本（v1/v2/v3）A/B 对照表 |
 | `say3.sh` | 复现 v1/v2（`build_v1.sh` / `build_v2.sh` 编历史版本） |
 
+## CSM 芯片能力探针
+
+| 目录/文件 | 作用 |
+|---|---|
+| `opl3csm/build.sh` + `probe_opl3_csm.cpp` | **OPL3 有没有 CSM / 占几个通道 / 能否只占少数通道**（`docs/CHIP-OPL-CSM.md` §8 的全部数据）。三组实验：① 同一段"9 通道不按键只开 Timer A"喂 YM3812 与 YMF262；② CSM 开时已松键的通道会不会被复活；③ OPL3 上软件逐通道重触发（4 通道语音 + 4 通道音乐）的谐波栅格增益与互扰。只用仓库内 ymfm，不依赖 libvgm |
+
 ## 其它
 
 | 工具 | 作用 |
