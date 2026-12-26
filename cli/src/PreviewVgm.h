@@ -15,6 +15,7 @@
 namespace vgmstudio {
 
 // 只支持 YM2413（0x51）。输出的头部为 VGM 1.51、dataOffset 0x80。
-std::vector<uint8_t> EmitPreviewVgm(const Document& doc, std::string* err);
+std::vector<uint8_t> EmitPreviewVgm(const Document& doc, std::string* err,
+                                    bool exactTimeline = false);
 
 }  // namespace vgmstudio

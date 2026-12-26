@@ -13,14 +13,24 @@ globalThis.AudioContext=class{
     const gain={events:[],setTargetAtTime(...event){this.events.push(event)}}
     return {gain,connect(){},disconnect(){}}
   }
+  createBuffer(channels,length,rate){
+    const planes=Array.from({length:channels},()=>new Float32Array(length))
+    return {length,duration:length/rate,getChannelData:i=>planes[i],copyToChannel:(a,i)=>planes[i].set(a)}
+  }
   createBufferSource(){
     return {connect(){},disconnect(){},stop(t=0){this.stopTime=t},start(...args){starts.push(args)}}
   }
   async decodeAudioData(){return {duration:10}}
 }
+function packet(lanes,size,total){
+  const header=total?[total,size]:[size]
+  const data=new Uint8Array((header.length+lanes*size)*4)
+  new Uint32Array(data.buffer).set(header)
+  return data
+}
 globalThis.fetch=async url=>{
   urls.push(url)
-  return {ok:true,arrayBuffer:async()=>new ArrayBuffer(0)}
+  return new Response(packet(url.startsWith('source')?8:9,88200,88200))
 }
 function player(ratio=1){
   urls.length=starts.length=0
@@ -33,7 +43,7 @@ test('mute, solo and A/B preserve all sources, clock, loop and decoded cache',as
   const t=player()
   t.range=[0,88200]
   await t.play()
-  assert.equal(new Set(urls).size,17)
+  assert.equal(new Set(urls).size,2)
   assert.equal(starts.length,17)
   assert.ok(starts.every(([when,offset])=>when===t.when&&offset===.5))
   const src=t.src, epoch=t.epoch
@@ -55,7 +65,7 @@ test('mute, solo and A/B preserve all sources, clock, loop and decoded cache',as
   t.pause()
   assert.equal(src.stopTime,0)
   await t.play()
-  assert.equal(urls.length,17)
+  assert.equal(urls.length,2)
   t.pause()
 })
 
@@ -74,7 +84,7 @@ test('tempo changes align A and B by project sample and overlap the fading bank'
   clock.currentTime+=.5
   t.setMode('target')
   assert.equal(starts.at(-1)[1],1)
-  assert.equal(urls.length,17)
+  assert.equal(urls.length,2)
   t.pause()
 })
 
@@ -87,6 +97,38 @@ test('stop during preparation never starts a stale transport',async()=>{
   await pending
   assert.equal(t.src,null)
   assert.equal(starts.length,0)
+})
+
+test('prerender starts both chips before play and schedules the tail on the same sample',async t=>{
+  const feeds=[]
+  t.mock.method(globalThis,'fetch',async url=>new Response(new ReadableStream({
+    start(controller){
+      const lanes=url.startsWith('source')?8:9
+      const head=packet(lanes,44100,132300)
+      controller.enqueue(head.subarray(0,3))
+      controller.enqueue(head.subarray(3))
+      feeds.push(()=>{controller.enqueue(packet(lanes,88200));controller.close()})
+    }
+  })))
+  const a=player()
+  a.total=132300
+  a.loopPoint=44100
+  const prepared=a.prepare()
+  assert.equal(feeds.length,2)
+  await a.play()
+  assert.equal(a.cache,prepared)
+  assert.equal(starts.length,17)
+  a.setMask(510)
+  a.setMode('source')
+  for(const send of feeds)send()
+  await prepared.wait(120000)
+  assert.equal(starts.length,34)
+  assert.ok(starts.slice(17).every(([when,offset])=>when===a.when+.5&&offset===1))
+  for(const bank of a.banks)assert.equal(bank.nodes[1].gain.gain.events.at(-1)[0],0)
+  a.src.onended()
+  clock.currentTime=a.when+3
+  assert.equal(a.position,66150)
+  a.pause()
 })
 
 test('instrument labels hide slot keys and preserve Furnace directives on rename',()=>{

@@ -1,5 +1,6 @@
 """Single-user local server. Run python web/server.py --open."""
 import argparse
+from contextlib import closing
 import webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlsplit
@@ -122,6 +123,24 @@ class Handler(BaseHTTPRequestHandler):
             return self.send(status(sid, h))
         if api == "song":
             return self.send(snapshot(sid, h, version))
+        if api == "stems":
+            import stems
+            with closing(stems.stream(sid, h, query["mode"], version)) as blocks:
+                first = next(blocks)
+                self.send_response(200)
+                self.send_header("Content-Type", "application/octet-stream")
+                self.send_header("Cache-Control", "no-store")
+                self.send_header("Connection", "close")
+                self.end_headers()
+                self.close_connection = True
+                self.wfile.write(first)
+                try:
+                    for block in blocks:
+                        self.wfile.write(block)
+                except (OSError, ValueError, subprocess.SubprocessError):
+                    # The receiver detects truncation from the frame count.
+                    return
+                return
         if api == "audio":
             return self.send(render(sid, h, query["mode"], int(query.get("mask", "0")), version), "audio/wav")
         if api == "raw":

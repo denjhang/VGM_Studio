@@ -9,6 +9,10 @@
 #include <iostream>
 #include <fstream>
 #include <iterator>
+#ifdef _WIN32
+#include <fcntl.h>
+#include <io.h>
+#endif
 
 using namespace vgmstudio;
 namespace fs = std::filesystem;
@@ -71,7 +75,12 @@ static void Project(const std::string& src, const json& config, const fs::path& 
     if (config.contains("voices"))
         for (const auto& [slot, _] : config.at("voices").items())
             Require(result.voices.count(slot), "unmatched instrument " + slot);
-    const auto vgm = EmitPreviewVgm(result.doc, &error);
+    // Keep historical voice-only conversions byte-identical. Edited timelines
+    // must honor sample boundaries even when a release crosses the end.
+    const bool edited = (config.contains("notes") && !config.at("notes").empty()) ||
+                        (config.contains("added") && !config.at("added").empty()) ||
+                        config.value("tempo", 1.0) != 1.0;
+    const auto vgm = EmitPreviewVgm(result.doc, &error, config.value("exactTimeline", edited));
     Require(!vgm.empty(), error);
     fs::create_directories(dest);
     if (config.value("writeTargetJson", false) &&
@@ -108,6 +117,12 @@ int main(int argc, char** argv) {
             auto j = VoiceToJson(v);
             j["originalFuiBase64"] = Base64Encode(data.data(), data.size());
             SaveJson(fs::u8path(a[3]), j);
+        } else if (a.size() == 4 && a[1] == "stream") {
+#ifdef _WIN32
+            _setmode(_fileno(stdout), _O_BINARY);
+#endif
+            speech::RenderVgm(Bytes(a[2]), 44100, &error, std::stoul(a[3]), stdout);
+            Require(error.empty() && std::fflush(stdout) == 0, error.empty() ? "PCM write failed" : error);
         } else if ((a.size() == 4 || a.size() == 5) && (a[1] == "render" || a[1] == "audition")) {
             std::vector<int16_t> pcm;
             if (a[1] == "render") {
@@ -121,7 +136,7 @@ int main(int argc, char** argv) {
             Require(!pcm.empty(), error);
             Require(speech::WriteWav16Stereo(a[3], pcm, 44100), "cannot write WAV");
         } else {
-            throw std::runtime_error("studio project SRC.json CONFIG.json DIR | render IN.vgm OUT.wav [MASK] | "
+            throw std::runtime_error("studio project SRC.json CONFIG.json DIR | render IN.vgm OUT.wav [MASK] | stream IN.vgm MASK | "
                 "decode IN.fui OUT.json | encode IN.json OUT.fui | audition IN.json OUT.wav [KEY]");
         }
         return 0;

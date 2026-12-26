@@ -27,7 +27,7 @@ The Windows package opens the finished arrangement. To restore the separate exam
 
 **Timing.** The original register stream uses a 44,100 Hz sample timeline. Tempo detection proposes a grid. Moving the grid leaves the source untouched. Quantization is an explicit edit. Vibrato, bends and slides are inferred from the register history and can require review.
 
-**Playback.** The converter prepares eight source channels and nine target channels. During playback, A/B, mute and solo use Web Audio gain changes. Long tracks need more preparation time and memory. Switching project versions or editing the arrangement rebuilds the target audio.
+**Playback.** Opening a song starts rendering both chips in the background. Playback can begin with the first second of audio while later sections arrive. The mixer shows eight YM2151 channels on A and nine YM2413 channels on B. Mute, solo and equal-tempo A/B switches use Web Audio gain changes. Seeking ahead on a cold render can take longer. The browser keeps decoded channels in memory, and the server caches up to 1 GiB of completed stereo stems on disk.
 
 **Instruments.** The FM editor follows Furnace's operator layout and envelope display. It reads and writes FUI files. The YM2413 has one writable patch shared by all nine melodic channels. Voices can use the same custom patch together or load different patches at different times. The compiler reports incompatible simultaneous writes with the sample position and channel numbers.
 

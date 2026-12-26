@@ -6,6 +6,7 @@
 #pragma once
 
 #include <cstdint>
+#include <cstdio>
 #include <string>
 #include <vector>
 
@@ -13,7 +14,7 @@ namespace speech {
 
 // 返回 16bit 交错立体声 PCM。失败返回空并写 err。
 std::vector<int16_t> RenderVgm(const std::vector<uint8_t>& vgm, int sample_rate,
-                               std::string* err, uint32_t muteMask = 0);
+                               std::string* err, uint32_t muteMask = 0, FILE* stream = nullptr);
 
 // 把 PCM 写成 16bit 立体声 WAV 文件
 bool WriteWav16Stereo(const std::string& path, const std::vector<int16_t>& pcm, int sample_rate);

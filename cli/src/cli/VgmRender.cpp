@@ -23,7 +23,7 @@ constexpr UINT32 kBufFrames = 2048;
 }  // namespace
 
 std::vector<int16_t> RenderVgm(const std::vector<uint8_t>& vgm, int sample_rate,
-                               std::string* err, uint32_t muteMask) {
+                               std::string* err, uint32_t muteMask, FILE* stream) {
     std::vector<int16_t> out;
     if (vgm.empty()) {
         if (err) *err = "empty vgm";
@@ -103,13 +103,26 @@ std::vector<int16_t> RenderVgm(const std::vector<uint8_t>& vgm, int sample_rate,
     //   不是 int32。缓冲区按字节开，再按 int16 取（原来按 int32 读会把
     //   左/右声道各半个样本拆成一条，电平虚高 ~20 dB、时长翻倍）。
     std::vector<uint8_t> buf(static_cast<size_t>(kBufFrames) * 4, 0);
-    out.reserve(static_cast<size_t>(total) * 2);
+    if (stream) {
+        // The local bridge reads a little-endian frame count followed by S16 stereo.
+        if (std::fwrite(&total, sizeof(total), 1, stream) != 1) {
+            if (err) *err = "cannot start PCM stream";
+            total = 0;
+        }
+    } else out.reserve(static_cast<size_t>(total) * 2);
     while (total > 0) {
         UINT32 frames = total > kBufFrames ? kBufFrames : total;
         std::memset(buf.data(), 0, buf.size());
         player.Render(frames * 4, buf.data());  // 4 bytes = 2ch × 16bit
-        const int16_t* s = reinterpret_cast<const int16_t*>(buf.data());
-        for (size_t i = 0; i < static_cast<size_t>(frames) * 2; i++) out.push_back(s[i]);
+        if (stream) {
+            if (std::fwrite(buf.data(), 4, frames, stream) != frames) {
+                if (err) *err = "PCM receiver disconnected";
+                break;
+            }
+        } else {
+            const int16_t* s = reinterpret_cast<const int16_t*>(buf.data());
+            out.insert(out.end(), s, s + static_cast<size_t>(frames) * 2);
+        }
         total -= frames;
     }
 

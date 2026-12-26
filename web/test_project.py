@@ -71,6 +71,46 @@ class ProjectTests(unittest.TestCase):
                 at += cmd - 0x6f
                 i += 1
 
+    def test_zoom_up_library_pass(self):
+        import zoom_up
+        sid = "02"
+        candidate = p.ROOT/"out"/"studio"/sid/"candidate.json.gz"
+        if not candidate.exists():
+            self.skipTest("Zoom Up candidate missing")
+        p.atomic(p.candidate_file(sid), candidate.read_bytes())
+        base = p.apply(sid, p.initial(), [{"op": "candidate"}])
+        view = p.view_for(p.build(sid, base))
+        edits = zoom_up.operations(view) + zoom_up.first_pass(view)
+        result = p.build(sid, p.apply(sid, base, edits))
+        for before, after in zip(view["channels"][:8], p.view_for(result)["channels"]):
+            self.assertEqual([n["start"] for n in before["notes"]],
+                             [n["start"] for n in after["notes"]])
+        data = (result / "target.vgm").read_bytes()
+        word = lambda pos: int.from_bytes(data[pos:pos+4], "little")
+        self.assertEqual(word(4)+4, len(data))
+        total, loop = word(24), word(28)+28
+        self.assertEqual(total, view["timeBase"]["totalSamples"])
+        self.assertEqual(total-word(32), view["timeBase"]["loopSample"])
+        at, i, jump = 0, 52+word(52), None
+        while data[i] != 0x66:
+            if i == loop:
+                jump = at
+            cmd = data[i]
+            if cmd == 0x51:
+                reg, val = data[i+1:i+3]
+                self.assertGreaterEqual(reg, 8)
+                if 0x30 <= reg <= 0x38:
+                    self.assertGreater(val >> 4, 0)
+                i += 3
+            elif cmd == 0x61:
+                at += int.from_bytes(data[i+1:i+3], "little")
+                i += 3
+            else:
+                self.assertIn(cmd, range(0x70, 0x80))
+                at += cmd - 0x6f
+                i += 1
+        self.assertEqual((at, jump), (total, total-word(32)))
+
     def test_shared_custom_patch_and_conflict(self):
         import arsys
         s = p.apply("01", p.initial(), arsys.operations())

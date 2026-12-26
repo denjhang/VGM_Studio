@@ -1,6 +1,16 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {noteBar,slotAt} from './roll.js'
+import {noteBar,slotAt,mapChannel,channelCount,mixMask} from './roll.js'
+
+test('YM2151 has eight selectable rows and no hidden FM9 solo',()=>{
+  assert.equal(channelCount('source'),8)
+  assert.equal(channelCount('target'),9)
+  assert.equal(mapChannel('source',203,204),7)
+  assert.equal(mapChannel('target',203,204),8)
+  assert.equal(mixMask('source',0,256),0)
+  assert.equal(mixMask('target',0,256),255)
+  assert.equal(mixMask('source',4,257),254)
+})
 
 test('track labels follow instrument changes, including backward seeks',()=>{
   const notes=['brass','guitar','brass'].map((slot,i)=>({slot,baseStart:100+i*80}))

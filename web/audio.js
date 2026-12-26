@@ -41,6 +41,48 @@ export async function listen(data){
 }
 export function silence(){if(preview)preview.stop();if(short){release(short);short=null}}
 
+// A fetch chunk may end in the middle of a frame, or span several lanes.
+async function readBank(url,signal,decoder,count,progress){
+  const response=await fetch(url,{signal})
+  if(!response.ok)throw Error((await response.json()).error)
+  const reader=response.body.getReader()
+  let pending=new Uint8Array()
+  async function read(size){
+    const bytes=new Uint8Array(size)
+    for(let pos=0;pos<size;){
+      if(!pending.length){
+        const {value,done}=await reader.read()
+        if(done)throw Error('Audio stream ended early')
+        pending=value
+      }
+      const n=Math.min(size-pos,pending.length)
+      bytes.set(pending.subarray(0,n),pos)
+      pending=pending.subarray(n);pos+=n
+    }
+    return bytes.buffer
+  }
+  const word=async()=>new DataView(await read(4)).getUint32(0,true)
+  const total=await word()
+  if(!total)throw Error('Empty audio stream')
+  const lanes=Array.from({length:count},()=>decoder.createBuffer(2,total,44100))
+  for(let pos=0;pos<total;){
+    const size=await word()
+    if(!size||pos+size>total)throw Error('Invalid audio packet')
+    for(const lane of lanes){
+      const data=new Int16Array(await read(size*4))
+      const left=lane.getChannelData(0),right=lane.getChannelData(1)
+      for(let i=0;i<size;i++){
+        left[pos+i]=data[2*i]/32768
+        right[pos+i]=data[2*i+1]/32768
+      }
+    }
+    signal.throwIfAborted()
+    pos+=size
+    progress(lanes,pos)
+  }
+  reader.releaseLock()
+}
+
 // Clock and seek position are in the common unscaled project timeline (samples).
 export class Transport{
   constructor(change,fail){
@@ -61,7 +103,7 @@ export class Transport{
   get position(){
     if(!this.src)return this.offset
     let p=this.offset+Math.max(0,ctx.currentTime-this.when)*44100*this.speed
-    if(this.src.loop&&p>=this.b)p=this.a+(p-this.a)%(this.b-this.a)
+    if(this.loop&&this.b>this.a&&p>=this.b)p=this.a+(p-this.a)%(this.b-this.a)
     return Math.min(this.total,Math.round(p))
   }
   pause(){
@@ -76,8 +118,9 @@ export class Transport{
   }
   dispose(bank){
     if(!this.banks.delete(bank))return
-    for(const {src,gain} of bank.nodes){
-      src.onended=null;src.stop();src.disconnect();gain.disconnect()
+    for(const {sources,gain} of bank.nodes){
+      for(const src of sources){src.onended=null;src.stop();src.disconnect()}
+      gain.disconnect()
     }
     bank.bus.disconnect()
   }
@@ -102,8 +145,9 @@ export class Transport{
         const old=this.active
         this.offset=this.position
         old.bus.gain.setTargetAtTime(0,now,.004)
-        old.nodes[0].src.onended=()=>this.dispose(old)
-        for(const {src} of old.nodes)src.stop(now+.04)
+        old.fading=true
+        for(const {sources} of old.nodes)for(const src of sources)src.stop(now+.04)
+        setTimeout(()=>this.dispose(old),80)
         this.startBanks(now,true)
       }
     }
@@ -118,35 +162,46 @@ export class Transport{
   }
   toggle(){this.src||this.busy?this.pause():this.play()}
   prepare(){
-    const key=this.url('target',0)
-    if(this.cache?.key===key)return this.cache.promise
+    const key=this.url('target')
+    if(this.cache?.key===key)return this.cache
     this.abort?.abort()
     this.abort=new AbortController()
-    const promise=this.stems(this.abort.signal)
-    this.cache={key,promise}
-    promise.catch(()=>{if(this.cache?.promise===promise)this.cache=null})
-    return promise
-  }
-  async stems(signal){
-    // Decode both chips before scheduling. No network or decode work in the mixer.
+    const signal=this.abort.signal
     const decoder=ctx||new OfflineAudioContext(2,1,44100)
-    const tracks={source:new Array(8),target:new Array(9)}
-    const queue=[]
-    for(const [mode,list] of Object.entries(tracks)){
-      for(let i=0;i<list.length;i++)queue.push([list,i,this.url(mode,511^(1<<i))])
+    const cache=this.cache={key,tracks:{},until:{},ratio:this.ratio}
+    const wake=()=>{
+      cache.notify?.()
+      cache.next=new Promise(resolve=>cache.notify=resolve)
     }
-    const worker=async()=>{
-      while(queue.length&&!signal.aborted){
-        const [list,i,url]=queue.shift(),r=await fetch(url,{signal})
-        if(!r.ok)throw Error((await r.json()).error)
-        const data=await r.arrayBuffer()
-        if(signal.aborted)return
-        list[i]=await decoder.decodeAudioData(data)
+    wake()
+    signal.addEventListener('abort',wake,{once:true})
+    cache.wait=async position=>{
+      while(true){
+        if(cache.error)throw cache.error
+        signal.throwIfAborted()
+        if(['source','target'].every(mode=>{
+          const end=cache.until[mode],length=cache.tracks[mode]?.[0].length
+          return end>0&&(end===length||end>=position/(mode==='target'?cache.ratio:1)+22050)
+        }))return cache.tracks
+        await cache.next
       }
     }
-    await Promise.all(Array.from({length:4},worker))
-    signal.throwIfAborted()
-    return tracks
+    for(const mode of ['source','target']){
+      readBank(this.url(mode),signal,decoder,mode==='source'?8:9,(lanes,until)=>{
+        cache.tracks[mode]=lanes;cache.until[mode]=until
+        wake()
+        for(const bank of this.banks)if(bank.mode===mode&&!bank.fading)this.schedule(bank)
+      }).catch(error=>{
+        if(signal.aborted)return
+        cache.error=error
+        this.abort.abort()
+        if(this.cache===cache){
+          this.cache=null
+          if(this.src){this.pause();this.fail(error)}
+        }
+      })
+    }
+    return cache
   }
   bounds(){
     this.speed=this.mode==='target'?this.ratio:1
@@ -160,29 +215,54 @@ export class Transport{
   startBanks(when,fade=false){
     this.bounds()
     this.when=when
-    const rate=44100*this.speed
     for(const mode of this.ratio===1?['source','target']:[this.mode]){
-      const bus=ctx.createGain(),bank={mode,bus,nodes:[]}
+      const bus=ctx.createGain(),bank={mode,bus,nodes:[],when,from:Math.round(this.offset/this.speed),speed:this.speed}
       this.banks.add(bank)
       bus.connect(master)
       bus.gain.value=fade?0:+(mode===this.mode)
       if(fade)bus.gain.setTargetAtTime(1,when,.004)
-      for(const [i,buffer] of this.tracks[mode].entries()){
-        const src=ctx.createBufferSource(), gain=ctx.createGain()
-        src.buffer=buffer
-        src.loop=this.loop&&this.b>this.a
-        if(src.loop){src.loopStart=this.a/rate;src.loopEnd=Math.min(buffer.duration,this.b/rate)}
+      for(const i of this.tracks[mode].keys()){
+        const gain=ctx.createGain()
         gain.gain.value=this.mask&(1<<i)?0:1
-        src.connect(gain);gain.connect(bus)
-        bank.nodes.push({src,gain})
-        src.start(when,this.offset/rate)
+        gain.connect(bus)
+        bank.nodes.push({gain,sources:new Set()})
       }
-      const leader=bank.nodes[0].src
-      if(mode===this.mode){this.active=bank;this.src=leader}
-      leader.onended=()=>{
-        if(this.banks.has(bank)&&this.mode===mode)this.ended()
-      }
+      this.schedule(bank)
+      if(mode===this.mode){this.active=bank;this.src=bank.nodes[0].src}
     }
+  }
+  schedule(bank){
+    if(bank.complete)return
+    const {mode,from,when,speed}=bank, end=this.cache.until[mode]
+    if(end<=from)return
+    const looping=this.loop&&this.b>this.a
+    const final=end===this.tracks[mode][0].length||looping&&end>=this.b/speed
+    for(const [i,buffer] of this.tracks[mode].entries()){
+      const node=bank.nodes[i],src=ctx.createBufferSource()
+      // Web Audio snapshots data at start(). While rendering, schedule only
+      // finished slices. The last node uses the full buffer for native loops.
+      if(final&&end===buffer.length)src.buffer=buffer
+      else{
+        const begin=final?0:from
+        const chunk=ctx.createBuffer(2,end-begin,44100)
+        for(let ch=0;ch<2;ch++)chunk.copyToChannel(buffer.getChannelData(ch).subarray(begin,end),ch)
+        src.buffer=chunk
+      }
+      src.loop=final&&looping
+      if(src.loop){src.loopStart=this.a/(44100*speed);src.loopEnd=Math.min(src.buffer.duration,this.b/(44100*speed))}
+      node.sources.add(src)
+      node.src=src
+      src.connect(node.gain)
+      src.onended=()=>{
+        node.sources.delete(src);src.disconnect()
+        if(!i&&bank.fading&&!node.sources.size)this.dispose(bank)
+        if(final&&!i&&!bank.fading&&this.banks.has(bank)&&this.mode===mode)this.ended()
+      }
+      src.start(when,final?from/44100:0)
+    }
+    bank.complete=final
+    bank.when=when+(end-from)/44100
+    bank.from=end
   }
   async play(){
     this.pause()
@@ -192,7 +272,8 @@ export class Transport{
     try{
       if(!await ready(ac))throw new DOMException('Click Play to enable audio.', 'NotAllowedError')
       if(token!==this.epoch)return
-      const tracks=await this.prepare()
+      this.bounds()
+      const tracks=await this.prepare().wait(this.offset)
       if(token!==this.epoch)return
       this.tracks=tracks
       this.startBanks(ac.currentTime+.025)

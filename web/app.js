@@ -1,6 +1,6 @@
 import {openInstrument,voiceEdits,instrumentName,instrumentFilename} from './instrument.js'
 import {Transport,listen,volume,silence} from './audio.js'
-import {Roll,$,colors,pitch,name,stamp,clamp,slotAt} from './roll.js'
+import {Roll,$,colors,pitch,name,stamp,clamp,slotAt,channelCount,mixMask} from './roll.js'
 import {arrangeDocks,composeDocks} from './dock.js'
 
 const paths={
@@ -106,10 +106,10 @@ function controls(){
  const w=S.view.warnings||[]
  const version='v'+S.version+(S.comparison?' · Read-only · Current v'+S.workingVersion:' · Current')
  $('#version').disabled=S.busy
- status(S.busy?'Loading project…':t.busy?'libvgm rendering audio…':t.src?'Playing · '+(t.mode==='target'?'YM2413 · '+version:'YM2151'):version+' '+(w.length&&!S.archive?String(w[0]).slice(0,64):S.label))
+ status(S.busy?'Loading project…':t.src?'Playing · '+(t.mode==='target'?'YM2413 · '+version:'YM2151'):version+' '+(w.length&&!S.archive?String(w[0]).slice(0,64):S.label))
 }
 t=new Transport(controls,toast)
-t.url=(mode,mask)=>'/api/'+api('audio','&mode='+mode+'&mask='+mask)
+t.url=mode=>'/api/'+api('stems','&mode='+mode)
 function updateCursor(){
  if(S.view&&!$('#studio').hidden){
    const p=t.position
@@ -140,8 +140,10 @@ function updateTrackNames(position){
 function drawTracks(){
  const el=$('#tracks')
  const position=t.position
- S.trackSlots=S.view.channels.map((_,i)=>mainSlot(i,position))
- el.innerHTML='<div class="row">Track / Patch<div class="spacer"></div>Mix</div>'+S.view.channels.map((c,i)=>{
+ const lanes=S.view.channels.slice(0,channelCount(t.mode))
+ el.style.setProperty('--lanes',lanes.length)
+ S.trackSlots=lanes.map((_,i)=>mainSlot(i,position))
+ el.innerHTML='<div class="row">Track / Patch<div class="spacer"></div>Mix</div>'+lanes.map((c,i)=>{
    const text=label(S.trackSlots[i])
    return `<div class="row ${i===S.ch?'sel':''}" data-ch="${i}" style="--ch:${colors[i]}"><b>FM ${i+1}</b><span class="trackname" title="${esc(text)}">${esc(text)}</span>${['M','S'].map((m,j)=>`<button aria-label="FM${i+1} ${j?'Solo':'Mute'}" title="FM${i+1} ${j?'Solo':'Mute'}" aria-pressed="${!!((j?S.solo:S.mute)&1<<i)}" data-mix="${m}">${m}</button>`).join('')}</div>`
  }).join('')
@@ -159,7 +161,7 @@ function drawTracks(){
  el.ondblclick=e=>{if(e.target.tagName!=='BUTTON'&&env())editInstrument()}
 }
 function mix(){
- t.setMask(S.solo?((~S.solo|S.mute)&511):S.mute)
+ t.setMask(mixMask(t.mode,S.mute,S.solo))
  for(const b of document.querySelectorAll('[data-mix]')){
    const i=+b.parentElement.dataset.ch,m=b.dataset.mix
    const on=!!((m==='S'?S.solo:S.mute)&1<<i)
@@ -251,8 +253,17 @@ function followVoice(){
 }
 function switchChip(mode){
  if(!S.view||S.busy)return
+ if(S.ch>=channelCount(mode)){
+   if(editor()&&!editor().dismiss())return
+   const link=env()?.target?.name.match(/-link[:_]ch([1-8])ins(\d+)/)
+   S.ch=link?Number(link[1])-1:0
+   S.slot=link?`ch${link[1]}ins${link[2]}`:mainSlot(S.ch)
+   S.selected.clear()
+   roll.fit()
+ }
+ t.setMask(mixMask(mode,S.mute,S.solo))
  t.setMode(mode)
- drawTracks();inspect();roll.paintPiano()
+ drawTracks();inspect();roll.paint()
  editor()?.selectChip(mode)
 }
 function editInstrument(){
@@ -306,7 +317,8 @@ async function load(id,reset=true,version=null){
    t.total=time.totalSamples
    t.loopPoint=Math.max(0,time.loopSample)
    t.ratio=S.tempo
-   if(t.total<=44100*15)t.prepare()
+   t.setMask(mixMask(t.mode,S.mute,S.solo))
+   t.prepare()
    readGrid()
    if(reset||!env())S.slot=mainSlot(S.ch)
    if(reset)roll.fit()
@@ -480,7 +492,7 @@ $('#ai').onclick=()=>{
  }
 }
 function selection(){return {id:S.id,revision:S.revision,version:S.version,workingVersion:S.workingVersion,comparison:S.comparison,side:t.mode,channel:S.ch+1,slot:S.slot,keys:selected().map(key),range:t.range,position:t.position,grid:roll.step,anchor:S.origin,refBpm:S.refBpm,tempo:S.tempo}}
-$('#play').onclick=()=>t.toggle()
+$('#play').onclick=()=>{if(S.view&&!S.busy)t.toggle()}
 $('#stop').onclick=()=>{t.pause();silence();t.offset=0;roll.follow()}
 $('#home').onclick=()=>{t.set({offset:0});roll.follow()}
 $('#loop').onclick=()=>t.set({loop:!t.loop})

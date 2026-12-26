@@ -55,7 +55,7 @@ input,select{border:1px solid #3a4049;background:#13151a;border-radius:5px;paddi
 .arrangement,.piano{display:flex;flex-direction:column}.laneTitle{height:39px;flex-shrink:0;padding:0 13px;font-weight:600;background:#202329;border-bottom:1px solid var(--line);gap:9px}
 .laneTitle>svg{color:#acb4bf}.laneTitle small{margin-left:4px;font-size:12px}.laneTitle button,.laneTitle select{padding:4px 6px;font-size:12px;font-weight:400;color:#c3cbd7}
 .strips{flex:1;display:grid;position:relative;grid-template-columns:min(var(--tracks,200px),48%) 1fr;min-height:0}
-#tracks{display:grid;grid-template-rows:24px repeat(9,minmax(0,1fr));border-right:1px solid var(--line)}
+#tracks{display:grid;grid-template-rows:24px repeat(var(--lanes),minmax(0,1fr));border-right:1px solid var(--line)}
 #tracks .row{border-bottom:1px solid #ffffff0d;padding:0 9px 0 12px;font-size:12px;gap:5px;cursor:pointer;overflow:hidden;border-left:3px solid transparent}
 #tracks .row:hover{background:#ffffff08}#tracks .sel{background:color-mix(in srgb,var(--ch) 10%,#191c21);border-left-color:var(--ch)}
 #tracks .row:first-child{font-size:10px;color:#98a0ab;letter-spacing:1px;background:#17191e;cursor:auto}

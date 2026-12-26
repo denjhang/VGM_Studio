@@ -25,7 +25,7 @@ void WriteLE32(std::vector<uint8_t>* b, size_t ofs, uint32_t v) {
 
 }  // namespace
 
-std::vector<uint8_t> EmitPreviewVgm(const Document& doc, std::string* err) {
+std::vector<uint8_t> EmitPreviewVgm(const Document& doc, std::string* err, bool exactTimeline) {
     if (doc.chips.empty()) {
         *err = "document has no chip";
         return {};
@@ -55,7 +55,8 @@ std::vector<uint8_t> EmitPreviewVgm(const Document& doc, std::string* err) {
     // VGM 头里 0x1C 存「相对 dataOffset 的循环跳转偏移」，0x20 存循环采样数。
     // 这里在数据段里记下恰好越过该采样位置时的字节偏移。
     uint32_t loopDataOffset = 0;
-    uint32_t loopSamples = (doc.timeBase.loopSample > 0)
+    uint32_t loopSamples = (doc.timeBase.loopSample > (exactTimeline ? -1 : 0) &&
+                            doc.timeBase.loopSample < doc.timeBase.totalSamples)
                                ? static_cast<uint32_t>(doc.timeBase.totalSamples -
                                                        doc.timeBase.loopSample)
                                : 0;
@@ -64,9 +65,12 @@ std::vector<uint8_t> EmitPreviewVgm(const Document& doc, std::string* err) {
     auto waitTo = [&](uint32_t target) {
         while (cursor < target) {
             uint32_t d = target - cursor;
+            // A loop can start inside a wait, between two register writes.
+            if (exactTimeline && !loopMarked)
+                d = std::min(d, static_cast<uint32_t>(doc.timeBase.loopSample) - cursor);
             if (d <= 16) {
                 data.push_back(static_cast<uint8_t>(0x70 + (d - 1)));
-                cursor = target;
+                cursor += d;
             } else {
                 uint32_t step = std::min<uint32_t>(d, 65535);
                 data.push_back(0x61);
@@ -81,6 +85,8 @@ std::vector<uint8_t> EmitPreviewVgm(const Document& doc, std::string* err) {
         }
     };
     for (const Ev& e : evs) {
+        // Release macros may extend past the project's loop boundary.
+        if (exactTimeline && e.at > doc.timeBase.totalSamples) break;
         waitTo(e.at);
         data.push_back(0x51);
         data.push_back(e.reg);
@@ -126,8 +132,7 @@ std::vector<uint8_t> EmitPreviewVgm(const Document& doc, std::string* err) {
             WriteLE32(&out, 0x14, static_cast<uint32_t>(out.size()) - 0x14);
             out.insert(out.end(), gd3.begin(), gd3.end());
             // EOF 偏移要跟着更新（指向 0x66 命令之后，GD3 之前）
-            WriteLE32(&out, 0x04,
-                      static_cast<uint32_t>(kHdrSize + data.size()) - 4);
+            if (exactTimeline) WriteLE32(&out, 0x04, static_cast<uint32_t>(out.size()) - 4);
         } else {
             *err += "GD3 数据长度不足 12 字节，未写入";
         }

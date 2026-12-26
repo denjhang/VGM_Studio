@@ -2,6 +2,16 @@ export const colors=['#78e3c1','#79b7ff','#b49bff','#ffb477','#fb859b','#e6d27d'
 export const $=s=>document.querySelector(s)
 export const clamp=(v,a,b)=>Math.max(a,Math.min(b,v))
 export const pitch=n=>n.midi??n.pitch??(25+n.kc-(n.kc>>2)+n.transpose)
+export const channelCount=mode=>mode==='source'?8:9
+export function mapChannel(mode,y,height){
+ const count=channelCount(mode)
+ return clamp(Math.floor((y-24)*count/(height-24)),0,count-1)
+}
+export function mixMask(mode,mute,solo){
+ const available=(1<<channelCount(mode))-1
+ const active=solo&available
+ return (active?~active|mute:mute)&available
+}
 // The transport uses source samples. Hold the last instrument through release.
 export function slotAt(notes,sample){
  let lo=0,hi=notes.length
@@ -142,9 +152,10 @@ export class Roll{
    const total=this.t.total,s=this.s
    this.span=Math.min(this.span,total)
    this.from=clamp(this.from,0,total-this.span)
-   const canvas=pen(this.map),{g,w,h,rect,text}=canvas, row=(h-24)/9, scale=w/total
+   const count=channelCount(this.t.mode)
+   const canvas=pen(this.map),{g,w,h,rect,text}=canvas, row=(h-24)/count, scale=w/total
    rect(0,0,w,24,'#171a1f')
-   for(let i=0;i<9;i++){
+   for(let i=0;i<count;i++){
      let y=24+i*row
      rect(0,y,w,row-1,i===s.ch?colors[i]+'11':i%2?'#181b20':'#15181e')
    }
@@ -159,7 +170,7 @@ export class Roll{
    }
    const clip=this.t.range
    if(clip)rect(clip[0]*scale,0,(clip[1]-clip[0])*scale,h,'#c0f66a17')
-   s.view.channels.forEach(({notes},i)=>{
+   s.view.channels.slice(0,count).forEach(({notes},i)=>{
      const y=24+i*row
      if(!notes.length)return
      const ps=notes.map(pitch),lo=Math.min(...ps),hi=Math.max(...ps)
@@ -298,7 +309,7 @@ export class Roll{
      if(!this.s.view)return
      map.setPointerCapture(e.pointerId)
      this.anchor=pos(e)
-     if(e.offsetY>=24)this.a.channel(clamp(Math.floor((e.offsetY-24)*9/(map.clientHeight-24)),0,8))
+     if(e.offsetY>=24)this.a.channel(mapChannel(this.t.mode,e.offsetY,map.clientHeight))
    }
    map.onpointermove=e=>{
      if(this.anchor==null)return
