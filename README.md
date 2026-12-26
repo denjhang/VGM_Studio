@@ -1,158 +1,125 @@
 # VGM Studio
 
-把 VGM 当**结构化乐谱**来编辑，而不是当二进制去转换。
+VGM Studio turns a chip register log into an editable music project. Open a YM2151 track, follow its notes in the piano roll, and compare the original with a YM2413 arrangement at the same point in the song.
 
-## 本地 Web 工作台
+[Download the Windows preview](https://github.com/denjhang/VGM_Studio/releases/latest) · [Listen to Arsys Logo](https://github.com/denjhang/VGM_Studio/releases/download/v0.1.0/Arsys-Logo-v4.vgm) · [Open the example project](https://github.com/denjhang/VGM_Studio/releases/download/v0.1.0/Arsys-Logo-v4.vgms.zip)
 
-在当前 Windows 工作区双击 [VGM Studio.cmd](VGM%20Studio.cmd)，然后进入[本地工作台](http://127.0.0.1:8732/)。界面包括移植、原创编曲和转换工具箱。先看[使用说明与 AI 接口](docs/WEB-STUDIO.md)、[专辑调音结果](docs/ALBUM-TUNING.md)和 [Furnace 引擎构建说明](furnace-host/README.md)。
+![VGM Studio showing Arsys Logo, the FM channel arrangement, piano roll, vibrato lane and YM2413 brass patch](docs/images/vgm-studio-arsys-logo.jpg)
 
-## 原有命令行流水线
+## Try the first track
 
-**目标流水线**（三步，全部是控制台 CLI，每一步都能用文本工具检查）：
+1. Install **Python 3.11 or later** on Windows x64. Make sure `python` or `py` is available in a terminal.
+2. Download the **Windows x64** ZIP from [Releases](https://github.com/denjhang/VGM_Studio/releases/latest), extract it to a writable folder and double-click **VGM Studio.cmd**. Keep the console open. The editor runs at [127.0.0.1:8732](http://127.0.0.1:8732/).
+3. Press **Space** to play *Arsys Logo* from *Spindizzy II* on the Sharp X68000. Press **A** for the original YM2151 or **B** for the YM2413 conversion. Use **M** and **S** on a track to mute or solo it.
+4. Double-click FM1. In the YM2413 panel, inspect **00 Custom**. The lead, echo and coda share a mellow brass patch. FM4 uses **07 Trumpet** for the octave layer.
+5. Select the long note near the end of FM1. Its vibrato appears as a wave in the roll and a pitch curve in **Pitch FX**. Drag the note and its expression moves with it.
 
+The Windows package opens the finished arrangement. To restore the separate example archive, click the song title, choose **Open VGM / Project**, select the intact `.vgms.zip` file and choose **Restore snapshot**. Restoring creates a local edit that you can undo. Version numbers belong to the local edit history.
+
+## What you can edit
+
+| Workspace | Workflow |
+| --- | --- |
+| **Convert** | Import a single-chip YM2151 VGM or VGZ, edit notes and pitch effects, adjust tempo and quantization, map instruments and export a YM2413 VGM. |
+| **Compose** | Write step sequences with the headless Furnace engine. Choose a chip, edit instruments, macros, wavetables or samples, then render WAV, VGM or FUR where supported. |
+| **Event Editor** | Inspect register writes and loops in other supported VGM logs. Select and arrange audio clips. Note reconstruction is currently specific to YM2151. |
+| **Tools** | Inspect headers, check round trips, extract Furnace instruments, render audio or run the speech and sample converters. |
+
+**Timing.** The original register stream uses a 44,100 Hz sample timeline. Tempo detection proposes a grid. Moving the grid leaves the source untouched. Quantization is an explicit edit. Vibrato, bends and slides are inferred from the register history and can require review.
+
+**Playback.** The converter prepares eight source channels and nine target channels. During playback, A/B, mute and solo use Web Audio gain changes. Long tracks need more preparation time and memory. Switching project versions or editing the arrangement rebuilds the target audio.
+
+**Instruments.** The FM editor follows Furnace's operator layout and envelope display. It reads and writes FUI files. The YM2413 has one writable patch shared by all nine melodic channels. Voices can use the same custom patch together or load different patches at different times. The compiler reports incompatible simultaneous writes with the sample position and channel numbers.
+
+**Versions.** Use the numbered selector next to A/B to compare saved arrangements. A check mark identifies the working version. Older versions open read-only. Drag a panel divider to resize it or double-click to reset it.
+
+## Project files
+
+The editable state is JSON. VGM Studio keeps the captured register stream separate from the decisions you make while arranging.
+
+| File | Contents |
+| --- | --- |
+| `*.vgms.zip` | Portable snapshot. This is the file to open in the editor. |
+| `project.json` | Inside the snapshot. Contains the `vgm-studio/project-1` schema identifier, source and mapping hashes, tempo, channel gains, voice overrides and note edits. |
+| `source.vgm`, `target.vgm` | Original input and playable output inside the snapshot. |
+| `basis.json` or `basis.fur` | Instrument mapping used for conversion. Restore checks the local mapping against the snapshot. |
+| `out/studio/<id>/edits.json.gz` | Compressed local working state and undo history. |
+| `*.song.json.gz` | Rebuildable source analysis. It is separate from the editable project. |
+
+The release includes the JSON from the example as a separate download for scripts. The JSON alone does not contain the source audio commands. Use the ZIP for a complete project.
+
+## Local scripting and AI collaboration
+
+The browser and scripts use the same local service. With the editor running, inspect the selection and project before proposing an edit.
+
+```powershell
+python web/control.py selection
+python web/control.py summary
+python web/control.py notes --channel 1
+python web/control.py voices --slot ch1ins1
 ```
-原芯片 VGM ──vgm2json──> 原芯片 JSON ──opm2opll──> 目标芯片 JSON ──json2vgm──> 目标 VGM
-                              │                          │
-                          json2mid                   json2mid
-                              ↓                          ↓
-                         原曲 MIDI  ←───── 逐音符对比 ─────→  目标 MIDI
+
+For example, preview a one-step gain change on FM1. Read the current revision immediately before submitting the proposal.
+
+```powershell
+$project = python web/control.py summary | ConvertFrom-Json
+'[{"op":"gain","channel":1,"steps":1}]' | python web/control.py propose --revision $project.revision --label "Compare lead level"
 ```
 
-本仓库当前完成的是 **YM2151(OPM) → YM2413(OPLL)** 这一条链，以及用 MIDI 做音高验证的完整闭环。
+Open **AI Collaboration** to audition, accept or discard it. The editor checks the revision before applying changes. A script can use `--id 01 --version 3` to read a specific version if it exists locally. The service runs on loopback and does not require a hosted AI provider.
 
----
+## Build from source
 
-## 目录
-
-| 路径 | 内容 |
-|---|---|
-| [`cli/`](cli/) | **本项目自己的代码**：导入、结构化、跨芯片转换、输出、音高验证 |
-| [`docs/`](docs/) | 设计文档（每个主题一个文件，见 [`docs/README.md`](docs/README.md)） |
-| [`out/`](out/) | **全部生成物**，按 `游戏/曲目` 分类，见 [`out/README.md`](out/README.md) |
-| [`refs/`](refs/) | **外部参考工程**（0x808 / libvgm / furnace / grauw / …），各自带 `.git`，不进本仓库；清单见 [`refs/README.md`](refs/README.md) |
-| `vgm/` | 输入用的原始 VGM，按游戏分目录 |
-| `.work/` | 临时试验目录，不入库 |
-
----
-
-## 快速开始
-
-### 构建
+The release ZIP includes the native tools. For development, use a Windows MSYS2 MinGW64 shell with GCC, CMake, Ninja, Python, zlib, libiconv and nlohmann/json. Extract the matching [dependency sources](https://github.com/denjhang/VGM_Studio/releases/download/v0.1.0/VGM-Studio-v0.1.0-dependency-sources.zip) into the repository root so the upstream directories are under `refs/`.
 
 ```bash
-export PATH="/d/msys64/mingw64/bin:$PATH"   # 少了这个 c++ 会缺 DLL 静默失败
-
-# 依赖：libvgm（需先编出静态库）、nlohmann/json、CMake + Ninja（MSYS2）
 cmake -S refs/libvgm -B refs/libvgm/build -G Ninja -DCMAKE_BUILD_TYPE=Release \
-      -DBUILD_LIBAUDIO=OFF -DBUILD_PLAYER=OFF -DBUILD_VGM2WAV=ON -DUSE_SANITIZERS=OFF
-cmake --build refs/libvgm/build        # 出 libvgm-{emu,player,utils}.a + vgm2wav.exe
-
+  -DBUILD_LIBAUDIO=OFF -DBUILD_PLAYER=OFF -DBUILD_VGM2WAV=ON -DUSE_SANITIZERS=OFF
+cmake --build refs/libvgm/build
+cmake -S refs/espeak-ng -B refs/espeak-ng/build -G Ninja -DCMAKE_BUILD_TYPE=Release -DBUILD_SHARED_LIBS=OFF
+cmake --build refs/espeak-ng/build
 cmake -S cli -B cli/build -G Ninja -DCMAKE_BUILD_TYPE=Release
 cmake --build cli/build
+bash cli/tools/build_wav2vgm.sh
 ```
 
-`BUILD_PLAYER` 必须 OFF（`player.cpp` 要 `WavWrt_SetFileName`，关掉 LIBAUDIO 时没有）。
-`libvgmTargets.cmake` 里是绝对路径，**挪动 `refs/` 后必须删掉 build 目录重配**。
+Build the Furnace host in PowerShell. Substitute your MinGW64 binary directory if needed. Keep it on PATH for source builds.
 
-### 跑通全链路
+```powershell
+.\furnace-host\build.ps1 -Toolchain 'D:\msys64\mingw64\bin'
+python web/server.py --open
+```
 
-**所有产物都写到 `out/`**（目录说明见 [`out/README.md`](out/README.md)）。
+Tested upstream revisions are [libvgm c5c03a2](https://github.com/ValleyBell/libvgm/tree/c5c03a2c2514d38d2ab7b7e8dbd021af0b8292cb), [Furnace d74e7a0](https://github.com/tildearrow/furnace/tree/d74e7a01a491877f7119693cbb06d51b38b71ce6) and [eSpeak NG 688cb60](https://github.com/espeak-ng/espeak-ng/tree/688cb60368d6e0998f3632af8d1c3c2ad4191fc2). The host uses Furnace's `extern/adpcm`, `extern/YM2414-LLE` and `extern/fmt` submodules.
+
+### Command-line conversion
+
+The CLI can also run independently. This example writes intermediate JSON and MIDI files so you can compare the two chips outside the editor.
 
 ```bash
 B=cli/build
-V="vgm/Spindizzy_II_(Sharp_X68000)/31 Grass Maze.vgm"
-mkdir -p out
-
-$B/vgm2json.exe  "$V" -o out/song.json              # VGM → JSON
-$B/json2mid.exe  out/song.json -o out/03_original_OPM.mid --report
-$B/opm2opll.exe  out/song.json -o out/song.ym2413.json \
-                 --vgm=out/song.ym2413.vgm           # JSON → JSON + 试听 VGM
-$B/json2mid.exe  out/song.ym2413.json -o out/04_converted_OPLL.mid --report
-refs/libvgm/build/bin/vgm2wav.exe out/song.ym2413.vgm out/02_converted_OPLL_YM2413.wav
+V="vgm/Spindizzy_II_(Sharp_X68000)/01 Arsys Logo.vgm"
+mkdir -p out/example
+"$B/vgm2json.exe" "$V" -o out/example/source.json --fui
+"$B/opm2opll.exe" out/example/source.json -o out/example/target.json --fui --vgm=out/example/target.vgm
+"$B/json2mid.exe" out/example/source.json -o out/example/source.mid --report
+"$B/json2mid.exe" out/example/target.json -o out/example/target.mid --report
 ```
 
-### 音色（`.fui`）
+Use `--use-edited-fui` on the conversion step to reuse edited patches. Set the macro tick rate to match the Furnace project. The FUI file stores tick counts, while the song supplies the tick frequency. Raw round trips and edited conversions have different goals. Use `vgmroundtrip` to check byte preservation of the source.
 
-每个 JSON 都配一套 Furnace 音色文件，用户直接在 Furnace 里改，改完再重新生成：
+### Tests
 
-```bash
-$B/vgm2json.exe  "$V" -o out/song.json --fui              # 出 chXinsY_ym2151.fui
-$B/opm2opll.exe  out/song.json -o out/song.ym2413.json --fui  # 出 chXinsY_ym2413.fui
-$B/fuitool.exe   dump out/ch1ins1_ym2413.fui --tick-rate=60   # 看一眼
-#   ……在 Furnace 里改 out/ch1ins1_ym2413.fui……
-$B/opm2opll.exe  out/song.json -o out/song.ym2413.json \
-                 --fui --use-edited-fui --vgm=out/song.ym2413.vgm
+Run from the repository root with Python and Node.js 24.
+
+```powershell
+python -B -m unittest discover -s web -p "test_*.py"
+node --test web/test_roll.mjs web/test_audio.mjs
+python -B cli/tests/studio_test.py
 ```
 
-**`.fui` 里不含中断速率**：宏只存「每步几个 tick」，一秒几个 tick 来自 `.fur` 工程
-（Furnace 的 `song.hz`，默认 60）。所以 `--tick-rate` 必须显式给。详见 [`docs/VOICE-FUI.md`](docs/VOICE-FUI.md)。
+## Code and credits
 
-### 验证音高
-
-两份 `--report` 输出按 `(channel, startSample)` 配对，就是逐音符的音高 diff：
-
-```python
-import re
-from collections import Counter
-def load(p):
-    d = {}
-    for line in open(p):
-        m = re.match(r'\s+(\d+)\s+(\d+)\s+(\d+)\s+(-?\d+)\s+([+-][\d.]+)\s+(-?[\d.]+)', line)
-        if m:
-            st, en, ch, note, cents, pitch = m.groups()
-            d[(int(ch), int(st))] = float(pitch)
-    return d
-a, b = load('r_src.txt'), load('r_dst.txt')
-delta = [b[k] - a[k] for k in set(a) & set(b) if a[k] > 0 and b[k] > 0]
-print(Counter(round(x) for x in delta).most_common(10))
-```
-
-`31 Grass Maze` 的实测结果（2514 个音符配对）：**91.3% 完全一致**，其余差 2~4 个半音，
-全部来自「OPLL 没有 ML=10 这种非 2 次幂载波倍频」这一芯片能力上限。
-
----
-
-## 程序清单
-
-| 程序 | 输入 | 输出 | 职责 |
-|---|---|---|---|
-| `vgminfo` | `.vgm` | stdout | 头部信息 + 命令统计（不解析语义） |
-| `vgm2json` | `.vgm` | `.json` | 导入 + 结构化（按 key-on 分块） |
-| `jsondump` | `.json` | stdout | 人读摘要 + 完整性校验 |
-| `json2vgm` | `.json` | `.vgm` | 输出（raw 直通路径） |
-| `vgmroundtrip` | `.vgm` | stdout | `vgm→json→vgm` 字节级往返校验 |
-| `opm2opll` | `.json` | `.json` / `.vgm` | YM2151 → YM2413 跨芯片转换 |
-| **`json2mid`** | `.json` | `.mid` | **音高验证**：JSON → 标准 MIDI，两份直接对比 |
-| **`fuitool`** | `.fui` | stdout / `.fui` | **音色文件**：dump 参数与宏、批量校验、读改写 |
-
----
-
-## 核心结论
-
-1. **时间轴用采样数，不量化**。JSON 里只存寄存器原值，不存 BPM、不存音高。
-2. **音符 = 一次 key-on 边沿到 key-off 边沿**。分块判据由 4 个独立实现交叉验证（Valley Bell / Denjhang / MDPlayer / Furnace）。
-3. **YM2151 的音高是"音名"**：`pitch = 25 + (kc − (kc>>2)) + kf/64`，与时钟无关（时钟只影响绝对频率）。
-4. **YM2413 的音高是"频率"**：`Hz = fnum × (clock/72) × 2^(block−19)`。
-5. **FM 的实际基频 = 音高频率 × 载波 ML**。跨芯片转换必须两端都算，否则会差整数个八度。
-
-这些结论的逐行代码出处（带 `文件:行号`）在 [`docs/PITCH-CONVERSION.md`](docs/PITCH-CONVERSION.md) 与
-[`docs/reference/_pitch-*.md`](docs/reference/)。
-
----
-
-## 文档
-
-从 [`docs/README.md`](docs/README.md) 开始。最该先读的三份：
-
-- [`docs/GOAL.md`](docs/GOAL.md) — 目标与步骤
-- [`docs/DATA-MODEL.md`](docs/DATA-MODEL.md) — JSON schema（权威定义）
-- [`docs/PITCH-CONVERSION.md`](docs/PITCH-CONVERSION.md) — 音高转换的全部公式与已修 bug
-
----
-
-## 许可
-
-本仓库自有代码（`cli/`、`docs/`）见 [LICENSE](LICENSE)。
-`refs/` 下的工程各自沿用上游许可，且不进本仓库：
-`0x808` 为 MIT，`libvgm` 为其原许可，`furnace` 为 GPL-2.0+（**只复制 4 个文件，不链接整个工程**）。
-`cli/third_party/midifile` 为 Craig Sapp `midifile`（从 Denjhang Music Player 复制，原许可随目录）。
+- [Web editor and local API](web/) · [C++ conversion tools](cli/) · [Furnace host](furnace-host/) · [Technical notes](docs/README.md)
+- [Furnace](https://github.com/tildearrow/furnace) provides the chip engine and instrument format. [FamiStudio](https://github.com/BleuBleu/FamiStudio) inspired the arrangement and piano-roll workflow. [libvgm](https://github.com/ValleyBell/libvgm) provides VGM playback and register access.
+- See the [project license](LICENSE) and [Furnace component notices](cli/third_party/furnace/README.md). Third-party components and musical material retain their respective licenses and ownership. The release includes source dependencies separately from the Windows runtime.

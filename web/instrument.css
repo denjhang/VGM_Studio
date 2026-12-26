@@ -176,7 +176,9 @@ dialog.ie-dialog{font-size:12px;--ie-line:#36414d}
 .fm-details,.fm-operators{display:grid;background:var(--ie-line);gap:1px;border:1px solid var(--ie-line)}
 .fm-details{grid-template-columns:repeat(3,minmax(0,1fr));font:12px var(--mono);margin-bottom:4px}
 .fm-details>div{display:flex;flex-direction:column;justify-content:center;gap:4px;background:#1d232b;padding:4px;min-width:0}
-.ie-dialog .fm-details label{font:12px var(--mono);justify-content:space-between}
+.ie-dialog .fm-details label{font:12px var(--mono)}
+.ie-dialog .fm-details label:not(.ie-check){justify-content:space-between}
+.ie-dialog .fm-details .ie-check{align-self:flex-start;justify-content:flex-start;gap:3px}
 .ie-dialog .fm-details input[type=range]{min-width:25px;height:14px;background:#364455;border-radius:2px}
 .ie-dialog .fm-details select{font-size:11px;max-width:100%;height:20px;padding:0 2px}
 .ie-dialog .fm-details output{width:16px;color:#deedf5}

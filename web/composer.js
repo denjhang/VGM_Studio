@@ -1,5 +1,6 @@
 import {$,colors,name,clamp} from './roll.js'
 import {catalog} from './catalog.js'
+import {instrumentName} from './instrument.js'
 
 export async function init({request,toast,dialog,close,icon,codec,esc,download,listen,silence,openInstrument}){
  const call=(key,data,binary)=>request('compose/'+key,data,binary)
@@ -76,7 +77,7 @@ export async function init({request,toast,dialog,close,icon,codec,esc,download,l
    bars.innerHTML=ch.map((c,i)=>{
      const color=colors[i%9],muted=p.mute.includes(i)
      return `<div class="r ${i===chosen?'on':''}" data-i="${i}" style="--chip:${color};--step:${100/p.length}%;opacity:${muted?.45:1}">
-     <span class="chan"><small>${String(i+1).padStart(2,'0')}</small>${esc(c.short||c.name)}</span><span class="voice">${esc(p.voices[i]?.name||pitchClass[c.type]||c.name)}</span>
+     <span class="chan"><small>${String(i+1).padStart(2,'0')}</small>${esc(c.short||c.name)}</span><span class="voice">${esc(instrumentName(p.voices[i]?.name)||pitchClass[c.type]||c.name)}</span>
      <button data-mute> M </button>
      <div class="steps"><div class="slice" style="left:${page/p.length*100}%;width:${Math.min(16,p.length-page)/p.length*100}%"></div>
      ${p.notes.filter(n=>n.channel===i).map(n=>`<div style="left:${n.step/p.length*100}%;width:calc(${n.duration/p.length*100}% - 1px)">${n.duration*690/p.length>24?name(n.midi):''}</div>`).join('')}</div></div>`
@@ -123,7 +124,7 @@ export async function init({request,toast,dialog,close,icon,codec,esc,download,l
    <div id="systems">${p.systems.map((id,i)=>`<div class="row"><button class="wide" style="margin:0" data-sys="${i}">${esc(byId(id).name)} ${icon('down')}</button>${p.systems.length>1?`<button data-rm="${i}">${icon('close')}</button>`:''}</div>`).join('')}</div>
    <small>Changing chips resets the patches. This can be undone.</small></div>
    <div class="ipart"><small>${esc(c.name)} · ${pitchClass[c.type]||'Other'}</small>
-   <div class="name" style="color:${colors[chosen%9]}">${esc(v?.name||'Default instrument')}</div>
+   <div class="name" style="color:${colors[chosen%9]}">${esc(instrumentName(v?.name)||'Default instrument')}</div>
    <button class="wide" id="cins">${icon('sliders')} Edit instrument</button>
    ${sys.waveHeight?`<label>Wavetable 00 <small>${w} points × ${sys.waveHeight} levels</small></label><canvas id="cwave"></canvas>`:''}
    ${sys.sampleFormats?.length?`<button id="csample" class="wide">${icon('folder')} ${esc(p.sampleName||'Load PCM · WAV')}</button><label>Sample format</label><select id="pcmFormat"><option value="-1">Converted automatically by the engine</option>${[...new Set(p.systems.flatMap(id=>byId(id).sampleFormats))].map(i=>`<option value="${i}" ${p.sampleFormat===i?'selected':''}>${esc(meta.sampleFormats.find(f=>f.id===i)?.name)}</option>`).join('')}</select>`:''}

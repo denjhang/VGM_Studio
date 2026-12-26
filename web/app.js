@@ -1,4 +1,4 @@
-import {openInstrument,voiceEdits} from './instrument.js'
+import {openInstrument,voiceEdits,instrumentName} from './instrument.js'
 import {Transport,listen,volume,silence} from './audio.js'
 import {Roll,$,colors,pitch,name,stamp,clamp} from './roll.js'
 import {arrangeDocks,composeDocks} from './dock.js'
@@ -46,7 +46,7 @@ function download(data,filename){
 }
 const codec={
  onDecode:file=>request('decode',file),
- onEncode:async voice=>download(await request('encode',{voice},true),(voice.name||'Instrument').replace(/[\\/:*?"<>|]/g,'_')+'.fui'),
+ onEncode:async voice=>download(await request('encode',{voice},true),(instrumentName(voice.name)||'Instrument').replace(/[\\/:*?"<>|]/g,'_')+'.fui'),
  onAudition:async (voice,midi=69)=>{t.pause();await listen(await request('audition',{voice,midi},true))}
 }
 let S={id:'01',ch:0,refBpm:120,selected:new Set(),busy:false},roll,t,composer
@@ -86,8 +86,7 @@ function label(slot,side=t.mode){
  if(!row)return 'Empty'
  if(S.archive&&side==='target')return 'Archived audio'
  if(!v)return 'No matching channel'
- const tag=v.name.replace(/^ch\d+ins\d+-?/,'').split(/-(?:link|noteoff|note|vol)[:_]/)[0]
- return tag||(side==='source'?'Untagged · '+slot:presets[v.opllPreset]||slot)
+ return instrumentName(v.name)||(side==='source'?'Untagged':presets[v.opllPreset]||'Untagged')
 }
 function status(text){
  $('#status').textContent=text||'Ready'
@@ -186,8 +185,8 @@ function inspect(){
  el.style.setProperty('--ch',colors[i])
  el.innerHTML=`<div class="ipart">
  <div class="row"><b>Instrument</b><div class="spacer"></div><span class="chip" style="color:var(--ch)">FM ${i+1}</span></div>
- ${!v?'<p class="muted">No instrument on this channel.</p>':`<div class="pairedNames">${['source','target'].map(side=>`<div class="${t.mode===side?'active':''}" title="${esc(S.archive&&side==='target'?'Audio archive only':row[side]?.name||'')}"><b>${side==='source'?'A YM2151':'B YM2413'}</b>${esc(label(S.slot,side))}</div>`).join('')}</div>
- <div class="row"><small>${esc(S.slot)} · ${S.archive?'Listen only':origins[row.origin]||'YM2413'}</small><div class="spacer"></div>
+ ${!v?'<p class="muted">No instrument on this channel.</p>':`<div class="pairedNames">${['source','target'].map(side=>`<div class="${t.mode===side?'active':''}" title="${esc(label(S.slot,side))}"><b>${side==='source'?'A YM2151':'B YM2413'}</b>${esc(label(S.slot,side))}</div>`).join('')}</div>
+ <div class="row"><small>${S.archive?'Listen only':origins[row.origin]||'YM2413'}</small><div class="spacer"></div>
  <div class="slots">${slots.map((k,j)=>`<button data-slot="${esc(k)}" title="${esc(label(k))}" class="${k===S.slot?'on':''}">${String(j+1).padStart(2,'0')}</button>`).join('')}</div></div>
  ${S.archive?'<p class="muted archiveInfo">Audio archive only. The roll shows original notes.</p>':`<label>YM2413 preset <span class="mono">${v.macros[3].val.length?'WAVE '+v.macros[3].val.slice(0,8).join(' → '):''}</span></label>
  <select id="preset" title="Switch preset and clear the existing WAVE macro">${presets.map((p,j)=>`<option value="${j}" ${j===v.opllPreset?'selected':''}>${String(j).padStart(2,'0')} &nbsp; ${p}</option>`).join('')}</select>
@@ -250,7 +249,7 @@ function editInstrument(){
  openInstrument({...codec,slot,...env(),initialSide:t.mode,onSide:switchChip,readOnly:S.comparison,tickRate:S.view.tickRate,onApply:async change=>{
    if(S.id!==song||S.revision!==rev)throw Error('The project changed. Reopen the instrument to avoid overwriting edits.')
    const edits=voiceEdits(S.view,slot,change)
-   await commit(edits,'Edit '+edits.map(e=>e.slot).join(', '),false,true)
+   await commit(edits,'Edit '+(instrumentName((change.target||change.source).name)||'instrument'),false,true)
  }})
 }
 function audition(midi){if(env()?.[t.mode]&&!S.archive)codec.onAudition(env()[t.mode],midi).catch(toast)}

@@ -27,7 +27,7 @@ function Update-StudioTools {
         if ($missing) {
             throw "Missing studio.exe or vgm2json.exe. See README.md for MSYS2 MinGW64, CMake, Ninja, libvgm and espeak-ng dependencies."
         }
-        Write-Warning "Incomplete build environment. Using the existing engine."
+        Write-Host "Using the prebuilt VGM Studio engine."
         return
     }
     if (!(Test-Path -LiteralPath 'cli\build\build.ninja')) {

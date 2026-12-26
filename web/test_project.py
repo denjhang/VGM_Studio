@@ -129,6 +129,18 @@ class ProjectTests(unittest.TestCase):
             p.action(sid, {"revision":4, "ops":[edit, {"op":"voice","slot":"missing"}]})
         self.assertEqual(p.history(sid)["revision"], 4)
 
+    def test_mapping_line_endings(self):
+        lf = b'{\n  "fb": 7\n}\n'
+        crlf = lf.replace(b'\n', b'\r\n')
+        path = Path(self.d.name) / "library.json"
+        for local, other in ((lf, crlf), (crlf, lf)):
+            path.write_bytes(local)
+            self.assertTrue(p.matches_basis(path, p.digest(other)))
+            self.assertFalse(p.matches_basis(path, p.digest(other.replace(b'7', b'6'))))
+        path = path.with_suffix(".fur")
+        path.write_bytes(lf)
+        self.assertFalse(p.matches_basis(path, p.digest(crlf)))
+
     def test_zip_and_custom_import(self):
         original = p.SONGS.pop('01').read_bytes()
         sid = p.import_music(gzip.compress(original), "Test")["id"]

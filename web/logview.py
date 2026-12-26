@@ -9,10 +9,10 @@ import threading
 import wave
 from pathlib import Path
 
-from project import CACHE, ROOT, RATE, atomic, check, cli, digest, integer, pack, run
+from project import BIN, CACHE, ROOT, RATE, atomic, check, cli, digest, integer, pack, run
 
 STORE = CACHE / "logs"
-ENGINE = STORE / "logtrace.exe"
+ENGINE = BIN / "logtrace.exe" if (BIN / "logtrace.exe").is_file() else STORE / "logtrace.exe"
 FORMAT = "vgm-studio/log-1"
 LOCK = threading.Lock()
 MAX_SOURCE = 32 * 1024 * 1024
@@ -20,6 +20,8 @@ MAX_LENGTH = 15 * 60 * RATE
 
 
 def ensure_engine():
+    if ENGINE.parent == BIN:
+        return
     sources = [ROOT / "web/logtrace.cpp", *sorted((ROOT/"refs/libvgm/build/bin").glob("*.a"))]
     if not ENGINE.exists() or any(f.stat().st_mtime > ENGINE.stat().st_mtime for f in sources):
         run("g++.exe", "-std=c++17", "-O2", "-Irefs/libvgm", "web/logtrace.cpp",

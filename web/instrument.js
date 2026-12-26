@@ -213,6 +213,30 @@ function tags(name) {
   return Object.fromEntries([...name.matchAll(tagPattern())].map(m=>[m[1],m[2]]))
 }
 
+// Slot IDs are lookup keys. Keep the performance directives in the serialized
+// name for Furnace round trips, separate from the editable display text.
+const aliases=new Map(Object.entries({
+  trum:'Trumpet',bd:'Bass Drum',sd:'Snare Drum',hh:'Hi-Hat',vib:'Vibraphone',
+  eguitar:'Electric Guitar',ebass:'Electric Bass','syn bass':'Synth Bass',
+  'pad sq':'Square Pad','light pad sq':'Light Square Pad','pad sine':'Sine Pad',
+  'pad sq detune':'Detuned Square Pad','pad sq vib':'Square Pad · Vibrato',
+  'eguitar-preset2':'Electric Guitar · Preset 2'
+}))
+export function instrumentName(name=''){
+  const base=name.replace(tagPattern(),'').replace(/^ch\d+ins\d+(?:[-_ ]+|$)/i,'').trim()
+  const [,stem,variant,detail]=base.match(/^(.*?)(\d*)(-HF|-fast-rel)?$/i)
+  const key=stem.trim().toLowerCase()
+  let label=aliases.get(key)
+  if(!label&&/^(?:pad|celesta|trumpet|vibraphone|acid bass|synth bass|slap bass|slap bass shot|guitar|clean guitar|(?:clean|light|dark) vibraphone)$/.test(key))
+    label=key.replace(/\b[a-z]/g,c=>c.toUpperCase())
+  if(!label)return base
+  return label+(variant?' '+variant:'')+(detail?detail.toLowerCase()==='-hf'?' · HF':' · Fast Release':'')
+}
+export function namedVoice(voice,label=instrumentName(voice.name)){
+  const suffix=voice.name.match(tagPattern())?.join('')||''
+  return {...voice,name:(label.trim()||'Untitled')+suffix}
+}
+
 function defaults(type, lo, hi) {
   if (!type) return []
   const range=hi-lo, step=clamp(Math.round(range*32),1,65535), mid=Math.round(lo+range*.7)
@@ -357,7 +381,7 @@ export function openInstrument({slot,source,target,onApply,onAudition,onDecode,o
     invalid=false
     dialog.innerHTML=`
       <div class="ie-header">
-        <strong>Instrument Editor</strong><code>${h(slot)}</code><span class="ie-flag"></span>
+        <strong>Instrument Editor</strong>${standalone?`<code>${h(slot)}</code>`:''}<span class="ie-flag"></span>
         <div class="ie-flex"></div>
         <button data-do="undo" title="Undo Ctrl+Z">↶</button>
         <button data-do="redo" title="Redo Ctrl+Y">↷</button>
@@ -369,7 +393,7 @@ export function openInstrument({slot,source,target,onApply,onAudition,onDecode,o
           ${source?`<button data-side="source" aria-pressed="${side==='source'}">${standalone?'':'A · '}${chip(draft.source)}</button>`:''}
           ${target?`<button data-side="target" aria-pressed="${side==='target'}">${standalone?'':'B · '}${chip(draft.target)}</button>`:''}
         </div>
-        <input class="ie-name" value="${h(v.name)}" aria-label="Instrument name" maxlength="240" placeholder="Instrument name">
+        <input class="ie-name" value="${h(instrumentName(v.name))}" aria-label="Instrument name" maxlength="240" placeholder="Instrument name">
         <input type="file" hidden accept=".fui">
         <button data-do="open">Import .fui</button><button data-do="save">Export .fui</button>
       </div>
@@ -399,12 +423,10 @@ export function openInstrument({slot,source,target,onApply,onAudition,onDecode,o
     title.oninput=()=>{
       if(!typing)record()
       typing=true
-      v.name=title.value.trim()||slot
-      const values=tags(v.name)
-      for(const el of all('[data-tag]')) el.value=values[el.dataset.tag]??''
+      v.name=namedVoice(v,title.value.replace(tagPattern(),'')).name
       refresh()
     }
-    title.onblur=()=>{typing=false;title.value=v.name}
+    title.onblur=()=>{typing=false;title.value=instrumentName(v.name)}
     const file=$('input[type=file]')
     file.onchange=()=>{
       const f=file.files[0]
@@ -421,7 +443,7 @@ export function openInstrument({slot,source,target,onApply,onAudition,onDecode,o
       undo:()=>history(undo,redo), redo:()=>history(redo,undo),
       reset:()=>change(()=>{draft[side]=structuredClone(original[side]);pane=-1;idx=0}),
       close, open:()=>file.click(),
-      save:()=>run(()=>onEncode(v),'Exporting .fui…'),
+      save:()=>run(()=>onEncode(namedVoice(v)),'Exporting .fui…'),
       apply:()=>run(async()=>{
         const patch={}
         for(const key of ['source','target']) if(dirty(key))patch[key]=draft[key]
@@ -575,7 +597,7 @@ export function openInstrument({slot,source,target,onApply,onAudition,onDecode,o
         el.dataset.editing='1'
         const base=v.name.replace(tagPattern(),'').trim()||slot
         v.name=base+tagInputs.filter(t=>t.value.trim()).map(t=>'-'+t.dataset.tag+':'+t.value.trim()).join('')
-        $('.ie-name').value=v.name
+        $('.ie-name').value=instrumentName(v.name)
       }
       refresh()
     }

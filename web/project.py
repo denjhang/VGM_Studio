@@ -32,7 +32,7 @@ for path in SAVE.glob("u*/source.vgm"):
         SONGS[path.parent.name] = path
 LOCK = {song: threading.RLock() for song in SONGS}
 RATE = 44100
-ENV = dict(os.environ, PATH=r"D:\msys64\mingw64\bin" + os.pathsep + os.environ["PATH"])
+ENV = dict(os.environ, PATH=os.pathsep.join((str(BIN), r"D:\msys64\mingw64\bin", os.environ["PATH"])))
 HOST = ROOT / "furnace-host/build/furnace-preview.exe"
 SCHEMA = "vgm-studio/project-1"
 REFERENCES = {"31": 18, "33": 11}
@@ -109,6 +109,17 @@ def basis(sid):
         return "libraryPath", LIB
     fur = next((ALBUM / SONGS[sid].stem).glob("*.fur"), None)
     return ("furPath", fur) if fur else ("libraryPath", LIB)
+
+
+def matches_basis(path, expected):
+    # Git may check the same JSON library out with LF or CRLF line endings.
+    data = path.read_bytes()
+    if digest(data) == expected:
+        return True
+    if path.suffix != ".json":
+        return False
+    lf = data.replace(b"\r\n", b"\n")
+    return expected in (digest(lf), digest(lf.replace(b"\n", b"\r\n")))
 
 
 def source_zip(sid):
@@ -550,7 +561,7 @@ def import_music(data, title, archive=False):
             SONGS[sid] = SAVE/sid/"source.vgm"
     if saved:
         with LOCK[sid]:
-            check(saved["basis"] == digest(basis(sid)[1].read_bytes()), "Instrument library mismatch. Current project retained.")
+            check(matches_basis(basis(sid)[1], saved["basis"]), "Instrument library mismatch. Current project retained.")
             state = saved["state"]
             check(state.keys() == initial().keys() and 0.25 <= state["tempo"] <= 4)
             check(type(state["channelGain"]) is list and len(state["channelGain"]) == 9)

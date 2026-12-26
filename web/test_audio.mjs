@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {Transport} from './audio.js'
-import {envelope,voiceEdits} from './instrument.js'
+import {envelope,voiceEdits,instrumentName,namedVoice} from './instrument.js'
 
 let clock
 const urls=[],starts=[]
@@ -86,6 +86,18 @@ test('stop during preparation never starts a stale transport',async()=>{
   await pending
   assert.equal(t.src,null)
   assert.equal(starts.length,0)
+})
+
+test('instrument labels hide slot keys and preserve Furnace directives on rename',()=>{
+  assert.equal(instrumentName('ch5ins1-BD3-note:B2-vol:15-noteoff:6'),'Bass Drum 3')
+  assert.equal(instrumentName('ch2ins1-trum'),'Trumpet')
+  assert.equal(instrumentName('ch3ins2-eguitar5-fast-rel'),'Electric Guitar 5 · Fast Release')
+  assert.equal(instrumentName('ch3ins2'),'')
+  assert.equal(instrumentName('ch1ins1-Mellow Brass · Lead'),'Mellow Brass · Lead')
+  const voice={name:'ch9ins1-SD2-HF-link:ch5ins3-noteoff_self-note:C-4-vol:14'}
+  assert.equal(instrumentName(voice.name),'Snare Drum 2 · HF')
+  assert.equal(namedVoice(voice,'Snare Layer').name,'Snare Layer-link:ch5ins3-noteoff_self-note:C-4-vol:14')
+  assert.equal(instrumentName('Custom 303'),'Custom 303')
 })
 
 test('shared FM edits preserve local volume and independent time slots',()=>{
