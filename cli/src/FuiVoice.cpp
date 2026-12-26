@@ -5,6 +5,7 @@
 #include <cstdio>
 #include <cstring>
 #include <fstream>
+#include <stdexcept>
 
 // Furnace 的原版头文件（vendored，见 third_party/furnace/README.md）
 #include "engine/instrument.h"
@@ -89,7 +90,22 @@ int RegToDt(int regDt1) {
 // ─────────────────────────── 编解码（走 Furnace）───────────────────────────
 
 std::vector<uint8_t> EncodeFui(const FuiVoice& v) {
+    return EncodeFui(v, {});
+}
+
+std::vector<uint8_t> EncodeFui(const FuiVoice& v, std::vector<uint8_t> original) {
     DivInstrument ins;
+    if (v.type < 0 || v.type >= DIV_INS_MAX || v.type == 51)
+        throw std::runtime_error("unsupported Furnace instrument type");
+    if (!original.empty()) {
+        SafeReader r(original.data(), original.size());
+        if (ins.readInsData(r, 258, nullptr) != DIV_DATA_SUCCESS || ins.type != v.type)
+            throw std::runtime_error("original .fui does not match voice");
+        // The vendored codec has no DivSong sample/wave pool. Never silently
+        // discard embedded payloads which follow the instrument end marker.
+        if (r.tell() < original.size())
+            throw std::runtime_error("请在 Furnace 中编辑内嵌采样或波表的音色");
+    }
     ins.type = (DivInstrumentType)v.type;
     ins.name = v.name;
     ins.fm.alg = v.alg;
@@ -330,6 +346,21 @@ void MacroRunner::Start(const Macro& m, int tickRate) {
     released_ = false;
     lfoDir_ = false;
     changed_ = false;
+    if (type_ == 1 && m.val.size() >= 2) {
+        pos_ = m.val[0] * 256 + (m.val[0] > m.val[1] ? 255 : 0);
+    } else if (type_ == 2 && m.val.size() > 13) {
+        const auto lo = int64_t(m.val[0]) * 256, hi = int64_t(m.val[1]) * 256 + 255;
+        const int phase = m.val[13] & 1023;
+        switch (m.val[12] & 3) {
+            case 0:
+                lfoDir_ = (phase & 512) != 0;
+                pos_ = lfoDir_ ? hi + (((lo-hi) * (phase & 511)) >> 9)
+                               : lo + (((hi-lo) * phase) >> 9);
+                break;
+            case 1: pos_ = lo + (((hi-lo) * phase) >> 10); break;
+            case 2: pos_ = phase << 6; break;
+        }
+    }
 }
 
 void MacroRunner::Release() {
@@ -393,8 +424,8 @@ void MacroRunner::Tick() {
 
     if (type_ == 1) {  // ADSR
         if (released_ && lastPos_ < 3) lastPos_ = 3;
-        const int ar = arg(2), dr = arg(3), sl = arg(5), sr = arg(7), rr = arg(8);
-        const int ht = arg(4), st = arg(6);
+        const int ar = arg(2), dr = arg(4), sl = arg(5), sr = arg(7), rr = arg(8);
+        const int ht = arg(3), st = arg(6);
         const int sus = (sl << 8) | 0xff;
         const int susInv = sl << 8;
         if (inverted) {
@@ -533,7 +564,7 @@ FuiVoice OpllUserVoiceToFui(const uint8_t shadow[256]) {
 
     v.op[0].am = (r0 >> 7) & 1;
     v.op[0].vib = (r0 >> 6) & 1;
-    v.op[0].ssgEnv = ((r0 >> 3) & 1) ? 8 : 0;
+    v.op[0].ssgEnv = ((r0 >> 5) & 1) ? 8 : 0;
     v.op[0].ksr = (r0 >> 4) & 1;
     v.op[0].mult = r0 & 15;
     v.op[0].ksl = (r2 >> 6) & 3;
@@ -545,7 +576,7 @@ FuiVoice OpllUserVoiceToFui(const uint8_t shadow[256]) {
 
     v.op[1].am = (r1 >> 7) & 1;
     v.op[1].vib = (r1 >> 6) & 1;
-    v.op[1].ssgEnv = ((r1 >> 3) & 1) ? 8 : 0;
+    v.op[1].ssgEnv = ((r1 >> 5) & 1) ? 8 : 0;
     v.op[1].ksr = (r1 >> 4) & 1;
     v.op[1].mult = r1 & 15;
     v.op[1].ksl = (r3 >> 6) & 3;
@@ -566,10 +597,10 @@ void FuiToOpllUserVoice(const FuiVoice& v, uint8_t shadow[256]) {
     const FuiOperator& m = v.op[0];
     const FuiOperator& c = v.op[1];
     shadow[0x00] = static_cast<uint8_t>((m.am << 7) | (m.vib << 6) |
-                                        (((m.ssgEnv & 8) ? 1 : 0) << 3) | ((m.ksr & 1) << 4) |
+                                        ((m.ssgEnv & 8) << 2) | ((m.ksr & 1) << 4) |
                                         (m.mult & 15));
     shadow[0x01] = static_cast<uint8_t>((c.am << 7) | (c.vib << 6) |
-                                        (((c.ssgEnv & 8) ? 1 : 0) << 3) | ((c.ksr & 1) << 4) |
+                                        ((c.ssgEnv & 8) << 2) | ((c.ksr & 1) << 4) |
                                         (c.mult & 15));
     shadow[0x02] = static_cast<uint8_t>(((m.ksl & 3) << 6) | (m.tl & 63));
     shadow[0x03] = static_cast<uint8_t>(((c.ksl & 3) << 6) | ((v.fms & 1) << 4) |

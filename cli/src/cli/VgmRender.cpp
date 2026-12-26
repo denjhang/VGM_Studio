@@ -23,7 +23,7 @@ constexpr UINT32 kBufFrames = 2048;
 }  // namespace
 
 std::vector<int16_t> RenderVgm(const std::vector<uint8_t>& vgm, int sample_rate,
-                               std::string* err) {
+                               std::string* err, uint32_t muteMask) {
     std::vector<int16_t> out;
     if (vgm.empty()) {
         if (err) *err = "empty vgm";
@@ -77,6 +77,17 @@ std::vector<int16_t> RenderVgm(const std::vector<uint8_t>& vgm, int sample_rate,
         return out;
     }
 
+    // Studio 编辑单芯片曲目时，直接交给 libvgm 屏蔽指定通道。
+    PLR_MUTE_OPTS mute{};
+    mute.chnMute[0] = muteMask;
+    if (muteMask && eng->SetDeviceMuting(0, mute) != 0) {
+        if (err) *err = "failed to set libvgm channel mask";
+        player.Stop();
+        player.UnloadFile();
+        player.UnregisterAllPlayers();
+        DataLoader_Deinit(loader);
+        return out;
+    }
     // 只播一遍，不加 fade（VGM 里没有循环点 ⇒ GetLoopTicks() == 0）
     UINT32 total = eng->Tick2Sample(eng->GetTotalPlayTicks(1));
     if (total == 0) {

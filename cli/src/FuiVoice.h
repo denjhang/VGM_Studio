@@ -126,6 +126,8 @@ bool LoadFui(const std::string& path, FuiVoice* out, std::string* err);
 
 // 内存版（不落盘，便于测试）
 std::vector<uint8_t> EncodeFui(const FuiVoice& v);
+// .fui 文件编辑时以原乐器为底保留非 FM 专用字段。
+std::vector<uint8_t> EncodeFui(const FuiVoice& v, std::vector<uint8_t> original);
 bool DecodeFui(const uint8_t* data, size_t len, FuiVoice* out, std::string* err);
 
 // 同上，但按指定 Furnace 引擎版本解码。读 .fur 时必须用工程里记录的版本，

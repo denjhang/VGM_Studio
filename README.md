@@ -2,6 +2,12 @@
 
 把 VGM 当**结构化乐谱**来编辑，而不是当二进制去转换。
 
+## 本地 Web 工作台
+
+在当前 Windows 工作区双击 [VGM Studio.cmd](VGM%20Studio.cmd)，然后进入[本地工作台](http://127.0.0.1:8732/)。界面包括移植、原创编曲和转换工具箱。先看[使用说明与 AI 接口](docs/WEB-STUDIO.md)、[专辑调音结果](docs/ALBUM-TUNING.md)和 [Furnace 引擎构建说明](furnace-host/README.md)。
+
+## 原有命令行流水线
+
 **目标流水线**（三步，全部是控制台 CLI，每一步都能用文本工具检查）：
 
 ```

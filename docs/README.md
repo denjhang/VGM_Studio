@@ -1,5 +1,7 @@
 # VGM Studio 文档索引
 
+当前入口有[本地 Web 工作台](WEB-STUDIO.md)、[专辑候选与验证](ALBUM-TUNING.md)和 [Furnace 原生引擎](../furnace-host/README.md)。下方保留早期设计与调试文档。
+
 > 2026-11-11。所有文档都是**分开的独立文件**，改哪一块只动那个文件。
 
 ## 必读顺序

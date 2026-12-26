@@ -182,6 +182,9 @@ add_library(vgmrender STATIC src/cli/VgmRender.cpp)
 target_include_directories(vgmrender PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/src/cli)
 target_link_libraries(vgmrender PUBLIC libvgm::vgm-player libvgm::vgm-utils)
 
+add_executable(studio src/cli/studio.cpp src/cli/StudioArrange.cpp src/cli/StudioPlay.cpp)
+target_link_libraries(studio PRIVATE vgmcore vgmrender ymfm_emu)
+
 # YmfmRender：ymfm 版渲染。libvgm 不给 OPL 定时器计时，所以 OPL2 的 CSM
 # 只有这条路径能渲染（YM2203 两条路都行，用它对 libvgm 做交叉验证）。
 add_library(ymfmrender STATIC src/cli/YmfmRender.cpp)

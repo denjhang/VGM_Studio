@@ -11,6 +11,7 @@
 // 没有任何音高/音量/时序量化结果落盘。
 #pragma once
 
+#include <map>
 #include <string>
 #include <vector>
 
@@ -22,6 +23,10 @@ namespace vgmstudio {
 struct InstrumentLibrary;
 
 struct ConvertOptions {
+    // 编辑器使用曲内稳定槽位。按原始寄存器判定槽位之后才套用修改。
+    std::map<std::string, FuiVoice> sourceOverrides;
+    std::map<std::string, FuiVoice> targetOverrides;
+    bool collectVoices = false;
     uint32_t targetClock = 3579545;  // YM2413 标准时钟
     std::string bank = "ym2413";     // ym2413 | vrc7 | ymf281b
     bool useUserVoice = false;       // true = 用 0 号用户槽承载 OPM 参数（单音色曲目才可行）
@@ -58,6 +63,8 @@ struct ConvertOptions {
 
 // 单音符的转换结果（用于有损报告）
 struct NoteConvertReport {
+    int ordinal = 0;
+    int volume = 0;  // 0..15，宏之前的基准音量
     int sourceChannel = 0;
     int targetChannel = 0;
     int program = 0;
@@ -69,8 +76,22 @@ struct NoteConvertReport {
     double freqHz = 0.0;
 };
 
+struct MatchedVoice {
+    FuiVoice source;
+    FuiVoice target;
+    std::string origin;
+};
+
+struct LinkReport {
+    int sourceChannel = 0;
+    int sourceIndex = 0;
+    int volume = 0;
+};
+
 struct ConvertResult {
     Document doc;
+    std::map<std::string, MatchedVoice> voices;
+    std::vector<LinkReport> linkReports;
     std::vector<NoteConvertReport> reports;
     size_t notesConverted = 0;
     std::vector<std::string> fuiFiles;   // 已写出的 .fui

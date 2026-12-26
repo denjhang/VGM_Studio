@@ -264,7 +264,8 @@ ConvertResult ConvertOpmToOpll(const Document& src, const ConvertOptions& opt) {
     std::map<int, std::map<uint32_t, int>> noteBaseVolume;
     for (int ch = 0; ch < kSrcChannels && ch < static_cast<int>(src.channels.size()); ch++) {
         const Channel& sc = src.channels[ch];
-        uint8_t shadow[256] = {0};
+        uint8_t original[256] = {0};
+        std::map<uint64_t, FuiVoice> originalVoices;
 
         // 把所有写按时间排好（orphans + 各音符的 segments）
         struct Entry {
@@ -296,10 +297,32 @@ ConvertResult ConvertOpmToOpll(const Document& src, const ConvertOptions& opt) {
         for (const Note& n : sc.notes) {
             // 重放到音符起始
             while (cur < stream.size() && stream[cur].at <= n.startSample) {
-                shadow[stream[cur].reg] = stream[cur].val;
+                original[stream[cur].reg] = stream[cur].val;
                 cur++;
             }
 
+            // 音色改动不能改变曲内编号或污染下一块的寄存器影子。
+            const uint64_t vh = VoiceHash(original, ch);
+            auto oi = voiceOrdinal.find(vh);
+            int ordinal = oi == voiceOrdinal.end() ? static_cast<int>(voiceOrdinal.size()) + 1
+                                                    : oi->second;
+            const auto slot = "ch" + std::to_string(ch + 1) + "ins" + std::to_string(ordinal);
+            const auto srcOverride = opt.sourceOverrides.find(slot);
+            uint8_t shadow[256];
+            std::copy_n(original, 256, shadow);
+            int tlDelta[4]{};
+            if (srcOverride != opt.sourceOverrides.end()) {
+                if (oi == voiceOrdinal.end())
+                    originalVoices[vh] = OpmShadowToFui(original, ch);
+                const auto& voice = srcOverride->second;
+                FuiToOpmShadow(voice, shadow, ch);
+                // 保留相对首个音符的演奏力度变化，避免把整个声部压成恒定音量。
+                for (int i = 0; i < 4; ++i) {
+                    int reg = 0x60 + 8 * i + ch;
+                    tlDelta[i] = voice.op[i].tl - originalVoices.at(vh).op[i].tl;
+                    shadow[reg] = std::clamp((original[reg] & 127) + tlDelta[i], 0, 127);
+                }
+            }
             const OpmVoice opm = SnapshotOpmVoice(shadow, ch);
             const OpnVoice opn = OpmToOpn(opm);
             const OplVoice opl = OpnToOpl(opn, /*keyOn=*/true);
@@ -307,9 +330,6 @@ ConvertResult ConvertOpmToOpll(const Document& src, const ConvertOptions& opt) {
             // 音色按哈希去重编号（与 vgm2json --fui 的 chXinsY 一一对应）。
             // 匹配与 .fui 写出只在音色首次出现时做一次；
             // 否则 2515 个音符会写出 2515 份 .fui（实测 fui=2534 files）。
-            const uint64_t vh = VoiceHash(shadow, ch);
-            int ordinal = 0;
-            auto oi = voiceOrdinal.find(vh);
             OpllMatch m;
             // 同一音色的匹配结果在首次出现时确定，后续音符必须沿用
             // （否则用了 --use-edited-fui 时，之后的音符会退回自动匹配）
@@ -320,7 +340,6 @@ ConvertResult ConvertOpmToOpll(const Document& src, const ConvertOptions& opt) {
                 goto have_match;
             }
             if (oi == voiceOrdinal.end()) {
-                ordinal = static_cast<int>(voiceOrdinal.size()) + 1;
                 voiceOrdinal[vh] = ordinal;
                 m = MatchOpllRom(opl, bank);   // ← 自动匹配只在这里做一次
                 // 源音色身份键（不含 TL）。link:X 的跨曲目复用靠它认人。
@@ -336,6 +355,8 @@ ConvertResult ConvertOpmToOpll(const Document& src, const ConvertOptions& opt) {
                 //   只有它能被算子级宏改动，也正是 patch 切换之外 OPLL 唯一的自由音色。
                 bool usedEdited = false;
                 FuiVoice editedVoice;
+                std::string origin = "rom";
+                std::string sourceLabel = slot;
                 // ★ 跨曲目乐器库优先于 .fur 的按名字匹配之外的一切：
                 //   库里存的是「这套 YM2151 参数 → 已经调好的 YM2413 音色 + 宏 +
                 //   note/vol/noteoff 参数」，判据是源侧 FM 参数本身，不是指纹
@@ -361,7 +382,14 @@ ConvertResult ConvertOpmToOpll(const Document& src, const ConvertOptions& opt) {
                             nm = std::string(baseName) + "-" + nm;
                         }
                         voiceFurName[vh] = nm;
+                        auto suffix = le->targetName.find_first_of("-_ ");
+                        editedVoice.name = slot + (suffix == std::string::npos ? "" : le->targetName.substr(suffix));
                         const bool exact = (le->sourceKey == OpmTimbreKey(srcVoice));
+                        origin = exact ? "exact" : "nearest";
+                        sourceLabel = le->sourceName;
+                        // 保留库中的人读标签，重定向到本曲槽位。
+                        auto sep = sourceLabel.find_first_of("-_ ");
+                        sourceLabel = slot + (sep == std::string::npos ? "" : sourceLabel.substr(sep));
                         out.libApplied.push_back(le->sourceName + " -> " + nm);
                         (exact ? out.libExact : out.libApprox).push_back(le->sourceName);
                     } else {
@@ -389,6 +417,7 @@ ConvertResult ConvertOpmToOpll(const Document& src, const ConvertOptions& opt) {
                     }
                     furVoiceSeq++;
                     if (fi != nullptr) {
+                        origin = "fur";
                         editedVoice = fi->voice;
                         if (editedVoice.opllPreset >= 0 && editedVoice.opllPreset < 19) {
                             m.program = editedVoice.opllPreset;
@@ -413,12 +442,35 @@ ConvertResult ConvertOpmToOpll(const Document& src, const ConvertOptions& opt) {
                     const std::string path = opt.fuiDir.empty() ? fn : (opt.fuiDir + "/" + fn);
                     std::string ferr;
                     if (LoadFui(path, &editedVoice, &ferr)) {
+                        origin = "fui";
                         if (editedVoice.opllPreset >= 0 && editedVoice.opllPreset < 19) {
                             m.program = editedVoice.opllPreset;
                         }
                         usedEdited = true;
                         out.fuiApplied.push_back(path);
                     }
+                }
+                auto edit = opt.targetOverrides.find(slot);
+                if (edit != opt.targetOverrides.end()) {
+                    origin = "override";
+                    editedVoice = edit->second;
+                    m.program = editedVoice.opllPreset;
+                    voiceTags[vh] = ParseInstrumentTags(editedVoice.name);
+                    voiceFurName[vh] = slot;
+                    usedEdited = true;
+                }
+                if (opt.collectVoices) {
+                    MatchedVoice& row = out.voices[slot];
+                    row.source = OpmShadowToFui(shadow, ch);
+                    if (haveFur) {
+                        const auto* originalIns = FindFurInstrument(fur, slot, kFuiInsOpm);
+                        if (originalIns) sourceLabel = originalIns->name;
+                    }
+                    row.source.name = sourceLabel;
+                    if (srcOverride != opt.sourceOverrides.end()) row.source = srcOverride->second;
+                    row.target = usedEdited ? editedVoice : OpllRomToFui(m.program, baseName);
+                    row.origin = origin;
+                    if (row.target.name.empty()) row.target.name = slot;
                 }
                 if (usedEdited && m.program == 0 && !haveUserVoice) {
                     userVoice = editedVoice;
@@ -662,7 +714,8 @@ ConvertResult ConvertOpmToOpll(const Document& src, const ConvertOptions& opt) {
                 if (s.atSample <= n.startSample) continue;
                 for (const RegValue& r : s.regs) {
                     if (r.reg < 0x60 || r.reg > 0x7F) continue;
-                    shadow[r.reg] = r.val;
+                    shadow[r.reg] = srcOverride == opt.sourceOverrides.end() ? r.val
+                        : std::clamp((r.val & 127) + tlDelta[(r.reg - 0x60) / 8], 0, 127);
                     if ((r.reg & 0x07) != ch) continue;
                     const int tl = CarrierMinTL(shadow, ch, shadow[0x20 + ch] & 7);
                     int v2 = TlvToOpllVolume(tl) + m.volumeOffset + opt.volumeOffsetBias;
@@ -850,6 +903,8 @@ ConvertResult ConvertOpmToOpll(const Document& src, const ConvertOptions& opt) {
             }
             out.notesConverted++;
             NoteConvertReport rep;
+            rep.ordinal = ordinal;
+            rep.volume = 15 - vol;
             rep.sourceChannel = ch;
             rep.targetChannel = ch;
             rep.program = m.program;
@@ -908,6 +963,16 @@ ConvertResult ConvertOpmToOpll(const Document& src, const ConvertOptions& opt) {
     std::vector<LinkSpec> links;
     std::map<int, bool> linkChTaken;
 
+    auto linkEdit = opt.targetOverrides.find("ch9ins1");
+    if (linkEdit != opt.targetOverrides.end()) {
+        const auto& voice = linkEdit->second;
+        const auto tags = ParseInstrumentTags(voice.name);
+        // 在原联动音色上改名保留联动，显式 link 则可重定向至别的乐器。
+        if (!tags.linkTo.empty()) {
+            linkChTaken[8] = true;
+            links.push_back(LinkSpec{8, tags.linkTo, "", tags, &voice, voice.name});
+        }
+    }
     if (haveFur) {
         for (const FurInstrument& fi : fur.instruments) {
             if (fi.type != kFuiInsOpll) continue;
@@ -952,8 +1017,22 @@ ConvertResult ConvertOpmToOpll(const Document& src, const ConvertOptions& opt) {
         }
     }
 
-    for (const LinkSpec& lk : links) {
+    for (LinkSpec& lk : links) {
         const int dstCh = lk.dstCh;
+        if (dstCh == 8 && linkEdit != opt.targetOverrides.end()) {
+            lk.voice = &linkEdit->second;
+            lk.tags = ParseInstrumentTags(lk.voice->name);
+            if (!haveUserVoice && lk.voice->opllPreset == 0) {
+                userVoice = *lk.voice;
+                haveUserVoice = true;
+            }
+        }
+        if (opt.collectVoices && dstCh == 8) {
+            MatchedVoice& link = out.voices["ch9ins1"];
+            link.target = *lk.voice;
+            if (link.target.name.empty()) link.target.name = lk.tags.full;
+            link.origin = "link";
+        }
         const InsTags& ltags = lk.tags;
         {
             Channel& dc = doc.channels[dstCh];
@@ -972,13 +1051,16 @@ ConvertResult ConvertOpmToOpll(const Document& src, const ConvertOptions& opt) {
                 auto vIt = nvIt->second.find(sn.startSample);
                 if (vIt == nvIt->second.end()) return false;
                 const InsTags srcTags = ParseInstrumentTags(vIt->second);
-                return srcTags.base.compare(0, lk.srcName.size(), lk.srcName) == 0;
+                return srcTags.base.compare(0, lk.srcName.size(), lk.srcName) == 0 &&
+                    (srcTags.base.size() == lk.srcName.size() ||
+                     !std::isdigit(static_cast<unsigned char>(srcTags.base[lk.srcName.size()])));
             };
             (void)shouldLink;
             for (int srcCh = 0; srcCh < static_cast<int>(doc.channels.size()); srcCh++) {
                 if (srcCh == dstCh) continue;
                 const std::vector<Note> source = doc.channels[srcCh].notes;
-                for (const Note& sn : source) {
+                for (size_t snIdx = 0; snIdx < source.size(); ++snIdx) {
+                    const Note& sn = source[snIdx];
                     if (!shouldLink(srcCh, sn)) continue;
                 Note n;
                 n.id = static_cast<int>(dc.notes.size());
@@ -1134,6 +1216,8 @@ ConvertResult ConvertOpmToOpll(const Document& src, const ConvertOptions& opt) {
                                      return a.atSample < b.atSample;
                                  });
                 dc.notes.push_back(n);
+                if (opt.collectVoices && dstCh == 8)
+                    out.linkReports.push_back({srcCh, static_cast<int>(snIdx), 15 - vol});
                 out.notesConverted++;
                 }
             }

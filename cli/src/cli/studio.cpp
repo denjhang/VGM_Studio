@@ -1,0 +1,128 @@
+// Local Studio control bridge. No network, no changes to the source files.
+#include "StudioVoice.h"
+#include "Opm2Opll.h"
+#include "InstrumentLibrary.h"
+#include "PreviewVgm.h"
+#include "VgmRender.h"
+#include "Utf8Path.h"
+#include <filesystem>
+#include <iostream>
+#include <fstream>
+#include <iterator>
+
+using namespace vgmstudio;
+namespace fs = std::filesystem;
+
+json Arrange(ConvertResult& result, const json& config);
+std::vector<int16_t> Audition(const FuiVoice& v, int midi);
+
+static std::vector<uint8_t> Bytes(const std::string& path) {
+    std::ifstream file(fs::u8path(path), std::ios::binary);
+    Require(file.good(), "cannot read " + path);
+    return std::vector<uint8_t>(std::istreambuf_iterator<char>(file), {});
+}
+
+static void Write(const fs::path& name, const std::vector<uint8_t>& data) {
+    std::ofstream file(name, std::ios::binary);
+    file.write(reinterpret_cast<const char*>(data.data()), data.size());
+    file.close();
+    Require(file.good(), "cannot write " + name.u8string());
+}
+
+static void SaveJson(const fs::path& path, const json& value) {
+    std::ofstream file(path, std::ios::binary);
+    file << value;
+    file.close();
+    Require(file.good(), "cannot write " + path.u8string());
+}
+
+static void Project(const std::string& src, const json& config, const fs::path& dest) {
+    Require(config.is_object(), "expected config object");
+    std::string error;
+    Document original;
+    if (!Document::LoadJson(src, &original, &error)) throw std::runtime_error(error);
+    Require(original.channels.size() == 8 && original.chips.size() == 1 &&
+            original.chips[0].vgmChipType == 3, "project requires a single YM2151");
+    ConvertOptions options;
+    options.collectVoices = true;
+    options.furPath = config.value("furPath", "");
+    options.libraryPath = config.value("libraryPath", "");
+    if (config.contains("voices")) {
+        for (auto& [slot, row] : config.at("voices").items()) {
+            if (row.contains("source")) options.sourceOverrides[slot] = ReadVoice(row.at("source"), kFuiInsOpm);
+            if (row.contains("target")) options.targetOverrides[slot] = ReadVoice(row.at("target"), kFuiInsOpll);
+        }
+    }
+    auto result = ConvertOpmToOpll(original, options);
+    Require(result.ok, result.error);
+    auto view = Arrange(result, config);
+    view["voices"] = json::object();
+    view["tickRate"] = result.tickRateUsed;
+    for (auto& [slot, row] : result.voices) {
+        json& item = view["voices"][slot];
+        item["origin"] = row.origin;
+        item["target"] = VoiceToJson(row.target);
+        if (row.source.type == kFuiInsOpm) {
+            item["source"] = VoiceToJson(row.source);
+            item["sourceKey"] = OpmTimbreKey(row.source);
+        }
+    }
+    if (config.contains("voices"))
+        for (const auto& [slot, _] : config.at("voices").items())
+            Require(result.voices.count(slot), "unmatched instrument " + slot);
+    const auto vgm = EmitPreviewVgm(result.doc, &error);
+    Require(!vgm.empty(), error);
+    fs::create_directories(dest);
+    if (config.value("writeTargetJson", false) &&
+        !result.doc.SaveJson((dest / "target.json").u8string(), false, &error))
+        throw std::runtime_error(error);
+    Write(dest / "target.vgm", vgm);
+    SaveJson(dest / "view.json", view);
+}
+
+int main(int argc, char** argv) {
+    const auto a = utf8::Args(argc, argv);
+    std::string error;
+    try {
+        if (a.size() == 5 && a[1] == "project") {
+            Project(a[2], json::parse(Bytes(a[3])), fs::u8path(a[4]));
+        } else if (a.size() == 4 && a[1] == "encode") {
+            const auto j = json::parse(Bytes(a[2]));
+            const auto v = ReadVoice(j, 0, true);
+            auto original = Base64Decode(j.value("originalFuiBase64", ""));
+            FuiVoice old;
+            const bool unchanged = !original.empty() &&
+                DecodeFui(original.data(), original.size(), &old, &error) && VoiceToJson(old) == VoiceToJson(v);
+            Write(fs::u8path(a[3]), unchanged ? original : EncodeFui(v, std::move(original)));
+        } else if (a.size() == 4 && a[1] == "decode") {
+            auto data = Bytes(a[2]);
+            FuiVoice v;
+            if (!DecodeFui(data.data(), data.size(), &v, &error)) throw std::runtime_error(error);
+            auto j = VoiceToJson(v);
+            j["originalFuiBase64"] = Base64Encode(data.data(), data.size());
+            SaveJson(fs::u8path(a[3]), j);
+        } else if ((a.size() == 4 || a.size() == 5) && (a[1] == "render" || a[1] == "audition")) {
+            std::vector<int16_t> pcm;
+            if (a[1] == "render") {
+                unsigned mask = a.size() == 5 ? std::stoul(a[4]) : 0;
+                pcm = speech::RenderVgm(Bytes(a[2]), 44100, &error, mask);
+            } else {
+                int midi = a.size() == 5 ? std::stoi(a[4]) : 69;
+                Require(midi >= 0 && midi < 128, "note out of range");
+                pcm = Audition(ReadVoice(json::parse(Bytes(a[2]))), midi);
+            }
+            Require(!pcm.empty(), error);
+            Require(speech::WriteWav16Stereo(a[3], pcm, 44100), "cannot write WAV");
+        } else {
+            throw std::runtime_error("studio project SRC.json CONFIG.json DIR | render IN.vgm OUT.wav [MASK] | "
+                "decode IN.fui OUT.json | encode IN.json OUT.fui | audition IN.json OUT.wav [KEY]");
+        }
+        return 0;
+    } catch (const std::exception& e) {
+        std::cerr << e.what() << '\n';
+        return 1;
+    } catch (...) {
+        std::cerr << "invalid or incomplete instrument data\n";
+        return 1;
+    }
+}

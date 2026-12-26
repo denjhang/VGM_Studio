@@ -50,11 +50,13 @@ out/**/probes/
 out/tmpbuild/
 # 脚本运行的临时文件（say4.sh 的混写 txt、探针中间产物）
 out/tmp/
+/out/studio/
 # phoneme2csm 调外部 espeak-ng 时的临时文件
 out/espeak/_*
 
 # 系统
 .DS_Store
+__pycache__/
 Thumbs.db
 
 # wavemml（denjhang 的逆向工程，独立仓库）整体排除，构建产物也不入库

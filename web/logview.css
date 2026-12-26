@@ -1,0 +1,45 @@
+dialog.lv {
+  width:min(1180px,96vw);max-width:96vw;height:min(770px,95dvh);max-height:95dvh;margin:auto;
+  padding:0;border-radius:12px;border:1px solid #414753;box-shadow:0 25px 100px #000a;
+  background:#171a1f;color:#e4e8ed;font:13px "Segoe UI","Microsoft YaHei",sans-serif;overflow:auto
+}
+dialog.lv::backdrop {background:#07090dce;backdrop-filter:blur(3px)}
+dialog.lv[open] {display:flex;flex-direction:column}
+.lv .lv-title,.lv .lv-tools,.lv .lv-head,.lv .lv-items>div,.lv label {display:flex;align-items:center;gap:10px}
+.lv .lv-title {padding:13px 20px 8px}
+.lv .lv-title strong {font-size:17px}
+.lv .lv-grow {flex:1;min-width:0}
+.lv .lv-name {overflow:hidden;white-space:nowrap;text-overflow:ellipsis;color:#b6c1d1}
+.lv .lv-msg,.lv .lv-desc,.lv .lv-empty {font-size:12px;line-height:1.6;color:#a1abbc;padding:5px 20px 10px}
+.lv .lv-error {color:#ff9b89}
+.lv .lv-body {padding:0 20px 15px;display:flex;flex:1;min-height:500px;flex-direction:column;gap:10px}
+.lv .lv-tools {color:#aab4c4;gap:9px;flex-wrap:wrap;font-size:12px}
+.lv .lv-tools code,.lv .lv-head code {font:13px Consolas,monospace;color:#c0f66a}
+.lv :is(input,button,select) {color:#e3e9f1;font-size:13px;height:30px;border-radius:5px;background:#23272e;border:1px solid #363d49}
+.lv button:hover:not(:disabled) {background:#323943}
+.lv button.lv-cta {color:#1a200f;background:#c0f66a;border-color:#c0f66a;font-weight:600}
+.lv button.lv-cta:hover:not(:disabled) {background:#d2ff99}
+.lv input[type=number]{width:110px;font:14px Consolas,monospace;background:#101317}
+.lv input[type=checkbox] {width:15px;height:15px;accent-color:#c0f66a;margin:0}
+.lv .lv-view,.lv .lv-events,.lv .lv-arr {background:#12151a;border:1px solid #303641;border-radius:7px;overflow:hidden}
+.lv .lv-view {flex-shrink:0;max-height:32vh;overflow:auto}
+.lv .lv-chart {position:relative;min-width:400px;overflow:hidden}
+.lv .lv-cursor {position:absolute;top:21px;bottom:0;width:1px;background:white;box-shadow:0 0 4px #fff7;pointer-events:none}
+.lv .lv-cursor:before {content:"";position:absolute;left:-4px;top:0;border:4px solid transparent;border-top:6px solid white}
+.lv canvas {width:100%;height:100%;display:block;touch-action:none;cursor:crosshair}
+.lv .lv-lower {display:grid;grid-template-columns:1fr 1fr;gap:15px;flex:1;min-height:185px}
+.lv .lv-events,.lv .lv-arr {display:flex;flex-direction:column}
+.lv .lv-head {padding:10px 12px;background:#1c2027}
+.lv .lv-scroll {flex:1;min-height:0;overflow:auto}
+.lv table {width:100%;border-collapse:collapse;font:13px Consolas,monospace;text-align:right}
+.lv td,.lv th {padding:5px 13px;border-bottom:1px solid #232931}
+.lv th {font:12px "Microsoft YaHei",sans-serif;position:sticky;top:0;background:#20252d;color:#aeb7c8}
+.lv tbody tr {cursor:pointer}
+.lv tbody tr:hover {background:#252c36}
+.lv tbody tr.on {color:#c0f66a;background:#293322}
+.lv .lv-items>div {gap:4px;padding:7px;border-bottom:1px solid #2c3138}
+.lv .lv-items button {height:27px;font-size:12px;padding:3px 7px}
+.lv .lv-items button[data-op=select] {color:#91e3c3;background:transparent;border-color:transparent;font:13px Consolas,monospace}
+.lv .lv-items>div.lv-empty {padding:30px 15px;justify-content:center;border:0}
+.lv .lv-desc {padding:9px 12px;background:#1c2027}
+@media(max-width:950px){.lv .lv-lower{display:flex;flex-direction:column;overflow:auto}.lv .lv-events,.lv .lv-arr{min-height:240px}}
