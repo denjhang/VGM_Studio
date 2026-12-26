@@ -244,6 +244,15 @@ def build(sid, state):
                 cli("project", d / "src.json", d / "config.json", d)
                 view = json.loads((d / "view.json").read_bytes())
                 check(len(view["channels"]) == 9, "Missing target channel")
+                # The compiler takes sounding MIDI keys. The roll uses the
+                # imported KC/KF scale, which can differ for FM carriers.
+                offsets = {n["id"]: n["registerOffset"] for n in state["added"] if "registerOffset" in n}
+                for lane in view["channels"]:
+                    for note in lane["notes"]:
+                        if note["index"] in offsets:
+                            offset = integer(offsets[note["index"]], -96, 96)
+                            note["registerOffset"] = offset
+                            note["midi"] = integer(note["midi"] - offset, 0, 127)
                 (d / "target.vgm").replace(base / "target.vgm")
                 save_gz(base / "view.json.gz", view)
     return base
@@ -281,6 +290,8 @@ def snapshot(sid, h, version=None):
         details.update(undo=False, redo=False, proposal=None,
                        label=next(v["label"] for v in info["versions"] if v["number"]==version))
     return dict(**details, **info, view=view, timing=timing, tempo=s["tempo"], gain=s["channelGain"],
+                instrumentGain=s.get("instrumentGain", {}),
+                fm9Layers=s.get("fm9Layers", {}),
                 uid=base.name, sourceBytes=SONGS[sid].stat().st_size,
                 compressedBytes=source_zip(sid).stat().st_size,
                 editBytes=history_file(sid).stat().st_size if history_file(sid).exists() else 0)
@@ -308,9 +319,12 @@ def validate_voice(v, type_id):
 
 def edit_note(s, table, key, patch, total):
     check(key in table, "Note not found. Refresh the song.")
-    check(1 <= int(key.split(":")[0]) <= 8, "FM9 is linked. Edit the source note.")
     n = table[key]
-    check(patch and patch.keys() <= {"start", "end", "transpose", "volume", "deleted"})
+    check("link" not in n, "FM9 is linked. Edit the source note.")
+    check(patch and patch.keys() <= {"start", "end", "transpose", "volume", "deleted", "channel"})
+    if "channel" in patch:
+        check(n.get("added"), "Only independent added notes can change tracks")
+        integer(patch["channel"], 1, 9)
     if "volume" in patch:
         integer(patch["volume"], 0, 15)
     if "transpose" in patch:
@@ -328,6 +342,7 @@ def edit_note(s, table, key, patch, total):
             changes = dict(patch)
             if "transpose" in changes:
                 changes["midi"] = integer(item["midi"] + changes.pop("transpose"), 0, 127)
+                integer(changes["midi"] - item.get("registerOffset", 0), 0, 127)
             item.update(changes)
     else:
         s["notes"].setdefault(key, {}).update(patch)
@@ -382,6 +397,31 @@ def apply(sid, old, ops):
             s["tempo"] = ratio
         elif kind == "gain":
             s["channelGain"][integer(op["channel"], 1, 9)-1] = integer(op["steps"], -15, 15)
+        elif kind == "fm9Layer":
+            slot = op["slot"]
+            check(isinstance(slot, str) and slot in view["voices"] and slot != "ch9ins1"
+                  and "ch9ins1" in view["voices"], "Missing layer source or FM9 patch")
+            layers = s.setdefault("fm9Layers", {})
+            if op.get("remove") is True:
+                layers.pop(slot, None)
+                if not layers:
+                    del s["fm9Layers"]
+            else:
+                layers[slot] = dict(midi=integer(op["midi"], 0, 127),
+                                    volume=integer(op["volume"], 0, 15),
+                                    ticks=integer(op["ticks"], 1, 255))
+        elif kind == "instrumentGain":
+            slot = op["slot"]
+            check(isinstance(slot, str) and slot in view["voices"], "Missing patch")
+            steps = integer(op["steps"], -15, 15)
+            # Keep zero trims implicit so older projects keep their original digest.
+            gains = s.setdefault("instrumentGain", {})
+            if steps:
+                gains[slot] = steps
+            else:
+                gains.pop(slot, None)
+                if not gains:
+                    del s["instrumentGain"]
         elif kind == "voice":
             slot = op["slot"]
             check(slot in view["voices"], "Missing patch")
@@ -409,9 +449,14 @@ def apply(sid, old, ops):
         elif kind == "add":
             check(op["slot"] in view["voices"] and not op["slot"].startswith("ch9"), "Choose a melodic patch")
             a = integer(op["start"], 0, total-1)
-            s["added"].append({"id": "n"+uuid.uuid4().hex[:12], "channel": integer(op["channel"], 1, 8),
-                "midi": integer(op["midi"], 0, 127), "volume": integer(op.get("volume", 13), 0, 15),
-                "slot": op["slot"], "start": a, "end": integer(op["end"], a+1, total)})
+            offset = integer(op.get("registerOffset", 0), -96, 96)
+            midi = integer(op["midi"], 0, 127)
+            item = {"id": "n"+uuid.uuid4().hex[:12], "channel": integer(op["channel"], 1, 9),
+                    "midi": integer(midi+offset, 0, 127), "volume": integer(op.get("volume", 13), 0, 15),
+                    "slot": op["slot"], "start": a, "end": integer(op["end"], a+1, total)}
+            if offset:
+                item["registerOffset"] = offset
+            s["added"].append(item)
         elif kind == "quantize":
             check_boundaries = True
             step = op["step"]
@@ -563,7 +608,11 @@ def import_music(data, title, archive=False):
         with LOCK[sid]:
             check(matches_basis(basis(sid)[1], saved["basis"]), "Instrument library mismatch. Current project retained.")
             state = saved["state"]
-            check(state.keys() == initial().keys() and 0.25 <= state["tempo"] <= 4)
+            check(state.keys() - {"instrumentGain", "fm9Layers"} == initial().keys() and 0.25 <= state["tempo"] <= 4)
+            check(type(state.get("fm9Layers", {})) is dict)
+            check(type(state.get("instrumentGain", {})) is dict)
+            for steps in state.get("instrumentGain", {}).values():
+                integer(steps, -15, 15)
             check(type(state["channelGain"]) is list and len(state["channelGain"]) == 9)
             build(sid, state)
             h = history(sid)

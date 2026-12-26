@@ -33,10 +33,13 @@
   <div class="workspace">
     <section class="arrangement">
       <div class="laneTitle"><span data-icon="tracks"></span>Arrangement <small id="noteCount"></small><div class="spacer"></div>
-      <button id="clearMix" title="Reset all channels" data-icon="speaker">All</button><button id="clearRange" hidden>Clear selection</button></div>
+      <button id="clearMix" title="Reset all channels" data-icon="speaker">All</button><button id="clearRange" hidden>Clear selection</button>
+      <div id="mapZoom" class="zoomTools"></div></div>
       <div class="strips">
         <div id="tracks"></div>
         <div id="overview"><canvas id="map"></canvas><div class="head"></div><div id="region"></div></div>
+        <input class="rail vertical" id="mapY" type="range" aria-label="Scroll tracks vertically" min="0" max="0" value="0">
+        <input class="rail horizontal" id="mapX" type="range" aria-label="Scroll arrangement horizontally" min="0" max="0" value="0">
       </div>
     </section>
     <section class="piano">
@@ -45,11 +48,14 @@
         <div class="seg mini"><button class="active" id="selectTool" data-icon="mouse" title="Select and drag notes, double-click to add"></button><button id="drawTool" data-icon="pen" title="Click to add, right-click to delete"></button></div>
         <select id="snap" aria-label="Grid and snap" title="Snap resolution for manual edits"><option value="auto" selected>Auto</option><option value="0">Free</option><option value="4">1/4</option><option value="8">1/8</option><option value="12">1/8 T</option><option value="16">1/16</option><option value="24">1/16 T</option><option value="32">1/32</option><option value="48">1/32 T</option><option value="64">1/64</option></select>
         <button id="quant" title="Quantize selected notes" data-icon="quant">Quantize</button>
-        <button id="minus" title="Zoom out" data-icon="minus"></button><button id="plus" title="Zoom in" data-icon="plus"></button>
+        <div id="rollZoom" class="zoomTools"></div>
         <button id="expand" title="Expand piano roll" data-icon="expand"></button>
       </div>
-      <div id="roll"><canvas id="keys"></canvas><div class="head"></div></div>
-      <input type="range" id="scroll" value="0" min="0" max="10000" aria-label="Scroll piano roll horizontally">
+      <div class="pianoViewport">
+        <div id="roll"><canvas id="keys"></canvas><div class="head"></div></div>
+        <input class="rail vertical" id="rollY" type="range" aria-label="Scroll pitches vertically" min="0" max="127" value="0">
+        <input class="rail horizontal" id="scroll" type="range" value="0" min="0" max="0" aria-label="Scroll piano roll horizontally">
+      </div>
     </section>
     <aside id="inspector"></aside>
   </div>

@@ -1,4 +1,6 @@
-let ctx,master,preview,short
+import {startOpll} from './opll.js'
+
+let ctx,master,preview,short,held,serial=0
 function audio(){
   if(!ctx){
     ctx=new AudioContext({sampleRate:44100})
@@ -27,19 +29,48 @@ function release(el){
 }
 export async function listen(data){
   silence()
+  const token=serial
   const ac=audio()
   if(!await ready(ac)){
+    if(token!==serial)return
     short=media(data);volume()
     short.onended=()=>{release(short);short=null}
     return short.play()
   }
   const buf=await ac.decodeAudioData(data)
+  if(token!==serial)return
   preview=ac.createBufferSource()
   preview.buffer=buf
   preview.connect(master)
   preview.start()
 }
-export function silence(){if(preview)preview.stop();if(short){release(short);short=null}}
+export function silence(){
+  serial++
+  held?.stop()
+  held=null
+  if(preview){preview.stop();preview=null}
+  if(short){release(short);short=null}
+}
+
+// Take audio focus during the gesture. A late native render must never
+// interrupt a newer key, a new transport session, or a closed editor.
+export function pressVoice(voice,midi,hz,render,fail,local=true){
+  silence()
+  const ac=audio(),token=serial
+  if(local)held=startOpll(ac,master,voice,midi,hz)
+  if(held){
+    const key=held
+    return cancel=>cancel?key.stop():key.release()
+  }
+  const controller=new AbortController()
+  render(controller.signal).then(data=>{
+    if(token!==serial||controller.signal.aborted)return
+    return listen(data)
+  }).catch(err=>{if(!controller.signal.aborted)fail(err)})
+  return cancel=>{
+    if(cancel)controller.abort()
+  }
+}
 
 // A fetch chunk may end in the middle of a frame, or span several lanes.
 async function readBank(url,signal,decoder,count,progress){

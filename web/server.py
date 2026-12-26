@@ -11,10 +11,12 @@ from project import (ROOT, SONGS, CACHE, HOST, import_music, Conflict, action, b
                      Path, subprocess, validate_voice, version_file)
 
 STATIC = {"index.html", "style.css", "app.js", "instrument.css", "instrument.js",
+          "opll.js", "opll.wasm", "emu2413-LICENSE.txt",
           "roll.js", "audio.js", "composer.js", "composer.css", "logview.js", "logview.css",
           "toolbox.js", "toolbox.css", "catalog.js", "dock.js"}
 selection = {}
-TYPES = {".html": "text/html; charset=utf-8", ".css": "text/css", ".js": "text/javascript"}
+TYPES = {".html": "text/html; charset=utf-8", ".css": "text/css", ".js": "text/javascript",
+         ".wasm": "application/wasm", ".txt": "text/plain; charset=utf-8"}
 
 
 def instrument(path, data):
@@ -58,7 +60,7 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Cache-Control", "no-store")
         self.send_header("Content-Length", str(len(body)))
         self.send_header("X-Content-Type-Options", "nosniff")
-        self.send_header("Content-Security-Policy", "default-src 'self'; style-src 'self' 'unsafe-inline'; media-src 'self' blob:; img-src 'self' data:; frame-ancestors 'none'")
+        self.send_header("Content-Security-Policy", "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; media-src 'self' blob:; img-src 'self' data:; frame-ancestors 'none'")
         if name:
             self.send_header("Content-Disposition", f'attachment; filename="{name}"')
         self.end_headers()

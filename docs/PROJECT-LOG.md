@@ -33,3 +33,136 @@ The first YM2413 pass uses saved FUI macros and stock presets only. From the unc
 Compare the attack, sustain and release at the actual pitches, then check the doubled line and echo in the full mix. FM4 follows the original drum levels during the opening crescendo. FM9 adds 90 linked snare hits on B only. The source note starts are unchanged. Across 100 ms windows of mono audio, the median absolute level difference from the source fell from 2.13 dB in v3 to 1.39 dB in v4. This measures dynamics only.
 
 The export contains no patch 00 selections or custom register writes. The command stream loops at sample 660,021 and ends at 4,943,206. For projects with note or tempo edits, the preview writer now splits waits at the loop sample and trims late macro releases. Voice-only conversions retain the historical encoding for reference comparisons.
+
+### Zoom Up v5
+
+Keep the original Hi-Hat FUI and v4 for comparison. Both v4 slots used 11 → 4 at C8 with a silent first volume step. A scan covered all 225 ordered pairs of ROM presets, including unchanged controls, at twelve pitches. Follow-up trials varied the pitch per step and extended promising pairs to three and four steps. Compare both lanes together from 56.30 s.
+
+| Lane | Fixed note | Wave (decimal) | Arpeggio (semitones) | Volume |
+| --- | --- | --- | --- | --- |
+| FM4 Bright | A#6 | 6 → 4 | 0, 15, 11, 16, 9 | 15, 11, 9, 5, 2, 1, 0 |
+| FM6 Low | F6 | 11 → 4 → 13 → 4 | 0, -3, 20, 5, 2 | 15, 13, 12, 10, 7, 1, 0 |
+
+Use one step per 60 Hz tick, key-off at the end of the macro and the v4 mixer gains. Raise FM4 hi-hat note volumes by three steps, capped at 15. FM6 retains its original v4 note levels. Both sounds use melodic channels. Neither uses the dedicated rhythm-mode hi-hat.
+
+The project author has repeatedly tested held-key patch changes on hardware. In [emu2413](https://github.com/ValleyBell/libvgm/blob/c5c03a2c2514d38d2ab7b7e8dbd021af0b8292cb/emu/cores/emu2413.c#L600-L667), changing the patch replaces both operator parameter sets while key edges control retriggering. The current envelope and phase affect the next sound. Preserve step timing, order, pitch and volume when comparing patches. See also the [YM2413 application manual, III-1-8](https://www.smspower.org/maxim/Documents/YM2413ApplicationManual) and [little-scale's 2010 instrument change envelope experiments](https://little-scale.blogspot.com/2010/01/on-extending-instrumentation-of-ym2413.html).
+
+### Zoom Up v6
+
+Compare 29.65–39.15 s for the lead and 7.35–11.35 s for the bass. FM6 and FM7 retain v5's echo and doubling. Both hi-hat patches stay unchanged.
+
+| Slot | Role | Wave (decimal) | Adjustment |
+| --- | --- | --- | --- |
+| FM5.2 | Saw Brass | 00 → 6 | Hold the custom attack for ten ticks at 60 Hz, then drop two volume steps. |
+| FM5.4 | Electric Guitar | 14 → 10 | Keep v5's patch and lower the loud phrase around 50–52 s by one step. The 1 → 10 trial lost level on repeated notes. |
+| FM5.5 | Electric Guitar - Fast Release | 10 → 1 | Replace 15 → 6 → 4 and raise note levels by two steps. |
+| FM3.2 | Slap Bass | 13 → 15 | Lower note levels by one step. Check low-end weight against v5. |
+| FM3.3 | Slap Bass - Pop | 10 → 11 | Extend the volume envelope to keep repeated accents audible. |
+| FM1.2 and FM8.2 | Bell Strike and Bell Echo | 00 → 3 | Give each attack nine ticks before switching to ROM. |
+
+The custom register sets are `21 21 18 07 D1 F1 62 4C` for brass, `01 02 09 00 F7 F4 F5 F7` for the bell and `01 02 0A 02 F7 F4 F5 F7` for the echo. The export loads them at samples 1,318,355, 1,462,291 and 1,473,447, then restores brass at 1,709,520. The two bells overlap while only one lane uses patch 00 at a time. All pitch and key register writes match v5.
+
+### Zoom Up v7
+
+The author's Acid Bass in *Grass Maze* maps from YM2151 FM4.1 and FM6.1 to [Synth Bass](../instruments/YM2413/Synth%20Bass.fui) and [Synth Bass - Soft](../instruments/YM2413/Synth%20Bass%20-%20Soft.fui). Both use ROM 10 and a −12 arpeggio step. Their volume macros are 14 and 11. Preserve these macros when reusing the files. Check the final F-number and block per note because the lowest block can limit downward pitch changes.
+
+In *Zoom Up*, FM3 carries the bass line. The pop accents and the quieter FM7 bass double sit one octave higher. Compare the first bass groove at 7.35–11.35 s. At 37.37 s the FM5 guitar keeps the 14 → 10 lead sound, FM7 doubles it one octave up, and the quieter, delayed FM6 carries 10 → 1. The lead, double and harmonic echo land near 390, 783 and 1,174 Hz respectively. Key edges, custom register writes, brass, bells and percussion remain unchanged from v6.
+
+### Zoom Up v8
+
+Keep Acid Bass for the main line and restore the author's preferred v6 Slap Bass - Pop (10 → 11) on FM3.3. The register writes during all 182 pop notes match v6. Other bass slots and the guitar arrangement retain v7.
+
+For Brass Fifth, preserve the 15 → 14 Wave macro on all three parts. FM5 carries the root, seven semitones below its v7 pitch. FM7 keeps the fifth one volume step quieter than in v7. FM6 echoes the fifth two steps quieter than in v7. Compare 40.85–44.85 s. Leave the separate Saw Brass patch unchanged.
+
+### Zoom Up v9
+
+FM5.3 now plays 13 → 6. At 41.10 s the old patch put the second harmonic about 15 dB above the root. The new patch brings the 390 Hz root forward while leaving the fifth on FM7 and its quieter echo on FM6. The 225 ROM pairs were compared against the existing lead sound. Reusing the custom Saw Brass attack would compete with the bell for the shared user patch at 33.16 s. The only changed register is 0x34.
+
+### Zoom Up v10
+
+Separate the drum pass from the bass experiment for A/B playback. Remove the silent first volume step on both kicks and snares. The two kicks use 10 → 2 with separate pitch and volume envelopes. The FM4 snare uses 11 → 4 for the wires and triggers a linked 2 → 14 body on FM9 near 250 Hz. The second snare uses 14 → 4 on FM6. Both hi-hats retain their earlier macros. Compare 7.35–11.35 s and 57.40–61.75 s.
+
+### Zoom Up v11 (reverted after listening)
+
+The author preferred the v10 Pop Bass. Restore v10 as the working version and keep FM3.3 on 10 → 11 with the v6 volume envelope. The v11 trial brought H2 and H3 closer to the source, but the listening comparison favored v10. Keep the v10 drums and v9 brass.
+
+FM3.3 is the only changed slot. The first screening used nine pop events and 390 ROM macro trials. Full-song checks covered 182 notes, including 23 legato continuations. Keep patch 10 for one tick and 11 for five ticks, then select 14 at 100 ms. The volume macro at 60 Hz is `15 15 15 15 15 15 14 13 13 13 13 13 12 11`. Earlier transitions caused a level bump in the middle of the note. Compare the pop and Acid Bass interplay at 7.35–11.60 s. Use v10 to hear the earlier 10 → 11 pop with the same drums.
+
+The v10 and v11 exports have identical notes and identical writes outside 0x32. The effective patch and attenuation match for the first 100 ms of each of the 159 key attacks. The complete v11 libvgm render peaks at 0.8603 of full scale with no clipped samples. These are software measurements. The preferred balance still needs a listening test.
+
+Run `python web/zoom_audit.py 9 10 11` with the local Zoom Up history and the Studio render tools available. The Markdown report in `out/studio/02` covers all 29 pitched slots and seven percussion slots. Read the harmony columns against the lead pitch. FM6.3 and FM7.3 carry the brass fifth, FM6.5 carries the guitar's third harmonic, and FM7.5 doubles the guitar at the octave.
+
+### YM2413 keyboard and FM5 brass trial
+
+The FM5.2 Saw Brass macro (00 → 06) overrode manual ROM selections during audition. Choosing a preset now clears the patch sequence in the draft. Undo restores it along with the previous preset. Intentional macro switching remains available in Performance macros.
+
+The instrument keyboard takes physical keys from Furnace's `DEFAULT_NOTE_KEYS`. Z and Q play C in adjacent octaves. Mouse and keyboard presses start the note immediately and release it on key-up. The browser plays melodic YM2413 presets, custom patches and simple volume, arpeggio and patch sequences locally. Other systems and unsupported macros use the native renderer. Rebuild the bundled MIT-licensed emu2413 module with `python web/build_opll.py` using Clang, wasm-ld and the Furnace reference sources. Run `node --test web/test_opll.mjs` to check preset selection, macro playback and keyboard behavior.
+
+Compare the separate ROM 07 trial against v10 at 29.65–33.16 s. Only FM5.2 changes to Trumpet. The 66 affected notes retain their pitches, levels and timing. FM6.2 and FM7.2 already use Trumpet. The independent FM5.3 lead and its two fifth parts are unchanged.
+
+### Zoom Up v12 and v13
+
+Starting from v10, v12 replaces the FM5.2 custom attack and the FM5.3 patch sequence with ROM 07. Version 13 also switches FM5.1 to Trumpet. The lead now uses one preset from its entrance at 15.07 s through the last brass note at 33.84 s. Electric guitar enters at 35.03 s. Later uses of the same three slots follow this choice.
+
+All 299 notes in those slots use preset 07 with no patch sequence. FM5.2 retains its volume envelope. FM6 and FM7 retain their separate timbres, fifths and echoes. Pitch, gate timing, guitar, drums and bass are unchanged. The complete v13 render peaks at 0.8603 of full scale without clipping.
+
+### Zoom Up v14
+
+Remove the inherited FM5.2 volume macro. It added two attenuation steps after ten ticks (about 167 ms) on held notes. All three FM5 brass slots now use unmodified ROM 07 with their original per-note levels. Only register 0x34 differs from v13. The full mix is sample-identical until the FM5.2 entry at 29.89 s. Compare 29.65–33.16 s.
+
+### Zoom Up v15
+
+Raise the Saw Brass and Brass Lead parts on FM5 by one octave. Move the FM6 and FM7 doubles and fifths with them to preserve the intervals. The 435 affected notes keep their original gate timing, levels and patches. The first Saw Brass note now plays at 584 Hz instead of 292 Hz. This is a listening preference for the arrangement. The opening Trumpet already had zero transposition, and the mix before 29.89 s remains sample-identical to v14. Compare 29.62–35.50 s.
+
+### Zoom Up v16
+
+The YM2151 Saw Brass uses algorithm 5 with carrier multipliers 4, 4 and 2. For both brass parts starting at 29.89 s, keep the v15 FM5 lead, place FM7 an octave below it and use FM6 for a quieter unison echo. All three play ROM 07 without macros. This replaces the separate fifth on the Brass Lead. Preserve the original note timing, fine tuning and levels. The median FM7 delay is about 18 ms and the FM6 echo follows about 350 ms later. FM6 keeps its drum part in the ending. The v16 render peaks at 0.8978 of full scale without clipping.
+
+### Zoom Up v17
+
+Restore the fifth in the Brass Fifth phrases as editable notes seven semitones above FM5. Keep FM7 one octave below FM5. Each part uses ROM 07 with no patch or volume sequence. FM6 plays the first 12 fifths in sync with FM5. Three preceding echo tails were shortened and seven overlapping echo notes were removed to free those attacks. During the drum passage after 97.13 s, FM9 plays the remaining 88 fifths in the space after its last linked snare hit. All 100 fifth notes have the same start and end as the corresponding lead notes. The v17 render peaks at 0.8978 of full scale.
+
+Independent YM2413 notes on FM9 can be edited. Linked notes are still controlled by their source. Added notes may record a registerOffset in semitones so the piano roll retains the imported key scale while the renderer receives the sounding MIDI key. For Zoom Up the tail uses a 14-semitone offset shared with the lead's chip pitch. The score interval remains seven semitones.
+
+### Zoom Up v18
+
+Measure the fifth from the lower octave on FM7. Keep FM5 at the lead pitch, FM7 at −12 and the fifth at −5 semitones relative to FM5. Lower all 12 FM6 and 88 FM9 harmony notes one octave from v17. Only registers 0x25 and 0x28 changed. The three parts retain ROM 07, their levels and gate timing. The first chord measures approximately 466, 698 and 925 Hz from low to high.
+
+### Zoom Up v19
+
+Match the fifth passages to the ordinary brass by raising FM5 from 12 to 14, FM6 from 9 to 11 and FM7 from 11 to 12. FM9 takes the fifth at 13 instead of 11 to match FM6 after channel gain. Only note attenuation changed. Compare the first 400 ms of the sustained brass entries at 29.895 / 33.164 s, 38.765 / 41.100 s and 63.514 / 66.781 s. The mono brass mix measured within 0.2 LU across each pair, down from differences of 5.3–5.7 LU in v18. The full render peaked at 0.8978 of full scale without clipping.
+
+### Zoom Up v20–v22 snare candidates
+
+Compare the roll at 6.52–8.30 s. Each candidate replaces the FM4 and linked FM9 snare on the same 90 hits. The v19 FM4 attack had a pronounced 5.58 kHz peak and dropped 47 semitones after one tick. All three candidates remove that jump. The separate FM6 drum kit and FM9 trumpet notes are unchanged.
+
+| Version | Candidate | FM4 | FM9 |
+| --- | --- | --- | --- |
+| v20 | A | Grass Maze SD2, B3, 10 → 4 → 5 → 12 → 8 | Grass Maze SD2-HF, B3, 8 → 4 → 4 → 4 |
+| v21 | B | Short SD2 with a softer decay | D4, 11 → 4 for a short noise layer |
+| v22 | C | G♯4, 5 → 4 for a longer noise layer | B3, 2 → 14 for the drum body |
+
+A retains both patch sequences and pitch macros from the author's Grass Maze Furnace project, with shortened volume envelopes and gates. C uses a fixed pitch for the noise layer and fades to zero after eight ticks at 60 Hz. These are ROM patch combinations. The source project and instrument library remain intact. All three full renders passed the clipping check.
+
+### Zoom Up v23 and VGM Studio v0.2.0
+
+The listening session selected v20. Restore the short Grass Maze SD2 body and linked high layer, keeping v21 and v22 for comparison. On FM6 use the ordinary 06 → 04 hat at fixed A6 with six ticks per gate. Replace the 58-semitone snare dive with the short SD2 body at A3. The 198 hats each have a single frequency setup. All 40 snares and 79 kicks retain their attack times. Register 0x0E never enables rhythm mode. The [nine-channel arranging guide](YM2413-ARRANGING.md) explains the listening decisions.
+
+Apply the following instrument offsets in chip steps. Keep all v20 track gains, note edits, fifths, octave layers and 88 added FM9 notes. No drum inherits a guitar adjustment.
+
+| Slots | FM5 | FM6 | FM7 |
+| --- | ---: | ---: | ---: |
+| 01, opening lead group | +3 | +1 | +3 |
+| 04 and 05, guitars | +2 | +1 | +1 |
+| 06, low hat | 0 | +2 | 0 |
+| 08, short snare | — | −1 | — |
+
+Compare median 400 ms momentary loudness at 200 ms intervals using the mono sum of FM5–7 against the remaining mix. The 15.07–29.85 s lead moved from 5.9 LU below the backing to 1.4 LU above it. Electric guitar rose by 4.6–5.2 LU in the passages starting at 35.03, 37.37, 42.97, 50.44, 68.65 and 76.65 s. The last of those passages still sits 1.4 LU below the backing. A louder test clipped at 80.3 s. The selected full stereo render peaked at 0.9958 of full scale with zero clipped samples.
+
+The timeline and piano roll now have independent time and row zoom, horizontal and vertical scrollbars, and wheel panning. Ctrl-click adds or removes tracks in the roll. Unisons share the same pitch row with separate hit areas. Pitch FX, note edits and quantization follow the active track. The local selection API exposes both the active channel and the visible group.
+
+### Zoom Up v24 — restore the FM6 snare layer
+
+The v23 snare replacement left the high layer linked only to FM4. Trigger the same FM9 patch from all 40 FM6 snare attacks at A3, with a six-tick gate. Preserve the 90 existing FM4 links. The extra layer follows the source note during editing. Compare 56.2–61.75 s in v23 and v24.
+
+Fourteen of the 88 late fifths overlap these attacks. Move those 14 notes to FM8, adjust 17 plucked-key gates there and compensate for the two-step track gain difference. All 88 fifths retain their previous pitch, timing and effective level. FM1–FM7 are unchanged. Only FM8 and FM9 registers differ, with no rhythm-mode writes or clipping. The v24 project and VGM ship with VGM Studio v0.2.0.

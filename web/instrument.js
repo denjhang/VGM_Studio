@@ -301,6 +301,27 @@ export function libraryMatches(entries,type,search=''){
   ].some(s=>s.toLowerCase().includes(query)))
 }
 
+// Physical key positions from Furnace's DEFAULT_NOTE_KEYS (gui.h).
+const pianoCodes = [
+  'KeyZ','KeyS','KeyX','KeyD','KeyC','KeyV','KeyG','KeyB','KeyH','KeyN','KeyJ','KeyM',
+  'KeyQ','Digit2','KeyW','Digit3','KeyE','KeyR','Digit5','KeyT','Digit6','KeyY','Digit7','KeyU',
+  'KeyI','Digit9','KeyO','Digit0','KeyP','BracketLeft',null,'BracketRight'
+]
+export function pianoOffset(e){
+  const el=e.target
+  if(e.ctrlKey||e.metaKey||e.altKey||e.isComposing||el.isContentEditable||
+     el.matches('textarea,input:not([type=range],[type=checkbox],[type=number])')||
+     (el.type==='number'&&e.code.startsWith('Digit')))return -1
+  return pianoCodes.indexOf(e.code)
+}
+
+export function selectPreset(v,preset){
+  v.opllPreset=preset
+  // Explicit ROM selection replaces the preset sequence. Undo restores both.
+  const wave=v.macros[3]
+  Object.assign(wave,{val:[],type:0,mode:0,speed:1,delay:0,loop:255,rel:255,activeRelease:false})
+}
+
 export function openInstrument({slot,source,target,onApply,onAudition,onDecode,onEncode,onLibrary,tickRate=60,standalone=false,initialSide,readOnly=false,onSide}) {
   const dock=document.querySelector(standalone?'#creation':'.workspace')
   const old=dock.querySelector('.ie-dialog[open]')
@@ -374,7 +395,52 @@ export function openInstrument({slot,source,target,onApply,onAudition,onDecode,o
     side=key;pane=-1;render()
   }
   dialog.oncancel=e=>{e.preventDefault(); close()}
-  dialog.onclose=()=>dialog.remove()
+  const listeners=new AbortController()
+  const capture={capture:true,signal:listeners.signal}
+  let activeKey,releaseKey
+  function keyUp(cancel=false){
+    activeKey=null
+    for(const el of all('.ie-playing'))el.classList.remove('ie-playing')
+    releaseKey?.(cancel)
+    if(cancel)releaseKey=null
+  }
+  function keyDown(id,offset){
+    if(busy||invalid||!onAudition||!dialog.open)return
+    keyUp(true)
+    const midi=12*(octave+1)+offset
+    if(midi>127)return
+    activeKey=id
+    $('.ie-piano [data-note="'+offset%12+'"]')?.classList.add('ie-playing')
+    // A slider can still be held by the mouse when a letter key is pressed.
+    let v=voice()
+    const field=document.activeElement
+    if(dialog.contains(field)&&field.matches('input[type=range],input[type=number]')){
+      const {op,key,fm}=field.dataset
+      if(op!==undefined||fm){
+        v=structuredClone(v)
+        if(fm)v[fm]=nVal(field)
+        else v.op[op][key]=nVal(field)
+      }
+    }
+    releaseKey=onAudition(v,midi,tickRate)
+  }
+  function keyboard(e){
+    if(e.type==='keyup'){
+      if(e.code===activeKey)keyUp()
+      return
+    }
+    if(!dialog.open||!dialog.getClientRects().length||document.querySelector('dialog[open]:not(.ie-dialog)'))return
+    const offset=pianoOffset(e)
+    if(offset<0||!onAudition)return
+    e.preventDefault()
+    e.stopPropagation()
+    if(!e.repeat)keyDown(e.code,offset)
+  }
+  document.addEventListener('keydown',keyboard,capture)
+  document.addEventListener('keyup',keyboard,capture)
+  window.addEventListener('blur',()=>keyUp(true),{signal:listeners.signal})
+  document.addEventListener('visibilitychange',()=>{if(document.hidden)keyUp(true)},capture)
+  dialog.onclose=()=>{listeners.abort();keyUp(true);dialog.remove()}
   dialog.onkeydown=e=>{
     if(!standalone&&!e.ctrlKey&&!e.metaKey&&!/INPUT|TEXTAREA|SELECT/.test(e.target.tagName)
         &&['a','b',' '].includes(e.key.toLowerCase()))return
@@ -514,17 +580,38 @@ export function openInstrument({slot,source,target,onApply,onAudition,onDecode,o
 
   function drawKeyboard() {
     if(!onAudition) return
+    keyUp(true)
     const names=['C','C♯','D','D♯','E','F','F♯','G','G♯','A','A♯','B']
     const el=$('.ie-play')
     el.innerHTML=`
       <button data-down aria-label="Octave down"${locked(octave===0)}>−</button>
       <code>OCT ${octave}</code>
       <button data-up aria-label="Octave up"${locked(octave===8)}>+</button>
-      <div class="ie-piano">${names.map((n,i)=>`<button title="Audition ${n+octave}" aria-label="Audition ${n+octave}" class="${n.length===2?'ie-black':''}" data-note="${i}">${i?'':'C'+octave}</button>`).join('')}</div>
+      <div class="ie-piano">${names.map((n,i)=>`<button aria-label="Audition ${n+octave}" aria-keyshortcuts="${pianoCodes[i].slice(-1)}" class="${n.length===2?'ie-black':''}" data-note="${i}">${pianoCodes[i].slice(-1)}</button>`).join('')}</div>
       <button class="ie-audition" data-note="9">▶ Audition A${octave}</button>`
     $('[data-up]').onclick=()=>{octave++;drawKeyboard()}
     $('[data-down]').onclick=()=>{octave--;drawKeyboard()}
-    for(const button of all('[data-note]')) button.onclick=()=>run(()=>onAudition(voice(),12*(octave+1)+Number(button.dataset.note)),'Synthesizing…')
+    for(const button of all('[data-note]')){
+      const offset=Number(button.dataset.note)
+      const piano=button.parentElement.classList.contains('ie-piano')
+      button.onpointerdown=e=>{
+        if(e.button!==0)return
+        e.preventDefault()
+        button.focus({preventScroll:true})
+        button.setPointerCapture(e.pointerId)
+        keyDown(e.pointerId,offset)
+        if(!piano)oneShot()
+      }
+      if(piano)button.onpointerup=button.onpointercancel=button.onlostpointercapture=e=>{
+        if(activeKey===e.pointerId)keyUp(e.type==='pointercancel')
+      }
+      function oneShot(){
+        const release=releaseKey
+        setTimeout(()=>{if(releaseKey===release)keyUp()},650)
+      }
+      // Assistive technology and keyboard-generated clicks have no pointerdown.
+      button.onclick=e=>{if(!e.detail){keyDown('click',offset);oneShot()}}
+    }
   }
 
   function drawFm(v,opm,list) {
@@ -593,7 +680,8 @@ export function openInstrument({slot,source,target,onApply,onAudition,onDecode,o
       render()
     }
     if(opll) $('.ie-copy').onclick=()=>change(()=>{
-      draft[side]={...display,opllPreset:0}
+      draft[side]=display
+      selectPreset(display,0)
     })
     for(const el of all('[data-fm]')) {
       const key=el.dataset.fm
@@ -602,7 +690,8 @@ export function openInstrument({slot,source,target,onApply,onAudition,onDecode,o
         if(key==='alg') $('.ie-alg').innerHTML=algorithm({...v,alg:+el.value},opm)
       }
       el.onchange=()=>change(()=>{
-        v[key]=el.type==='checkbox'?+el.checked:+el.value
+        if(key==='opllPreset')selectPreset(v,+el.value)
+        else v[key]=el.type==='checkbox'?+el.checked:+el.value
         if(key==='ops')v.alg&=v.ops===4?3:1
       },['opllPreset','ops','alg','fms','ams'].includes(key))
     }

@@ -140,11 +140,30 @@ json Arrange(ConvertResult& result, const json& config) {
     json view = {{"channels", json::array()}, {"warnings",json::array()}};
     auto& warnings = view["warnings"];
     const auto changes = config.value("notes", json::object());
-    const auto adds = config.value("added", json::array());
+    auto adds = config.value("added", json::array());
     const auto gains = config.value("channelGain", json::array());
+    const auto instrumentGains = config.value("instrumentGain", json::object());
+    Require(instrumentGains.is_object(), "expected instrumentGain object");
+    std::map<std::string, int> trim;
+    for (auto it = instrumentGains.begin(); it != instrumentGains.end(); ++it) {
+        Require(result.voices.count(it.key()), "unknown instrument " + it.key());
+        trim[it.key()] = IntRange(it.value(), -15, 15, "instrumentGain");
+    }
     Require(changes.is_object() && adds.is_array() && gains.is_array() && gains.size() <= 9,
             "expected notes object, added/channelGain arrays");
     Require(adds.size() <= 50000, "too many new notes");
+    // An additional source slot can trigger the same FM9 patch as a FUI
+    // link. Derive attacks after edits so moving a hit also moves its layer.
+    const auto layers = config.value("fm9Layers", json::object());
+    Require(layers.is_object(), "expected fm9Layers object");
+    for (auto it = layers.begin(); it != layers.end(); ++it) {
+        Require(result.voices.count("ch9ins1") && result.voices.count(it.key()) &&
+                it.key() != "ch9ins1", "invalid FM9 layer source");
+        IntRange(it.value().at("midi"), 0, 127, "layer midi");
+        IntRange(it.value().at("volume"), 0, 15, "layer volume");
+        IntRange(it.value().at("ticks"), 1, 255, "layer ticks");
+    }
+    std::map<std::string, std::string> layerParents;
     std::array<std::vector<Entry>, 9> lanes;
     std::array<int, 9> gain{};
     for (size_t i = 0; i < gains.size(); ++i)
@@ -204,7 +223,21 @@ json Arrange(ConvertResult& result, const json& config) {
                 e.moved = n.startSample != start || n.endSample != end;
                 Fit(n, start, end);
             }
-            Rewrite(n, ch, trans, gain[ch] + vol - from);
+            // Sum all offsets before limiting the four-bit attenuation.
+            const auto slot = e.view.at("slot").get<std::string>();
+            Rewrite(n, ch, trans, gain[ch] + trim[slot] + vol - from);
+            if (!isLink && layers.contains(slot) && n.startSample < n.endSample) {
+                const auto& layer = layers.at(slot);
+                const auto layerId = "layer-" + std::to_string(ch + 1) + "-" + std::to_string(index);
+                const auto duration = std::max(1LL, std::llround(layer.at("ticks").get<int>()
+                                      * double(base.sampleRate) / result.tickRateUsed));
+                const auto end = std::min<int64_t>(n.endSample, n.startSample + duration);
+                const auto level = std::clamp(layer.at("volume").get<int>() + vol - from, 0, 15);
+                adds.push_back({{"id",layerId}, {"channel",9}, {"slot","ch9ins1"},
+                                {"start",n.startSample}, {"end",end},
+                                {"midi",layer.at("midi")}, {"volume",level}});
+                layerParents.emplace(layerId, id);
+            }
             items.push_back(std::move(e));
         }
     }
@@ -225,9 +258,10 @@ json Arrange(ConvertResult& result, const json& config) {
         e.added = true;
         e.note = CreateOpllNote(v, ch, key, vol, start, end, result.tickRateUsed);
         e.note.id = static_cast<int>(doc.channels[ch].notes.size() + ids.size());
-        Rewrite(e.note, ch, 0, gain[ch]);
+        Rewrite(e.note, ch, 0, gain[ch] + trim[slot]);
         e.view = {{"index",id}, {"slot",slot}, {"midi",key}, {"volume",vol}, {"program",v.opllPreset},
                   {"kc",0}, {"kf",0}, {"tl",0}, {"transpose",0}, {"added",true}};
+        if (layerParents.count(id)) e.view["link"] = layerParents.at(id);
         lanes[ch].push_back(std::move(e));
     }
     for (auto& c : doc.channels)

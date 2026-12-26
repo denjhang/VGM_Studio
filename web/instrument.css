@@ -92,7 +92,10 @@ dialog.ie-dialog {
 .ie-dialog .ie-piano {display:flex;margin:0 6px;position:relative;align-items:start;gap:1px}
 .ie-dialog .ie-piano button {width:23px;height:35px;border-radius:3px;display:flex;align-items:end;background:#d3d8df;border:0;color:#505768;font:10px/16px Consolas,monospace}
 .ie-dialog .ie-piano button.ie-black {width:14px;margin:0 -8px;z-index:1;height:22px;border-radius:0 0 3px 3px;background:#101316;padding:0}
-.ie-dialog .ie-piano button:hover:not(:disabled) {background:var(--ie-accent);color:#18210d}
+.ie-dialog [data-note] {touch-action:none;user-select:none}
+.ie-dialog .ie-piano button {justify-content:center}
+.ie-dialog .ie-piano button.ie-black {color:#adb6c4}
+.ie-dialog .ie-piano button.ie-playing {background:var(--ie-accent);color:#18210d}
 .ie-dialog .ie-audition {color:#c2e988}
 .ie-dialog .ie-macro {display:grid; grid-template-columns:193px minmax(0,1fr);gap:22px}
 .ie-dialog .ie-nav {display:grid;align-content:start;gap:2px;max-height:450px;overflow:auto}
@@ -223,7 +226,7 @@ dialog.ie-dialog{font-size:12px;--ie-line:#36414d}
 .ie-dialog .fm-group input:disabled{opacity:.78}
 @container(max-width:545px){
   .fm-param.vert{width:17px}.ie-dialog .fm-group input[type=number]{width:17px}
-  .ie-dialog .ie-piano{display:none}.ie-dialog .ie-headrow{flex-wrap:wrap}.ie-dialog .ie-chip{width:100%}
+  .ie-dialog .ie-audition{display:none}.ie-dialog .ie-headrow{flex-wrap:wrap}.ie-dialog .ie-chip{width:100%}
 }
 @container(max-width:435px){
   .fm-operators{grid-template-columns:1fr}

@@ -1,6 +1,7 @@
 import {$,colors,name,clamp} from './roll.js'
 import {catalog} from './catalog.js'
 import {instrumentName} from './instrument.js'
+import {pressVoice} from './audio.js'
 
 export async function init({request,toast,dialog,close,icon,codec,esc,download,listen,silence,openInstrument}){
  const call=(key,data,binary)=>request('compose/'+key,data,binary)
@@ -141,8 +142,9 @@ export async function init({request,toast,dialog,close,icon,codec,esc,download,l
      try{
        const target=v||await call('default',{system:c.id,channel:c.j})
        const index=chosen,revision=rev
-       openInstrument({...codec,slot:c.short,standalone:true,target,onAudition:async (voice,midi)=>{
-         await listen(await call('audition',{voice,midi,system:c.id,channel:c.j},true))
+       openInstrument({...codec,slot:c.short,standalone:true,target,onAudition:(voice,midi,hz)=>{
+         return pressVoice(voice,midi,hz,signal=>request('compose/audition',
+           {voice,midi,system:c.id,channel:c.j},true,signal),toast,/YM2413|OPLL/i.test(byId(c.id).name))
        },onApply:async ({target})=>{
          if(rev!==revision||ctx().id!==c.id||chosen!==index)throw Error('Return to the original channel and reopen the instrument')
          if(target)modify(()=>p.voices[index]=target)

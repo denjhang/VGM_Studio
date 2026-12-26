@@ -1,6 +1,6 @@
 import {openInstrument,voiceEdits,instrumentName,instrumentFilename} from './instrument.js'
-import {Transport,listen,volume,silence} from './audio.js'
-import {Roll,$,colors,pitch,name,stamp,clamp,slotAt,channelCount,mixMask} from './roll.js'
+import {Transport,listen,volume,silence,pressVoice} from './audio.js'
+import {Roll,$,colors,pitch,name,stamp,clamp,slotAt,channelCount,mixMask,selectChannels} from './roll.js'
 import {arrangeDocks,composeDocks} from './dock.js'
 
 const paths={
@@ -33,9 +33,9 @@ function toast(e){
  el.textContent=e?.name==='NotAllowedError'?'Audio was blocked. Click Play or Audition directly in the browser.':e.message||e;el.hidden=false
  clearTimeout(toastId);toastId=setTimeout(()=>el.hidden=true,4200)
 }
-async function request(url,data,raw=false){
+async function request(url,data,raw=false,signal){
  const binary=data instanceof Blob
- const r=await fetch('/api/'+url,data?{method:'POST',headers:{'Content-Type':binary?'application/octet-stream':'application/json'},body:binary?data:JSON.stringify(data)}:{})
+ const r=await fetch('/api/'+url,data?{method:'POST',signal,headers:{'Content-Type':binary?'application/octet-stream':'application/json'},body:binary?data:JSON.stringify(data)}:{signal})
  if(!r.ok)throw Object.assign(Error((await r.json()).error||r.statusText),{status:r.status})
  return raw?r.arrayBuffer():r.json()
 }
@@ -48,9 +48,12 @@ const codec={
  onLibrary:file=>request('instruments'+(file?'?file='+encodeURIComponent(file):'')),
  onDecode:file=>request('decode',file),
  onEncode:async voice=>download(await request('encode',{voice},true),instrumentFilename(voice)),
- onAudition:async (voice,midi=69)=>{t.pause();await listen(await request('audition',{voice,midi},true))}
+ onAudition:(voice,midi=69,hz=60)=>{
+   if(t.src||t.busy)t.pause()
+   return pressVoice(voice,midi,hz,signal=>request('audition',{voice,midi},true,signal),toast)
+ }
 }
-let S={id:'01',ch:0,refBpm:120,selected:new Set(),busy:false},roll,t,composer
+let S={id:'01',ch:0,channels:[0],refBpm:120,selected:new Set(),busy:false},roll,t,composer
 const api=(kind,extra='')=>kind+'?id='+S.id+'&revision='+S.revision+'&version='+S.version+extra
 const notes=()=>S.view.channels[S.ch].notes
 const visible=()=>notes().filter(n=>n.baseEnd>n.baseStart)
@@ -61,7 +64,8 @@ const signed=x=>(x>0?'+':'')+ +x.toFixed(1)+' ¢'
 const effectNames={vibrato:'Vibrato',bend:'Bend',slide:'Slide',pitch:'Pitch change'}
 function expressionInfo(n){
  const effects=n.effects||[], ratio=t.mode==='target'?S.tempo:1
- const tuning=(n.attack===false?' · Legato':'')+(n.fineCents?' · Fine tune '+signed(n.fineCents):'')
+ const tuning=(n.attack===false?' · Legato':'')+(n.fineCents?' · Fine tune '+signed(n.fineCents):'')+
+   (n.registerOffset?' · Chip key '+name(n.midi+n.registerOffset):'')
  return `<div class="name mono">${name(pitch(n))} <small>Base pitch ${tuning}</small></div>`+
  effects.map(fx=>{
    const detail=fx.type==='vibrato'
@@ -116,7 +120,7 @@ function updateCursor(){
    if(p===S.lastPosition&&t.mode===S.lastMode&&S.lastTempo===S.tempo)return
    S.lastPosition=p;S.lastMode=t.mode;S.lastTempo=S.tempo
    updateTrackNames(p)
-   if(t.src)roll.follow()
+   if(t.src)roll.follow(true)
    roll.cursor()
    $('#clock').textContent=stamp(p/(t.mode==='target'?S.tempo:1))
    $('#sample').textContent=p.toLocaleString('en-US')+' smp · 44.1 kHz'
@@ -145,7 +149,7 @@ function drawTracks(){
  S.trackSlots=lanes.map((_,i)=>mainSlot(i,position))
  el.innerHTML='<div class="row">Track / Patch<div class="spacer"></div>Mix</div>'+lanes.map((c,i)=>{
    const text=label(S.trackSlots[i])
-   return `<div class="row ${i===S.ch?'sel':''}" data-ch="${i}" style="--ch:${colors[i]}"><b>FM ${i+1}</b><span class="trackname" title="${esc(text)}">${esc(text)}</span>${['M','S'].map((m,j)=>`<button aria-label="FM${i+1} ${j?'Solo':'Mute'}" title="FM${i+1} ${j?'Solo':'Mute'}" aria-pressed="${!!((j?S.solo:S.mute)&1<<i)}" data-mix="${m}">${m}</button>`).join('')}</div>`
+   return `<div class="row ${S.channels.includes(i)?'sel':''} ${i===S.ch?'current':''}" data-ch="${i}" style="--ch:${colors[i]}"><b title="Ctrl + click to include or remove this channel">FM ${i+1}</b><span class="trackname" title="${esc(text)}">${esc(text)}</span>${['M','S'].map((m,j)=>`<button aria-label="FM${i+1} ${j?'Solo':'Mute'}" title="FM${i+1} ${j?'Solo':'Mute'}" aria-pressed="${!!((j?S.solo:S.mute)&1<<i)}" data-mix="${m}">${m}</button>`).join('')}</div>`
  }).join('')
  S.trackNames=el.querySelectorAll('.trackname')
  el.onclick=e=>{
@@ -156,9 +160,9 @@ function drawTracks(){
      if(e.target.dataset.mix==='M')S.mute^=1<<i
      else S.solo^=1<<i
      mix()
-   }else channel(i)
+   }else channel(i,e.ctrlKey||e.metaKey)
  }
- el.ondblclick=e=>{if(e.target.tagName!=='BUTTON'&&env())editInstrument()}
+ el.ondblclick=e=>{if(!e.ctrlKey&&!e.metaKey&&e.target.tagName!=='BUTTON'&&env())editInstrument()}
 }
 function mix(){
  t.setMask(mixMask(t.mode,S.mute,S.solo))
@@ -169,12 +173,17 @@ function mix(){
  }
  roll.paint()
 }
-function channel(i){
- S.ch=i;S.slot=mainSlot(i);S.selected.clear()
+function channel(i,toggle=false,keep=false,at=t.position){
+ if(keep&&!toggle&&S.channels.includes(i))S.ch=i
+ else Object.assign(S,selectChannels(S.channels,S.ch,i,toggle))
+ S.slot=mainSlot(S.ch,at);S.selected.clear()
  roll.fit();drawTracks();inspect();roll.paint()
  followVoice()
 }
-function choose(n,append){
+function choose(n,append,ch=S.ch){
+ if(ch!==S.ch){
+   S.ch=ch;S.selected.clear();drawTracks()
+ }
  if(!append)S.selected.clear()
  if(n){
    if(S.selected.has(n.index))S.selected.delete(n.index)
@@ -191,11 +200,22 @@ function graph(v){
  const width=240/a.length
  return `<div class="macro"><div class="row">${seq.length?'Volume macro · VOL':'Preset macro · WAVE'}<span class="mono">${a.length} STEPS</span></div><svg viewBox="0 0 240 48" preserveAspectRatio="none">${[0,12,24,36,47].map(y=>`<path d="M0 ${y}h240" stroke="#ffffff11"/>`).join('')}${a.map((n,i)=>{let h=clamp(n*3,1,46);return `<rect x="${i*width}" y="${48-h}" width="${Math.max(1,width-2)}" height="${h}" fill="var(--ch)" opacity=".67" rx="1"/>`}).join('')}</svg></div>`
 }
+const gainText=steps=>(steps>0?'+':'')+steps
+function mixFader(id,label,steps){
+ return `<label>${label}<input aria-label="${label}" type="range" id="${id}" min="-15" max="15" value="${steps}"><output for="${id}">${gainText(steps)}</output></label>`
+}
 function inspect(){
  const el=$('#inspector'), row=env(), v=row?.target, i=S.ch, ns=selected(), n=ns[0],slots=Object.keys(S.view.voices).filter(k=>k.startsWith('ch'+(i+1)+'ins'))
+ for(const note of notes())if(note.added&&!slots.includes(note.slot))slots.push(note.slot)
  if(S.slot&&!slots.includes(S.slot))slots.push(S.slot)
  const firstFx=visible().find(n=>n.effects?.length)
- $('#pianoTitle').textContent='FM '+(i+1)+' · '+label(S.slot)
+ const title=$('#pianoTitle')
+ title.classList.toggle('multi',S.channels.length>1)
+ if(S.channels.length===1)title.textContent='FM '+(i+1)+' · '+label(S.slot)
+ else{
+   title.innerHTML=S.channels.map(ch=>`<button style="--ch:${colors[ch]}" title="Edit FM ${ch+1}" aria-pressed="${ch===i}">${ch+1}</button>`).join('')
+   title.querySelectorAll('button').forEach((b,j)=>b.onclick=e=>channel(S.channels[j],e.ctrlKey||e.metaKey,true))
+ }
  el.style.setProperty('--ch',colors[i])
  el.innerHTML=`<div class="ipart">
  <div class="row"><b>Instrument</b><div class="spacer"></div><span class="chip" style="color:var(--ch)">FM ${i+1}</span></div>
@@ -207,7 +227,10 @@ function inspect(){
  ${graph(v)}
  <div class="row"><button class="wide" id="instrument">${icon('sliders')} ${S.comparison?'View instrument':'Edit instrument'}</button><button id="test" title="Audition" style="margin-top:10px">${icon('play')}</button></div>`}`}
  </div>
- <div class="ipart" ${S.archive?'hidden':''}><h3>Channel mix</h3><label>Gain <input type="range" id="gain" min="-15" max="15" value="${S.gain[i]}"><output id="gainOut">${S.gain[i]} steps</output></label></div>
+ <div class="ipart mixLevels" ${S.archive?'hidden':''}>
+ <div class="row"><b>YM2413 mix</b><div class="spacer"></div><small>Steps · FM ${i+1}</small></div>
+ ${v?mixFader('instrumentGain','Instrument gain',S.instrumentGain?.[S.slot]??0):''}
+ ${mixFader('gain','Track gain',S.gain[i])}</div>
  <div class="ipart"><div class="row"><b>Note</b><div class="spacer"></div><small>${ns.length?ns.length+' selected':visible().length+' notes'}</small></div>
  ${n?`${expressionInfo(n)}
  <label>Start · samples <input id="start" type="number" value="${n.baseStart}"></label>
@@ -224,9 +247,14 @@ function inspect(){
    $('#instrument').onclick=editInstrument
    $('#test').onclick=()=>audition(n?pitch(n):60)
  }
- $('#gain').oninput=e=>$('#gainOut').textContent=e.target.value+' steps'
+ function bindGain(id,op,title){
+   const input=$('#'+id)
+   input.oninput=()=>input.nextElementSibling.textContent=gainText(+input.value)
+   input.onchange=()=>commit([{...op,steps:+input.value}],title)
+ }
+ if(v)bindGain('instrumentGain',{op:'instrumentGain',slot:S.slot},'Adjust instrument gain · '+label(S.slot,'target'))
+ bindGain('gain',{op:'gain',channel:i+1},'Adjust FM'+(i+1)+' track gain')
  if($('#findFx'))$('#findFx').onclick=findExpression
- $('#gain').onchange=e=>commit([{op:'gain',channel:i+1,steps:+e.target.value}],'Edit FM'+(i+1)+' Gain')
  if(n){
    $('#start').onchange=e=>change(n,{start:+e.target.value,end:+e.target.value+n.baseEnd-n.baseStart})
    $('#len').onchange=e=>change(n,{end:n.baseStart+ +e.target.value})
@@ -253,14 +281,18 @@ function followVoice(){
 }
 function switchChip(mode){
  if(!S.view||S.busy)return
- if(S.ch>=channelCount(mode)){
+ const dropFM9=S.ch>=channelCount(mode)
+ if(dropFM9){
    if(editor()&&!editor().dismiss())return
-   const link=env()?.target?.name.match(/-link[:_]ch([1-8])ins(\d+)/)
-   S.ch=link?Number(link[1])-1:0
-   S.slot=link?`ch${link[1]}ins${link[2]}`:mainSlot(S.ch)
+   const hit=selected()[0]||notes().findLast(n=>n.baseStart<=t.position)
+   const parent=hit?.link?.split(':')
+   S.ch=parent?Number(parent[0])-1:S.channels.find(ch=>ch<channelCount(mode))??0
+   S.slot=(parent&&notes().find(n=>n.index===+parent[1])?.slot)||mainSlot(S.ch)
    S.selected.clear()
-   roll.fit()
  }
+ S.channels=S.channels.filter(ch=>ch<channelCount(mode))
+ if(!S.channels.includes(S.ch))S.channels.push(S.ch)
+ if(dropFM9)roll.fit()
  t.setMask(mixMask(mode,S.mute,S.solo))
  t.setMode(mode)
  drawTracks();inspect();roll.paint()
@@ -275,15 +307,21 @@ function editInstrument(){
    await commit(edits,'Edit '+(instrumentName((change.target||change.source).name)||'instrument'),false,true)
  }})
 }
-function audition(midi){if(env()?.[t.mode]&&!S.archive)codec.onAudition(env()[t.mode],midi).catch(toast)}
+function audition(midi){
+ if(env()?.[t.mode]&&!S.archive){
+   const release=codec.onAudition(env()[t.mode],midi,S.view.tickRate)
+   setTimeout(()=>release(false),650)
+ }
+}
 function change(n,set){commit([{op:'note',key:key(n),set}],'Edit note')}
 function multi(fn,title){const ops=selected().map(n=>({op:'note',key:key(n),set:fn(n)}));if(ops.length)commit(ops,title)}
 function remove(){multi(()=>({deleted:true}),'Delete notes')}
 function shift(delta){multi(n=>({transpose:(n.transpose||0)+delta}),'Transpose '+delta+' semitones')}
 function add(start,end,midi){
- if(S.ch===8)return toast('FM9 Controlled by a linked instrument')
  const slot=S.slot||Object.keys(S.view.voices)[0]
- commit([{op:'add',channel:S.ch+1,start,end,midi,slot}],'Add note')
+ if(slot.startsWith('ch9'))return toast('Select a melodic instrument to add an independent note on FM9.')
+ const registerOffset=notes().find(n=>n.slot===slot&&n.added)?.registerOffset||0
+ commit([{op:'add',channel:S.ch+1,start,end,midi,slot,registerOffset}],'Add note')
 }
 roll=new Roll(S,t,{channel,select:choose,change,add,remove,audition,label})
 arrangeDocks(roll)
@@ -307,8 +345,8 @@ async function load(id,reset=true,version=null){
    const data=await request('song?id='+id+(version===null?'':'&version='+version+'&revision='+S.revision))
    if(serial!==S.serial)return
    if(reset){
-     t.reset();silence();S.ch=0;S.selected.clear();S.solo=S.mute=0
-     roll.from=0;roll.span=44100*6
+     t.reset();silence();S.ch=0;S.channels=[0];S.selected.clear();S.solo=S.mute=0
+     roll.from=0;roll.span=44100*6;roll.resetMap()
      $('#snap').value='auto'
    }
    Object.assign(S,data)
@@ -458,8 +496,8 @@ $('#tempo').onclick=()=>{
 }
 $('#quant').onclick=()=>{
  if($('#snap').value==='0')return toast('Choose a snap resolution first')
- if(S.ch===8)return toast('Quantize the source notes for FM9 instead')
  const ns=selected().length?selected():visible().filter(n=>!t.range||n.baseStart>=t.range[0]&&n.baseStart<t.range[1])
+ if(ns.some(n=>n.link))return toast('Select independent notes only. Quantize linked notes on their source channel.')
  if(!ns.length)return toast('No attacks to quantize in this range')
  dialog('Quantize starts',`<p>FM ${S.ch+1} · ${ns.length} notes · Grid spacing ${+roll.step.toFixed(2)} samples · offset ${S.origin} samples. Vibrato and slides move with notes. Overlaps truncate earlier notes on monophonic channels. The source stays unchanged.</p>
  <label class="setting">Strength % <input id="strength" type="number" min="1" max="100" value="100"></label>
@@ -474,7 +512,7 @@ $('#export').onclick=()=>{
  })
 }
 $('#stats').onclick=()=>dialog('Project storage',`<p>Original VGM · ${S.sourceBytes.toLocaleString()} bytes<br>Structured cache · ${S.compressedBytes.toLocaleString()} bytes<br>Edit history · ${S.editBytes.toLocaleString()} bytes</p><p>Original registers stay in the source file. The sidecar stores edits and history. The cache can be rebuilt from the original.</p><p>${esc(S.view.warnings.slice(0,10).join('\n'))}</p>`)
-$('#help').onclick=()=>dialog('Editing and shortcuts','<p>Space Play / Pause<br>Home Return to start<br>A / B Source / Target<br>L Toggle loop<br>Ctrl + Z / Y Undo / Redo<br>↑ ↓ Transpose selection by one semitone<br>Delete Delete selected notes</p><p>Drag across the overview to loop. Double-click to add a note. Shift +click to select multiple notes. Drag the right edge to resize. Scroll vertically, Shift + +scroll to pan, Ctrl + +scroll to zoom. Click piano keys to audition.</p>')
+$('#help').onclick=()=>dialog('Editing and shortcuts','<p>Space Play / Pause<br>Home Return to start<br>A / B Source / Target<br>L Toggle loop<br>Ctrl + Z / Y Undo / Redo<br>↑ ↓ Transpose selection by one semitone<br>Delete Delete selected notes</p><p>Wheel to pan in time. Ctrl + wheel zooms time at the pointer. Alt + wheel changes track or pitch height. Drag the right scrollbar to move vertically.</p><p>Ctrl + click tracks to show several channels together. Select a colored channel number or note to edit that channel. Click a single track to leave the group.</p><p>Drag across the arrangement to loop. Double-click to add a note. Shift + click to select multiple notes. Drag the right edge to resize. Click piano keys to audition.</p>')
 $('#ai').onclick=()=>{
  const editing=!$('#studio').hidden
  dialog('AI Collaboration',editing?`<p>Song ${esc(S.name)} · Revision ${S.revision}<br>FM ${S.ch+1} · ${esc(S.slot||'')} · ${selected().length} notes</p>
@@ -491,7 +529,7 @@ $('#ai').onclick=()=>{
    for(const m of ['accept','reject'])$('#'+m).onclick=()=>{silence();close();commit([],m,m)}
  }
 }
-function selection(){return {id:S.id,revision:S.revision,version:S.version,workingVersion:S.workingVersion,comparison:S.comparison,side:t.mode,channel:S.ch+1,slot:S.slot,keys:selected().map(key),range:t.range,position:t.position,grid:roll.step,anchor:S.origin,refBpm:S.refBpm,tempo:S.tempo}}
+function selection(){return {id:S.id,revision:S.revision,version:S.version,workingVersion:S.workingVersion,comparison:S.comparison,side:t.mode,channel:S.ch+1,channels:S.channels.map(ch=>ch+1),slot:S.slot,keys:selected().map(key),range:t.range,position:t.position,grid:roll.step,anchor:S.origin,refBpm:S.refBpm,tempo:S.tempo}}
 $('#play').onclick=()=>{if(S.view&&!S.busy)t.toggle()}
 $('#stop').onclick=()=>{t.pause();silence();t.offset=0;roll.follow()}
 $('#home').onclick=()=>{t.set({offset:0});roll.follow()}
@@ -501,8 +539,31 @@ $('#clearMix').onclick=()=>{S.solo=S.mute=0;mix()}
 $('#vol').oninput=volume
 $('#undo').onclick=()=>commit([],null,'undo')
 $('#redo').onclick=()=>commit([],null,'redo')
-$('#plus').onclick=()=>roll.zoom(.66)
-$('#minus').onclick=()=>roll.zoom(1.5)
+for(const map of [true,false]){
+ const tools=$(map?'#mapZoom':'#rollZoom')
+ for(const vertical of [false,true]){
+   const axis=vertical?(map?'Track height':'Pitch height'):'Time'
+   const hint=vertical?'Alt + wheel':'Ctrl + wheel'
+   const group=document.createElement('div')
+   group.className='seg mini'
+   group.innerHTML='<span aria-hidden="true">'+(vertical?'↕':'↔')+'</span>'
+   for(const increase of [false,true]){
+     const button=document.createElement('button')
+     button.title=(map?'Arrangement':'Piano roll')+' · '+axis+' · Zoom '+(increase?'in':'out')+' ('+hint+')'
+     button.setAttribute('aria-label',button.title)
+     button.innerHTML=icon(increase?'plus':'minus')
+     button.onclick=()=>{
+       if(!S.view)return
+       const factor=increase ? .75 : 1/.75
+       if(vertical)roll.zoomRows(map,factor)
+       else if(map)roll.zoomMap(factor)
+       else roll.zoom(factor)
+     }
+     group.append(button)
+   }
+   tools.append(group)
+ }
+}
 $('#expand').onclick=()=>$('.workspace').classList.toggle('large')
 for(const b of document.querySelectorAll('[data-mode]'))b.onclick=()=>switchChip(b.dataset.mode)
 for(const draw of [false,true])$(draw?'#drawTool':'#selectTool').onclick=()=>{

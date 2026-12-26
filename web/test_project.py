@@ -111,6 +111,29 @@ class ProjectTests(unittest.TestCase):
                 i += 1
         self.assertEqual((at, jump), (total, total-word(32)))
 
+    def test_additional_fm9_snare_layer_follows_the_source(self):
+        sid = "02"
+        candidate = p.ROOT/"out"/"studio"/sid/"candidate.json.gz"
+        if not candidate.exists():
+            self.skipTest("Zoom Up candidate missing")
+        p.atomic(p.candidate_file(sid), candidate.read_bytes())
+        state = p.apply(sid, p.initial(), [{"op":"candidate"}])
+        layer = dict(op="fm9Layer", slot="ch6ins8", midi=57, volume=14, ticks=6)
+        linked = p.apply(sid, state, [layer])
+        view = p.view_for(p.build(sid, linked))
+        snares = [n for n in view["channels"][5]["notes"] if n["slot"] == layer["slot"]]
+        hits = [n for n in view["channels"][8]["notes"] if n.get("link","").startswith("6:")]
+        self.assertEqual(len(hits), 40)
+        self.assertEqual([n["start"] for n in hits], [n["start"] for n in snares])
+        self.assertTrue(all(n["end"] - n["start"] <= 4410 for n in hits))
+        key = hits[0]["link"]
+        removed = p.apply(sid, linked, [dict(op="note",key=key,set={"deleted":True})])
+        lane = p.view_for(p.build(sid, removed))["channels"][8]["notes"]
+        self.assertFalse(any(n.get("link") == key for n in lane))
+        self.assertEqual(p.apply(sid, linked, [dict(layer,remove=True)]), state)
+        with self.assertRaises(ValueError):
+            p.apply(sid, state, [dict(layer,ticks=0)])
+
     def test_shared_custom_patch_and_conflict(self):
         import arsys
         s = p.apply("01", p.initial(), arsys.operations())
@@ -192,6 +215,45 @@ class ProjectTests(unittest.TestCase):
         self.assertEqual(p.current(p.history(sid))["tempo"], 1.25)
         self.assertEqual(p.SONGS[sid].read_bytes(), original)
         self.assertFalse(p.read_gz(p.source_zip(sid))["raw"].get("commands"))
+
+    def test_fm9_harmony_is_editable_but_linked_hits_stay_protected(self):
+        sid = "01"
+        state = p.apply(sid, p.initial(), [
+            dict(op="voice", slot="ch1ins1", target={"opllPreset": 7}),
+            dict(op="add", channel=9, slot="ch1ins1", start=100, end=4510,
+                 midi=67, registerOffset=14)])
+        key = "9:" + state["added"][0]["id"]
+        note = p.note_table(p.view_for(p.build(sid, state)))[key]
+        self.assertEqual((note["midi"], note["registerOffset"], note["program"]), (67, 14, 7))
+        edited = p.apply(sid, state, [dict(op="note", key=key, set={"transpose": 1})])
+        self.assertEqual(edited["added"][0]["midi"], 82)
+        self.assertEqual(p.note_table(p.view_for(p.build(sid, edited)))[key]["midi"], 68)
+        with self.assertRaisesRegex(ValueError, "linked"):
+            p.edit_note(state, {"9:0": {"link": "4:1"}}, "9:0", {"deleted": True}, 5000)
+
+    def test_instrument_and_track_gains_sum_before_clamping(self):
+        slot = "ch1ins1"
+        base = p.apply("01", p.initial(), [
+            dict(op="voice", slot=slot, target={"opllPreset":7,
+                 "macros":{"0":{"val":[]}, "3":{"val":[]}}}),
+            dict(op="add", channel=9, slot=slot, start=100, end=4510, midi=67, volume=12)])
+        trim = dict(op="instrumentGain", slot=slot, steps=6)
+        mixed = p.apply("01", base, [trim, dict(op="gain", channel=9, steps=-4)])
+        self.assertEqual(mixed["added"], base["added"])
+        self.assertEqual(mixed["voices"], base["voices"])
+        # 12 + 6 - 4 = 14, so the attenuation is 1. Clamping twice gives 4.
+        self.assertIn((100, 0x38, 0x71), list(self.register_writes(mixed)))
+        self.assertEqual(p.apply("01", mixed, [dict(trim, steps=0), dict(op="gain",channel=9,steps=0)]), base)
+        for bad in [dict(trim, steps=16), dict(trim, steps=1.1), dict(trim, slot="missing")]:
+            with self.assertRaises(ValueError):
+                p.apply("01", base, [bad])
+        p.action("01", {"revision":0, "ops":[trim]})
+        h = p.history("01")
+        self.assertEqual(p.snapshot("01", h, 1)["instrumentGain"], {})
+        self.assertEqual(p.snapshot("01", h)["instrumentGain"], {slot:6})
+        p.action("01", {"revision":1, "mode":"undo"})
+        p.import_music(p.bundle("01", h), "snapshot", True)
+        self.assertEqual(p.current(p.history("01"))["instrumentGain"], {slot:6})
 
     def test_edited_notes_are_compiled(self):
         sid = "31"
