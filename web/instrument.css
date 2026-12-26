@@ -209,12 +209,9 @@ dialog.ie-dialog{font-size:12px;--ie-line:#36414d}
 .fm-flags{display:grid;grid-template-columns:repeat(2,1fr);gap:2px}
 .fm-env{grid-column:1/-1;background:#101419;border:1px solid #303945}
 .fm-env small{display:none}
-.fm-env [data-env]{height:clamp(84px,16cqw,148px);padding:7px}
-.env-plot{position:relative;height:100%}
-.env-plot path{vector-effect:non-scaling-stroke}
-.env-plot path:not([fill]){fill:none}
-.env-plot i{position:absolute;transform:translate(-50%,-50%);border-radius:50%;width:8px;height:8px;background:var(--curve);border:1.5px solid #101419}
-.env-plot i:first-of-type{background:#ffa65c}
+.fm-env [data-env]{height:clamp(84px,16cqw,148px);padding:1px}
+.fm-env svg{overflow:visible}
+.fm-env path{vector-effect:non-scaling-stroke;stroke-width:1px}
 .fm-env svg,.fm-wave{width:100%;height:100%;display:block}.fm-wave{height:39px;background:#101419}
 .fm-patch{margin:4px 0 0;color:var(--ie-muted)}
 .ie-dialog .fm-group input:disabled{opacity:.78}

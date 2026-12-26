@@ -1,4 +1,4 @@
-import {openInstrument} from './instrument.js'
+import {openInstrument,voiceEdits} from './instrument.js'
 import {Transport,listen,volume,silence} from './audio.js'
 import {Roll,$,colors,pitch,name,stamp,clamp} from './roll.js'
 import {arrangeDocks,composeDocks} from './dock.js'
@@ -249,7 +249,8 @@ function editInstrument(){
  const slot=S.slot,song=S.id,rev=S.revision
  openInstrument({...codec,slot,...env(),initialSide:t.mode,onSide:switchChip,readOnly:S.comparison,tickRate:S.view.tickRate,onApply:async change=>{
    if(S.id!==song||S.revision!==rev)throw Error('The project changed. Reopen the instrument to avoid overwriting edits.')
-   await commit([{op:'voice',slot,...change}],'Edit '+slot,false,true)
+   const edits=voiceEdits(S.view,slot,change)
+   await commit(edits,'Edit '+edits.map(e=>e.slot).join(', '),false,true)
  }})
 }
 function audition(midi){if(env()?.[t.mode]&&!S.archive)codec.onAudition(env()[t.mode],midi).catch(toast)}

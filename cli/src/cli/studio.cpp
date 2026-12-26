@@ -45,6 +45,7 @@ static void Project(const std::string& src, const json& config, const fs::path& 
             original.chips[0].vgmChipType == 3, "project requires a single YM2151");
     ConvertOptions options;
     options.collectVoices = true;
+    options.deferUserPatches = true;
     options.furPath = config.value("furPath", "");
     options.libraryPath = config.value("libraryPath", "");
     if (config.contains("voices")) {

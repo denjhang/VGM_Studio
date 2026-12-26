@@ -235,6 +235,15 @@ json Arrange(ConvertResult& result, const json& config) {
     for (auto& g : doc.globals) g.atSample = Scale(g.atSample, tempo);
     base.totalSamples = Scale(base.totalSamples, tempo);
     if (base.loopSample >= 0) base.loopSample = Scale(base.loopSample, tempo);
+    OpllPatchPlan patches;
+    for (const auto& c : doc.channels) {
+        for (const auto& n : view["channels"][c.index]["notes"]) {
+            const auto& voice = result.voices.at(n.at("slot").get<std::string>()).target;
+            patches.at(c.index).push_back(UserPatch(voice));
+        }
+    }
+    std::string error;
+    if (!ScheduleUserPatches(doc, patches, error)) throw std::runtime_error(error);
     view["timeBase"] = {{"sampleRate", base.sampleRate}, {"loopSample", base.loopSample},
                         {"totalSamples",base.totalSamples}, {"vgmRate", base.vgmRate}};
     return view;

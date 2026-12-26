@@ -1,4 +1,5 @@
 """Rebuild the Arsys Logo brass arrangement from the paired Furnace instruments."""
+import copy
 import json
 from pathlib import Path
 import tempfile
@@ -59,10 +60,25 @@ def operations():
         # multiples. They differ in routing, register, detuning and envelopes.
         p.check(voice["alg"] in (4,5) and voice["fb"]==7 and
                 len({op["mult"] for op in voice["op"]})==1)
-        donor = targets["ch2ins1" if voice["alg"]==4 else "ch3ins1"]
+        donor = copy.deepcopy(targets["ch2ins1" if voice["alg"]==4 else "ch3ins1"])
         ops.append(dict(op="voice",slot=key,source=dict(name=f"{key}-{family} · {role}"),
                         target=dict(donor,name=f"{key}-Trumpet · {role}")))
     ops.extend(dict(op="gain",channel=i,steps=g) for i,g in enumerate(GAIN,1))
+    return ops
+
+
+def custom_brass():
+    # Fitted to the isolated YM2151 lead, using the YM2413 render of this
+    # arrangement. The lead, echo and coda share 21 21 26 07 71 F1 81 4F.
+    common = dict(am=0, vib=0, ksr=0, mult=1, ssgEnv=8, ksl=0, dr=1)
+    ops = []
+    for key in ("ch1ins1", "ch2ins1", "ch3ins2"):
+        target = dict(name=f"{key}-Mellow Brass · {ROLES[key][1]}", opllPreset=0,
+                      fb=7, fms=0, ams=0, alg=0,
+                      op={"0":dict(common, tl=38, ar=7, sl=8, rr=1),
+                          "1":dict(common, tl=0, ar=15, sl=4, rr=15)})
+        ops.append(dict(op="voice", slot=key, target=target))
+    ops.extend(dict(op="gain", channel=ch, steps=-3) for ch in (4, 5))
     return ops
 
 

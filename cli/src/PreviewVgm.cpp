@@ -38,12 +38,13 @@ std::vector<uint8_t> EmitPreviewVgm(const Document& doc, std::string* err) {
 
     // 收集全部写，按 (时间) 排序；同一时刻保持原顺序
     std::vector<Ev> evs;
+    // Install shared patch registers before a same-sample key-on.
+    for (const GlobalSegment& g : doc.globals)
+        for (const RegValue& r : g.regs) evs.push_back(Ev{g.atSample, r.reg, r.val});
     for (const Channel& c : doc.channels)
         for (const Note& n : c.notes)
             for (const Segment& s : n.segments)
                 for (const RegValue& r : s.regs) evs.push_back(Ev{s.atSample, r.reg, r.val});
-    for (const GlobalSegment& g : doc.globals)
-        for (const RegValue& r : g.regs) evs.push_back(Ev{g.atSample, r.reg, r.val});
     std::stable_sort(evs.begin(), evs.end(),
                      [](const Ev& a, const Ev& b) { return a.at < b.at; });
 

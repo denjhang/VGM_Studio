@@ -54,6 +54,61 @@ class ProjectTests(unittest.TestCase):
             self.assertEqual(pair["target"]["opllPreset"], 7)
             self.assertFalse(pair["target"]["macros"][3]["val"])
 
+    @staticmethod
+    def register_writes(state):
+        data = (p.build("01", state) / "target.vgm").read_bytes()
+        at, i = 0, 52 + int.from_bytes(data[52:56], "little")
+        while data[i] != 0x66:
+            cmd = data[i]
+            if cmd == 0x51:
+                yield at, data[i+1], data[i+2]
+                i += 3
+            elif cmd == 0x61:
+                at += int.from_bytes(data[i+1:i+3], "little")
+                i += 3
+            else:
+                assert 0x70 <= cmd <= 0x7f
+                at += cmd - 0x6f
+                i += 1
+
+    def test_shared_custom_patch_and_conflict(self):
+        import arsys
+        s = p.apply("01", p.initial(), arsys.operations())
+        s = p.apply("01", s, arsys.custom_brass())
+        writes = list(self.register_writes(s))
+        user = [(r,v) for _,r,v in writes if r < 8]
+        self.assertEqual(user, list(enumerate(bytes.fromhex("2121260771f1814f"))))
+        self.assertLess(next(i for i,(_,r,v) in enumerate(writes) if r == 7),
+                        next(i for i,(_,r,v) in enumerate(writes) if r == 0x20 and v & 16))
+        s["voices"]["ch2ins1"]["target"]["fb"] = 3
+        with self.assertRaisesRegex(ValueError, "preset 00 conflict.*FM1 and FM2"):
+            p.build("01", s)
+
+    def test_custom_patch_handoff_at_final_scaled_sample(self):
+        import arsys
+        s = p.apply("01", p.initial(), arsys.operations())
+        for key, fb in (("ch3ins1", 3), ("ch3ins2", 7)):
+            s["voices"][key]["target"].update(opllPreset=0, fb=fb)
+        s["tempo"] = 1.5
+        notes = p.view_for(p.build("01", s))["channels"][2]["notes"]
+        expected = [next(n["start"] for n in notes if n["slot"] == key)
+                    for key in ("ch3ins1","ch3ins2")]
+        actual = [(at,v & 7) for at,r,v in self.register_writes(s) if r == 3]
+        self.assertEqual(actual, list(zip(expected,[3,7])))
+
+    def test_wave_macro_can_enter_custom_patch_mid_note(self):
+        import arsys
+        s = p.apply("01", p.initial(), arsys.operations())
+        target = s["voices"]["ch1ins1"]["target"]
+        target["macros"][3]["val"] = [7,0,7]
+        target["fb"] = 4
+        writes = list(self.register_writes(s))
+        start = next(at for at,r,v in writes if r == 0x30)
+        enter = next(at for at,r,v in writes if r == 0x30 and v < 16)
+        self.assertGreater(enter, start)
+        self.assertEqual(next((at,v & 7) for at,r,v in writes if r == 3), (enter,4))
+        self.assertTrue(any(at > enter and r == 0x30 and v >> 4 == 7 for at,r,v in writes))
+
     def test_review_and_conflicts(self):
         sid = "01"
         edit = {"op":"gain", "channel":1, "steps":-2}

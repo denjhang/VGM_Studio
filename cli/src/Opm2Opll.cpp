@@ -158,6 +158,94 @@ int TlvToOpllVolume(int carrierTl) {
     return v > 15 ? 15 : v;
 }
 
+OpllPatch UserPatch(const FuiVoice& voice) {
+    uint8_t shadow[256]{};
+    FuiToOpllUserVoice(voice, shadow);
+    OpllPatch patch{};
+    std::copy_n(shadow, patch.size(), patch.begin());
+    return patch;
+}
+
+bool ScheduleUserPatches(Document& doc, const OpllPatchPlan& plan, std::string& error) {
+    // Resolve the final key and program at each sample. WAVE may select 00
+    // partway through a note, and operator macros can change its eight bytes.
+    struct Event {
+        uint32_t at;
+        int channel;
+        RegValue write;
+        const OpllPatch* initial = nullptr;
+    };
+    std::vector<Event> events;
+    for (auto& c : doc.channels) {
+        const int ch = c.index;
+        for (size_t i = 0; i < c.notes.size(); ++i) {
+            auto& note = c.notes[i];
+            events.push_back({note.startSample, ch, {}, &plan.at(ch).at(i)});
+            for (auto& seg : note.segments) {
+                for (auto w : seg.regs)
+                    if (w.reg < 8 || w.reg == 0x20 + ch || w.reg == 0x30 + ch)
+                        events.push_back({seg.atSample, ch, w});
+                // Move global macro writes out of the lane, including redundant
+                // writes that would otherwise overwrite a different active patch.
+                seg.regs.erase(std::remove_if(seg.regs.begin(), seg.regs.end(),
+                    [](RegValue w) { return w.reg < 8; }), seg.regs.end());
+            }
+        }
+    }
+    const auto loop = doc.timeBase.loopSample;
+    if (loop >= 0) events.push_back({static_cast<uint32_t>(loop), -1, {}});
+    std::stable_sort(events.begin(), events.end(),
+        [](const Event& a, const Event& b) { return a.at < b.at; });
+    struct Lane {
+        bool down = false, custom = false;
+        OpllPatch base{}, patch{};
+    };
+    std::array<Lane, 9> lanes{};
+    OpllPatch loaded{};
+    bool valid = false;
+    for (size_t i = 0; i < events.size();) {
+        const auto at = events[i].at;
+        do {
+            const auto& e = events[i++];
+            if (e.channel < 0) {
+                valid = false;  // The last patch of a loop may differ from the first.
+                continue;
+            }
+            auto& lane = lanes[e.channel];
+            if (e.initial) {
+                // Keep a running macro across legato pitch blocks.
+                if (!lane.down || lane.base != *e.initial) lane.patch = *e.initial;
+                lane.base = *e.initial;
+            } else if (e.write.reg < 8) lane.patch[e.write.reg] = e.write.val;
+            else if (e.write.reg < 0x30) lane.down = (e.write.val & 0x10) != 0;
+            else lane.custom = (e.write.val >> 4) == 0;
+        } while (i < events.size() && events[i].at == at);
+
+        int owner = -1;
+        for (int ch = 0; ch < 9; ++ch) {
+            if (!lanes[ch].down || !lanes[ch].custom) continue;
+            if (owner >= 0 && lanes[ch].patch != lanes[owner].patch) {
+                error = "YM2413 preset 00 conflict at sample " + std::to_string(at) +
+                    " between FM" + std::to_string(owner + 1) + " and FM" + std::to_string(ch + 1) +
+                    ". Use the same patch, separate the notes or select a ROM preset.";
+                return false;
+            }
+            owner = ch;
+        }
+        if (owner < 0) continue;
+        const auto& patch = lanes[owner].patch;
+        if (valid && patch == loaded) continue;
+        GlobalSegment g;
+        g.atSample = at;
+        for (uint8_t r = 0; r < 8; ++r)
+            if (!valid || loaded[r] != patch[r]) g.regs.push_back(Rv(r, patch[r]));
+        doc.globals.push_back(std::move(g));
+        loaded = patch;
+        valid = true;
+    }
+    return true;
+}
+
 ConvertResult ConvertOpmToOpll(const Document& src, const ConvertOptions& opt) {
     ConvertResult out;
     const OpllBank bank = ParseBank(opt.bank);
@@ -202,10 +290,7 @@ ConvertResult ConvertOpmToOpll(const Document& src, const ConvertOptions& opt) {
         haveLib = true;
     }
 
-    // 0 号预设（唯一可写的用户音色）的内容：只有用户把某个 .fui 的 opllPreset
-    // 改成 0 时才有值，此时把它的算子参数写进 0x00-0x07 全局段。
-    FuiVoice userVoice;
-    bool haveUserVoice = false;
+    OpllPatchPlan patches;
 
     Document& doc = out.doc;
     doc.format = "vgm-studio/song";
@@ -471,10 +556,6 @@ ConvertResult ConvertOpmToOpll(const Document& src, const ConvertOptions& opt) {
                     row.target = usedEdited ? editedVoice : OpllRomToFui(m.program, baseName);
                     row.origin = origin;
                     if (row.target.name.empty()) row.target.name = slot;
-                }
-                if (usedEdited && m.program == 0 && !haveUserVoice) {
-                    userVoice = editedVoice;
-                    haveUserVoice = true;
                 }
 
                 voiceProgram[vh] = m;
@@ -890,6 +971,8 @@ ConvertResult ConvertOpmToOpll(const Document& src, const ConvertOptions& opt) {
                 keyDown = false;
             }
 
+            if (!opt.deferUserPatches)
+                patches.at(ch).push_back(voicePtr ? UserPatch(*voicePtr) : OpllPatch{});
             dc.notes.push_back(dn);
             // link:X 要知道「哪个音符属于哪个 .fur 乐器」，按 (通道, 起点) 记一份。
             {
@@ -1022,10 +1105,6 @@ ConvertResult ConvertOpmToOpll(const Document& src, const ConvertOptions& opt) {
         if (dstCh == 8 && linkEdit != opt.targetOverrides.end()) {
             lk.voice = &linkEdit->second;
             lk.tags = ParseInstrumentTags(lk.voice->name);
-            if (!haveUserVoice && lk.voice->opllPreset == 0) {
-                userVoice = *lk.voice;
-                haveUserVoice = true;
-            }
         }
         if (opt.collectVoices && dstCh == 8) {
             MatchedVoice& link = out.voices["ch9ins1"];
@@ -1215,6 +1294,7 @@ ConvertResult ConvertOpmToOpll(const Document& src, const ConvertOptions& opt) {
                                  [](const Segment& a, const Segment& b) {
                                      return a.atSample < b.atSample;
                                  });
+                if (!opt.deferUserPatches) patches.at(dstCh).push_back(UserPatch(*lk.voice));
                 dc.notes.push_back(n);
                 if (opt.collectVoices && dstCh == 8)
                     out.linkReports.push_back({srcCh, static_cast<int>(snIdx), 15 - vol});
@@ -1242,19 +1322,8 @@ ConvertResult ConvertOpmToOpll(const Document& src, const ConvertOptions& opt) {
         }
     }
 
-    // 用户音色槽（0 号预设）
-    //   ① 用户把某个 .fui 的 opllPreset 改成 0 → 用它那份算子参数（最高优先级）
-    //   ② 否则沿用 --user-voice，把源通道 0 的音色写进 0x00-0x07
-    if (haveUserVoice) {
-        uint8_t uv[256] = {0};
-        FuiToOpllUserVoice(userVoice, uv);
-        GlobalSegment gs;
-        gs.atSample = 0;
-        for (int i = 0; i < 8; i++) gs.regs.push_back(Rv(static_cast<uint8_t>(i), uv[i]));
-        doc.globals.push_back(gs);
-        doc.meta.unhandled.push_back(
-            "userVoice: 0x00-0x07 取自用户编辑的 .fui（opllPreset=0）");
-    } else if (opt.useUserVoice && !src.channels.empty()) {
+    if (!opt.deferUserPatches && !ScheduleUserPatches(doc, patches, out.error)) return out;
+    if (doc.globals.empty() && opt.useUserVoice && !src.channels.empty()) {
         uint8_t shadow[256] = {0};
         for (const Orphan& o : src.channels[0].orphans)
             for (const RegValue& r : o.regs) shadow[r.reg] = r.val;

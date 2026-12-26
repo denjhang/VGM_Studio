@@ -11,6 +11,7 @@
 // 没有任何音高/音量/时序量化结果落盘。
 #pragma once
 
+#include <array>
 #include <map>
 #include <string>
 #include <vector>
@@ -27,6 +28,7 @@ struct ConvertOptions {
     std::map<std::string, FuiVoice> sourceOverrides;
     std::map<std::string, FuiVoice> targetOverrides;
     bool collectVoices = false;
+    bool deferUserPatches = false;  // Studio applies note edits before allocating preset 00.
     uint32_t targetClock = 3579545;  // YM2413 标准时钟
     std::string bank = "ym2413";     // ym2413 | vrc7 | ymf281b
     bool useUserVoice = false;       // true = 用 0 号用户槽承载 OPM 参数（单音色曲目才可行）
@@ -122,6 +124,12 @@ void ExportOpmVoiceFui(const uint8_t shadow[256], int ch, int ordinal, const std
                        std::string* err);
 
 ConvertResult ConvertOpmToOpll(const Document& src, const ConvertOptions& opt);
+
+// Indexed by final channel and note order. Carrier TL and SUS are per channel.
+using OpllPatch = std::array<uint8_t, 8>;
+using OpllPatchPlan = std::array<std::vector<OpllPatch>, 9>;
+OpllPatch UserPatch(const FuiVoice& voice);
+bool ScheduleUserPatches(Document& doc, const OpllPatchPlan& plan, std::string& error);
 
 // 数值换算（也被 report 打印用）
 int CarrierTlOfOpmVoice(const uint8_t shadow[256], int ch, int con);

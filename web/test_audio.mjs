@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {Transport} from './audio.js'
-import {envelope} from './instrument.js'
+import {envelope,voiceEdits} from './instrument.js'
 
 let clock
 const urls=[],starts=[]
@@ -88,12 +88,29 @@ test('stop during preparation never starts a stale transport',async()=>{
   assert.equal(starts.length,0)
 })
 
-test('FM envelope marks attack, sustain and release, including silent and held shapes',()=>{
+test('shared FM edits preserve local volume and independent time slots',()=>{
+  const patch={opllPreset:0,fb:7,macros:[{},{},{},{val:[]}],op:[{tl:38},{tl:4}]}
+  const voices=Object.fromEntries(['a','b','c','d'].map(k=>[k,{target:structuredClone(patch)}]))
+  voices.b.target.op[1].tl=8
+  const channels=['a','b','c','d'].map((slot,i)=>({notes:[{slot,start:i*5,end:i*5+(i===2?5:6)}]}))
+  const changes=voiceEdits({voices,channels},'a',{target:{...patch,fb:5}})
+  assert.deepEqual(changes.map(c=>c.slot),['a','b','c'])
+  assert.equal(changes[1].target.fb,5)
+  assert.equal(changes[1].target.op[1].tl,undefined)
+  assert.equal(voiceEdits({voices,channels},'a',{target:{...patch,alg:1}}).length,1)
+})
+
+test('Furnace FM envelope uses a release triangle and solid guides without markers',()=>{
   const op={tl:0,ar:31,dr:16,sl:8,rr:6,d2r:0}
   const plot=envelope(op,true,0)
   assert.match(plot,/preserveAspectRatio="none"/)
-  for(const name of ['Peak','Sustain level','Release','Hold'])assert.ok(plot.includes(name))
-  assert.match(envelope({...op,ar:0},true,1),/Silent/)
-  assert.match(envelope({...op,d2r:14},true,1),/title="End"/)
+  assert.doesNotMatch(plot,/dasharray|<i |circle/)
+  assert.match(plot,/M0 0L60 100H0Z/)
+  assert.match(plot,/H100" fill="none" stroke="white"/)
+  assert.match(envelope({...op,ar:0},true,1),/M0 100H/)
+  assert.match(envelope({...op,dr:0},true,1),/M0 100L0 0H100/)
+  assert.match(envelope({...op,d2r:14},true,1),/ 100" fill="none" stroke="white"/)
   assert.notEqual(envelope(op,false,0,false,true),envelope(op,false,0))
+  const trumpet={tl:29,ar:8,dr:2,sl:1,rr:1,ssgEnv:8}
+  assert.match(envelope(trumpet,false,0),/L23\.33[\d.]* 46\.03[\d.]*L26\.22[\d.]* 49\.62[\d.]*H100/)
 })

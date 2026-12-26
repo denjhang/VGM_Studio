@@ -7,6 +7,46 @@ const rom = [null, '71611e17d0780017','13411a0dd8f72313','13019900f2d42123','116
   '32211e06e1760128','31221605e0710018','21611d0782811107','33212d13b0700007','61611b0664651017',
   '41610b1885f08107','33018311eaef1004','17c12407f8f82212','61500c05d2f54042','01015503e4900302','41418903f1e4c013']
 
+// An edit of preset 00 affects its eight chip-wide registers. Match existing
+// concurrent users only. Separate time slots can still use different patches.
+export function voiceEdits(view,slot,change) {
+  const edits=[{op:'voice',slot,...change}]
+  const before=view.voices[slot].target, after=change.target
+  if(!after||before.opllPreset!==0||after.opllPreset!==0)return edits
+  const shared=v=>{
+    const {fb,fms,ams}=v
+    const op={}
+    for(let i=0;i<2;i++){
+      const {am,vib,ksr,mult,ksl,ssgEnv,ar,dr,sl,rr,tl}=v.op[i]
+      op[i]={am,vib,ksr,mult,ksl,ssgEnv:ssgEnv&8,ar,dr,sl,rr}
+      if(i===0)op[i].tl=tl
+    }
+    return {fb,fms,ams,op}
+  }
+  const patch=shared(after), original=JSON.stringify(shared(before))
+  if(original===JSON.stringify(patch))return edits
+  const slots=new Set(Object.keys(view.voices).filter(k=>{
+    const v=view.voices[k].target
+    return v.opllPreset===0&&!v.macros[3].val.length&&JSON.stringify(shared(v))===original
+  }))
+  const notes=view.channels.flatMap(c=>c.notes.filter(n=>slots.has(n.slot))).sort((a,b)=>a.start-b.start)
+  const edges=new Map([...slots].map(k=>[k,new Set()]))
+  let active=[]
+  for(const n of notes){
+    active=active.filter(other=>other.end>n.start)
+    if(n.end<=n.start)continue
+    for(const other of active){
+      edges.get(n.slot).add(other.slot)
+      edges.get(other.slot).add(n.slot)
+    }
+    active.push(n)
+  }
+  const group=new Set([slot])
+  for(const key of group)for(const peer of edges.get(key)||[])group.add(peer)
+  for(const key of group)if(key!==slot)edits.push({op:'voice',slot:key,target:patch})
+  return edits
+}
+
 function readRom(voice) {
   const v = structuredClone(voice)
   const b = rom[v.opllPreset].match(/../g).map(n => parseInt(n, 16))
@@ -71,34 +111,33 @@ function algorithm(v, opm) {
   return `<svg viewBox="0 0 208 92" aria-label="Filled nodes are carriers"><g fill="none" stroke="#87909e" stroke-width="1.5">${lines}</g>${boxes}</svg>`
 }
 
-// Furnace drawFMEnv: normalized rates, not seconds. Key scaling and clock affect timing.
+// Furnace insTabFM.cpp drawFMEnv and guiConst.cpp default envelope colors.
+// The triangle shows release separately from the key-down contour.
 export function envelope(op, opm, i, opl=false, globalSus=false) {
-  const max=opm?31:15, peak=op.tl/(opm?127:i&&!opl?15:63)
-  const level=peak+(1-peak)*op.sl/15
-  const attack=(1-op.ar/max)/2
-  const decay=attack+op.sl/30*(1-op.dr/max)
-  const d2r=opm?op.d2r:op.rr*2
-  const sustain=!d2r||(!opm&&(opl?op.sus:op.ssgEnv&8))
-  const end=sustain?1:decay+(15-op.sl)/30*(1-d2r/31)
-  const release=1-(!opm&&!opl&&globalSus?5:op.rr)/15
-  const points=[[0,1,'Key on']]
-  if(!op.ar)points.push([1,1,'Silent'])
+  const max=opm?31:15, maxTl=opm?127:i&&!opl?15:63
+  const peak=(op.tl&maxTl)/maxTl, sl=(op.sl&15)/15
+  const level=peak+sl*(1-peak)
+  const ar=op.ar&max, dr=op.dr&max
+  const d2r=opm?op.d2r&31:(op.rr&15)*2
+  const rr=!opm&&!opl&&globalSus?5:op.rr&15
+  const attack=(1-ar/max)/2
+  const decay=attack+sl*(1-dr/max)/2
+  const end=decay+(1-sl)*(1-d2r/31)/2
+  const hold=!d2r||(!opm&&(opl?op.sus:op.ssgEnv&8))
+  const guide=ar&&(!sl||dr)
+  const point=(x,y)=>`${x*100} ${y*100}`
+  let line='M0 100'
+  if(!ar)line+=`H${end*100}`
   else {
-    points.push([attack,peak,'Peak'])
-    if(!op.dr&&op.sl)points.push([1,peak,'Hold'])
-    else points.push([decay,level,'Sustain level'],[end,sustain?level:1,sustain?'Hold':'End'])
+    line+='L'+point(attack,peak)
+    if(!dr&&sl)line+='H100'
+    else line+='L'+point(decay,level)+(hold?'H100':'L'+point(end,1))
   }
-  const path=points.map(([x,y],j)=>(j?'L':'M')+x*100+' '+y*100).join('')
-  const node=([x,y,label])=>`<i style="left:${x*100}%;top:${y*100}%" title="${label}"></i>`
-  return `<div class="env-plot" style="--curve:${colors[i]}">
-    <svg viewBox="0 0 100 100" preserveAspectRatio="none" role="img" aria-label="Operator ${i+1} envelope">
-      <path d="M0 25H100M0 50H100M0 75H100M25 0V100M50 0V100M75 0V100" stroke="#28313d"/>
-      <path d="M0 100V${peak*100}L${release*100} 100Z" fill="#ffa65c" fill-opacity=".13"/>
-      <path d="M0 ${peak*100}L${release*100} 100" stroke="#d99664" stroke-dasharray="4 3"/>
-      ${points.length===4?`<path d="M100 ${level*100}H${decay*100}V100" stroke="#8e99ae" stroke-dasharray="3 3"/>`:''}
-      <path d="${path}V100H0Z" fill="var(--curve)" fill-opacity=".12"/>
-      <path d="${path}" stroke="var(--curve)" stroke-width="2" stroke-linejoin="round"/>
-    </svg>${node([release,1,'Release'])}${points.map(node).join('')}</div>`
+  return `<svg viewBox="0 0 100 100" preserveAspectRatio="none" role="img" aria-label="Operator ${i+1} envelope">
+    <path d="M0 ${peak*100}L${point(1-rr/15,1)}H0Z" fill="#4d80cc" fill-opacity=".4"/>
+    ${guide?`<path d="M100 ${level*100}H${decay*100}V100" fill="none" stroke="#4d80cc" stroke-opacity=".4"/>`:''}
+    <path d="${line}" fill="none" stroke="white"/>
+  </svg>`
 }
 
 // key, label, maximum, macro index in FuiVoice::opMacros, tooltip
