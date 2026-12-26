@@ -236,6 +236,11 @@ export function namedVoice(voice,label=instrumentName(voice.name)){
   const suffix=voice.name.match(tagPattern())?.join('')||''
   return {...voice,name:(label.trim()||'Untitled')+suffix}
 }
+export function instrumentFilename(voice){
+  const name=(instrumentName(voice.name)||'Instrument').replace(/[\\/:*?"<>|]/g,'_')
+  const custom=voice.type===13&&(voice.opllPreset===0||voice.macros?.[3]?.val.includes(0))
+  return (custom&&!/^Custom\b/.test(name)?'Custom - ':'')+name+'.fui'
+}
 
 function defaults(type, lo, hi) {
   if (!type) return []
@@ -285,7 +290,18 @@ function envParams(m,lo,hi) {
   return config
 }
 
-export function openInstrument({slot,source,target,onApply,onAudition,onDecode,onEncode,tickRate=60,standalone=false,initialSide,readOnly=false,onSide}) {
+export function libraryMatches(entries,type,search=''){
+  const chip=({13:'YM2413',33:'YM2151'})[type]
+  const query=search.toLowerCase().trim().replace(/\s*(?:→|->)\s*/g,'-')
+  if(/^\d+(-\d+)+$/.test(query))
+    return entries.filter(e=>e.chip===chip&&('-'+e.wave?.join('-')+'-').includes('-'+query+'-'))
+  return entries.filter(entry=>entry.chip===chip&&[
+    entry.name,...entry.aliases,...entry.sources.flatMap(s=>[s.original,s.path]),
+    entry.wave?.join('-')||''
+  ].some(s=>s.toLowerCase().includes(query)))
+}
+
+export function openInstrument({slot,source,target,onApply,onAudition,onDecode,onEncode,onLibrary,tickRate=60,standalone=false,initialSide,readOnly=false,onSide}) {
   const dock=document.querySelector(standalone?'#creation':'.workspace')
   const old=dock.querySelector('.ie-dialog[open]')
   if(old&&!old.dismiss())return
@@ -293,6 +309,7 @@ export function openInstrument({slot,source,target,onApply,onAudition,onDecode,o
   let draft=structuredClone(original)
   let side=source&&initialSide==='source'?'source':target?'target':'source', pane=-1, idx=0, busy=false, octave=4, invalid=false
   const undo=[], redo=[]
+  let bank
   const dialog=document.createElement('dialog')
   dialog.className='ie-dialog'
   dialog.setAttribute('aria-label','Furnace Instrument Editor')
@@ -385,6 +402,7 @@ export function openInstrument({slot,source,target,onApply,onAudition,onDecode,o
         <div class="ie-flex"></div>
         <button data-do="undo" title="Undo Ctrl+Z">↶</button>
         <button data-do="redo" title="Redo Ctrl+Y">↷</button>
+        ${onLibrary&&[13,33].includes(v.type)&&!readOnly?'<button data-do="library" aria-expanded="false">Library</button>':''}
         <button data-do="reset">Reset</button>
         <button class="ie-x" data-do="close" aria-label="Close instrument editor">×</button>
       </div>
@@ -397,6 +415,7 @@ export function openInstrument({slot,source,target,onApply,onAudition,onDecode,o
         <input type="file" hidden accept=".fui">
         <button data-do="open">Import .fui</button><button data-do="save">Export .fui</button>
       </div>
+      <div class="ie-library" hidden></div>
       <div class="ie-tabs">
         ${fm?`<button data-pane="-1" aria-pressed="${pane===-1}">FM Parameters</button>`:''}
         ${list.map(({label,data,list:items},i)=>{
@@ -428,18 +447,44 @@ export function openInstrument({slot,source,target,onApply,onAudition,onDecode,o
     }
     title.onblur=()=>{typing=false;title.value=instrumentName(v.name)}
     const file=$('input[type=file]')
+    function loadVoice(imported){
+      if(!standalone && imported.type!==v.type) throw Error('Instrument type mismatch. Switch to the matching chip before importing.')
+      if(!standalone && imported.type===13 && !programs[imported.opllPreset]) throw Error('Conversion supports only YM2413 melodic mode.')
+      if(!standalone) delete imported.originalFuiBase64
+      change(()=>{draft[side]=imported;pane=-1;idx=0})
+    }
     file.onchange=()=>{
       const f=file.files[0]
       if(!f) return
       file.value=''
-      run(async()=>{
-        const imported=await onDecode(f)
-        if(!standalone && imported.type!==v.type) throw Error('Instrument type mismatch. Switch to the matching chip before importing.')
-        if(!standalone && imported.type===13 && !programs[imported.opllPreset]) throw Error('Conversion supports only YM2413 melodic mode.')
-        change(()=>{draft[side]=imported;pane=-1;idx=0})
-      },'Reading .fui…')
+      run(async()=>loadVoice(await onDecode(f)),'Reading .fui…')
     }
     const actions={
+      library:async()=>{
+        const box=$('.ie-library'), button=$('[data-do=library]')
+        if(!box.hidden){box.hidden=true;button.setAttribute('aria-expanded','false');return}
+        await run(async()=>{bank??=await onLibrary()},'Reading library…')
+        if(!bank||invalid||!box.isConnected)return
+        box.innerHTML='<input type="search" aria-label="Search instruments" placeholder="Name, alias or patch sequence"><select aria-label="Library instruments"></select><button>Load</button>'
+        const input=box.querySelector('input'), list=box.querySelector('select'), load=box.querySelector('button')
+        input.oninput=()=>{
+          const rows=libraryMatches(bank,v.type,input.value)
+          const options=rows.map(item=>{
+            const patches=item.wave?.length?' · '+item.wave.join(' → '):''
+            const option=new Option(item.name+patches,item.file)
+            option.title=[item.name,...item.aliases].join(' / ')
+            return option
+          })
+          list.replaceChildren(...(options.length?options:[new Option('No matches','')]))
+          list.disabled=load.disabled=!options.length
+          input.placeholder=libraryMatches(bank,v.type).length+' instruments · Search name or patch sequence'
+        }
+        input.oninput()
+        load.onclick=()=>run(async()=>loadVoice(await onLibrary(list.value)),'Loading instrument…')
+        box.hidden=false
+        button.setAttribute('aria-expanded','true')
+        input.focus()
+      },
       undo:()=>history(undo,redo), redo:()=>history(redo,undo),
       reset:()=>change(()=>{draft[side]=structuredClone(original[side]);pane=-1;idx=0}),
       close, open:()=>file.click(),

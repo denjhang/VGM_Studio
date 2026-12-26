@@ -1,7 +1,8 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {Transport} from './audio.js'
-import {envelope,voiceEdits,instrumentName,namedVoice} from './instrument.js'
+import {envelope,voiceEdits,instrumentName,namedVoice,libraryMatches,instrumentFilename} from './instrument.js'
+import {readFileSync} from 'node:fs'
 
 let clock
 const urls=[],starts=[]
@@ -98,6 +99,20 @@ test('instrument labels hide slot keys and preserve Furnace directives on rename
   assert.equal(instrumentName(voice.name),'Snare Drum 2 · HF')
   assert.equal(namedVoice(voice,'Snare Layer').name,'Snare Layer-link:ch5ins3-noteoff_self-note:C-4-vol:14')
   assert.equal(instrumentName('Custom 303'),'Custom 303')
+})
+
+test('library resolves aliases and exact patch sequences, including the Arsys custom patch',()=>{
+  const bank=JSON.parse(readFileSync(new URL('../instruments/index.json',import.meta.url)))
+  const [custom]=libraryMatches(bank,13,'Custom - Mellow Brass')
+  assert.equal(custom.custom,true)
+  assert.equal(custom.sources.length,3)
+  assert.equal(libraryMatches(bank,33,'Custom - Mellow Brass').length,0)
+  assert.equal(libraryMatches(bank,13,'eguitar-preset5-ok').length,1)
+  assert.equal(libraryMatches(bank,13,'15 → 11 → 4').length,3)
+  assert.ok(libraryMatches(bank,13,'1-4').every(r=>r.wave[0]===1))
+  assert.equal(instrumentFilename({name:'Mellow Brass',type:13,opllPreset:0}),'Custom - Mellow Brass.fui')
+  assert.equal(instrumentFilename({name:custom.name,type:13,opllPreset:0}),'Custom - Mellow Brass.fui')
+  assert.equal(instrumentFilename({name:'Brass',type:33,opllPreset:0}),'Brass.fui')
 })
 
 test('shared FM edits preserve local volume and independent time slots',()=>{

@@ -153,6 +153,10 @@ dialog.ie-dialog{font-size:12px;--ie-line:#36414d}
 .ie-dialog .ie-chip{padding:1px;gap:2px}
 .ie-dialog .ie-chip button{font-size:11px;padding-inline:5px}
 .ie-dialog .ie-name{font:12px var(--mono);min-width:75px}
+.ie-dialog .ie-library:not([hidden]){display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px;padding:4px 7px 6px}
+.ie-dialog .ie-library input{grid-column:1/-1}
+.ie-dialog .ie-header [data-do=library]{color:var(--ie-accent);border-color:var(--ie-line)}
+.ie-dialog .ie-header{flex-wrap:wrap}
 .ie-dialog .ie-tabs{padding-block:0;gap:1px}
 .ie-dialog .ie-tabs button{height:27px;padding:0 7px}
 .ie-dialog .ie-tabs button[aria-pressed=true]{background:#2d363b}

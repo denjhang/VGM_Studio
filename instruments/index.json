@@ -1,0 +1,2735 @@
+[
+  {
+    "chip": "YM2151",
+    "name": "Acid Bass - Soft",
+    "aliases": [],
+    "sources": [
+      {
+        "path": "31/ch6ins1/source",
+        "original": "ch6ins1-acid bass"
+      }
+    ],
+    "file": "YM2151/Acid Bass - Soft.fui"
+  },
+  {
+    "chip": "YM2151",
+    "name": "Acid Bass",
+    "aliases": [],
+    "sources": [
+      {
+        "path": "31/ch4ins1/source",
+        "original": "ch4ins1-acid bass"
+      }
+    ],
+    "file": "YM2151/Acid Bass.fui"
+  },
+  {
+    "chip": "YM2151",
+    "name": "Celesta",
+    "aliases": [
+      "Vibraphone"
+    ],
+    "sources": [
+      {
+        "path": "31/ch1ins2/source",
+        "original": "ch1ins2-celesta"
+      },
+      {
+        "path": "31/ch2ins2/source",
+        "original": "ch2ins2-vib"
+      }
+    ],
+    "file": "YM2151/Celesta.fui"
+  },
+  {
+    "chip": "YM2151",
+    "name": "Detuned Square Pad",
+    "aliases": [],
+    "sources": [
+      {
+        "path": "33/ch1ins1/source",
+        "original": "ch1ins1-pad sq detune"
+      }
+    ],
+    "file": "YM2151/Detuned Square Pad.fui"
+  },
+  {
+    "chip": "YM2151",
+    "name": "Electric Bass",
+    "aliases": [],
+    "sources": [
+      {
+        "path": "33/ch4ins4/source",
+        "original": "ch4ins4-ebass"
+      }
+    ],
+    "file": "YM2151/Electric Bass.fui"
+  },
+  {
+    "chip": "YM2151",
+    "name": "Electric Guitar - Fast Release",
+    "aliases": [],
+    "sources": [
+      {
+        "path": "33/ch3ins2/source",
+        "original": "ch3ins2-eguitar-fast-rel"
+      }
+    ],
+    "file": "YM2151/Electric Guitar - Fast Release.fui"
+  },
+  {
+    "chip": "YM2151",
+    "name": "Electric Guitar",
+    "aliases": [],
+    "sources": [
+      {
+        "path": "33/ch3ins1/source",
+        "original": "ch3ins1-eguitar"
+      },
+      {
+        "path": "33/ch6ins1/source",
+        "original": "ch6ins1-eguitar2"
+      }
+    ],
+    "file": "YM2151/Electric Guitar.fui"
+  },
+  {
+    "chip": "YM2151",
+    "name": "Hi-Hat - Grass Maze",
+    "aliases": [],
+    "sources": [
+      {
+        "path": "31/ch5ins2/source",
+        "original": "ch5ins2-hh"
+      }
+    ],
+    "file": "YM2151/Hi-Hat - Grass Maze.fui"
+  },
+  {
+    "chip": "YM2151",
+    "name": "Hi-Hat - Oily Way",
+    "aliases": [],
+    "sources": [
+      {
+        "path": "33/ch5ins2/source",
+        "original": "ch5ins2-hh"
+      }
+    ],
+    "file": "YM2151/Hi-Hat - Oily Way.fui"
+  },
+  {
+    "chip": "YM2151",
+    "name": "Kick - Grass Maze",
+    "aliases": [],
+    "sources": [
+      {
+        "path": "31/ch5ins1/source",
+        "original": "ch5ins1-bd"
+      }
+    ],
+    "file": "YM2151/Kick - Grass Maze.fui"
+  },
+  {
+    "chip": "YM2151",
+    "name": "Kick - Oily Way",
+    "aliases": [],
+    "sources": [
+      {
+        "path": "33/ch5ins1/source",
+        "original": "ch5ins1-bd"
+      }
+    ],
+    "file": "YM2151/Kick - Oily Way.fui"
+  },
+  {
+    "chip": "YM2151",
+    "name": "Low Brass - Arpeggio",
+    "aliases": [],
+    "sources": [
+      {
+        "path": "01/v4/ch3ins1/source",
+        "original": "ch3ins1-Low Brass · Arpeggio"
+      }
+    ],
+    "file": "YM2151/Low Brass - Arpeggio.fui"
+  },
+  {
+    "chip": "YM2151",
+    "name": "Low Brass - Bass",
+    "aliases": [],
+    "sources": [
+      {
+        "path": "01/v4/ch6ins1/source",
+        "original": "ch6ins1-Low Brass · Bass"
+      }
+    ],
+    "file": "YM2151/Low Brass - Bass.fui"
+  },
+  {
+    "chip": "YM2151",
+    "name": "Mellow Brass - Echo",
+    "aliases": [],
+    "sources": [
+      {
+        "path": "01/v4/ch2ins1/source",
+        "original": "ch2ins1-Mellow Brass · Echo"
+      }
+    ],
+    "file": "YM2151/Mellow Brass - Echo.fui"
+  },
+  {
+    "chip": "YM2151",
+    "name": "Mellow Brass - Lead",
+    "aliases": [
+      "Mellow Brass - Coda"
+    ],
+    "sources": [
+      {
+        "path": "01/v4/ch1ins1/source",
+        "original": "ch1ins1-Mellow Brass · Lead"
+      },
+      {
+        "path": "01/v4/ch3ins2/source",
+        "original": "ch3ins2-Mellow Brass · Coda"
+      }
+    ],
+    "file": "YM2151/Mellow Brass - Lead.fui"
+  },
+  {
+    "chip": "YM2151",
+    "name": "Pad - Bright",
+    "aliases": [],
+    "sources": [
+      {
+        "path": "31/ch5ins4/source",
+        "original": "ch5ins4-pad2"
+      }
+    ],
+    "file": "YM2151/Pad - Bright.fui"
+  },
+  {
+    "chip": "YM2151",
+    "name": "Pad",
+    "aliases": [],
+    "sources": [
+      {
+        "path": "31/ch1ins1/source",
+        "original": "ch1ins1-pad"
+      }
+    ],
+    "file": "YM2151/Pad.fui"
+  },
+  {
+    "chip": "YM2151",
+    "name": "Shamisen - Bright",
+    "aliases": [],
+    "sources": [
+      {
+        "path": "31/ch3ins3/source",
+        "original": "ch3ins3-sanmi2"
+      }
+    ],
+    "file": "YM2151/Shamisen - Bright.fui"
+  },
+  {
+    "chip": "YM2151",
+    "name": "Shamisen - Echo",
+    "aliases": [],
+    "sources": [
+      {
+        "path": "31/ch6ins2/source",
+        "original": "ch6ins2-sanmi"
+      }
+    ],
+    "file": "YM2151/Shamisen - Echo.fui"
+  },
+  {
+    "chip": "YM2151",
+    "name": "Shamisen - Soft",
+    "aliases": [],
+    "sources": [
+      {
+        "path": "31/ch4ins2/source",
+        "original": "ch4ins2-sanmi"
+      }
+    ],
+    "file": "YM2151/Shamisen - Soft.fui"
+  },
+  {
+    "chip": "YM2151",
+    "name": "Shamisen",
+    "aliases": [],
+    "sources": [
+      {
+        "path": "31/ch3ins2/source",
+        "original": "ch3ins2-sanmi"
+      }
+    ],
+    "file": "YM2151/Shamisen.fui"
+  },
+  {
+    "chip": "YM2151",
+    "name": "Slap Bass - Alternate",
+    "aliases": [],
+    "sources": [
+      {
+        "path": "33/ch4ins3/source",
+        "original": "ch4ins3-slap bass 2"
+      }
+    ],
+    "file": "YM2151/Slap Bass - Alternate.fui"
+  },
+  {
+    "chip": "YM2151",
+    "name": "Slap Bass - Pop",
+    "aliases": [],
+    "sources": [
+      {
+        "path": "33/ch4ins2/source",
+        "original": "ch4ins2-slap bass shot"
+      }
+    ],
+    "file": "YM2151/Slap Bass - Pop.fui"
+  },
+  {
+    "chip": "YM2151",
+    "name": "Slap Bass",
+    "aliases": [],
+    "sources": [
+      {
+        "path": "33/ch4ins1/source",
+        "original": "ch4ins1-slap bass"
+      }
+    ],
+    "file": "YM2151/Slap Bass.fui"
+  },
+  {
+    "chip": "YM2151",
+    "name": "Snare - Grass Maze",
+    "aliases": [],
+    "sources": [
+      {
+        "path": "31/ch5ins3/source",
+        "original": "ch5ins3-sd"
+      }
+    ],
+    "file": "YM2151/Snare - Grass Maze.fui"
+  },
+  {
+    "chip": "YM2151",
+    "name": "Snare - Oily Way",
+    "aliases": [],
+    "sources": [
+      {
+        "path": "33/ch5ins3/source",
+        "original": "ch5ins3-sd"
+      }
+    ],
+    "file": "YM2151/Snare - Oily Way.fui"
+  },
+  {
+    "chip": "YM2151",
+    "name": "Square Pad - Grass Maze",
+    "aliases": [],
+    "sources": [
+      {
+        "path": "31/ch7ins1/source",
+        "original": "ch7ins1-pad sq"
+      },
+      {
+        "path": "31/ch8ins1/source",
+        "original": "ch8ins1-pad sq"
+      }
+    ],
+    "file": "YM2151/Square Pad - Grass Maze.fui"
+  },
+  {
+    "chip": "YM2151",
+    "name": "Square Pad - Oily Way",
+    "aliases": [],
+    "sources": [
+      {
+        "path": "33/ch1ins2/source",
+        "original": "ch1ins2-pad sq"
+      }
+    ],
+    "file": "YM2151/Square Pad - Oily Way.fui"
+  },
+  {
+    "chip": "YM2151",
+    "name": "Square Pad - Soft",
+    "aliases": [],
+    "sources": [
+      {
+        "path": "33/ch7ins2/source",
+        "original": "ch7ins2-pad sq"
+      },
+      {
+        "path": "33/ch8ins2/source",
+        "original": "ch8ins2-pad sq"
+      }
+    ],
+    "file": "YM2151/Square Pad - Soft.fui"
+  },
+  {
+    "chip": "YM2151",
+    "name": "Square Pad - Vibrato",
+    "aliases": [],
+    "sources": [
+      {
+        "path": "33/ch7ins1/source",
+        "original": "ch7ins1-pad sq vib"
+      },
+      {
+        "path": "33/ch8ins1/source",
+        "original": "ch8ins1-pad sq vib"
+      }
+    ],
+    "file": "YM2151/Square Pad - Vibrato.fui"
+  },
+  {
+    "chip": "YM2151",
+    "name": "Trumpet - Left Echo",
+    "aliases": [
+      "Trumpet - Right Echo"
+    ],
+    "sources": [
+      {
+        "path": "01/v4/ch7ins1/source",
+        "original": "ch7ins1-Trumpet · Left Echo"
+      },
+      {
+        "path": "01/v4/ch8ins1/source",
+        "original": "ch8ins1-Trumpet · Right Echo"
+      }
+    ],
+    "file": "YM2151/Trumpet - Left Echo.fui"
+  },
+  {
+    "chip": "YM2151",
+    "name": "Trumpet - Octave",
+    "aliases": [
+      "Trumpet - Harmony"
+    ],
+    "sources": [
+      {
+        "path": "01/v4/ch4ins1/source",
+        "original": "ch4ins1-Trumpet · Octave"
+      },
+      {
+        "path": "01/v4/ch5ins1/source",
+        "original": "ch5ins1-Trumpet · Harmony"
+      }
+    ],
+    "file": "YM2151/Trumpet - Octave.fui"
+  },
+  {
+    "chip": "YM2151",
+    "name": "Trumpet",
+    "aliases": [],
+    "sources": [
+      {
+        "path": "31/ch2ins1/source",
+        "original": "ch2ins1-trum"
+      },
+      {
+        "path": "31/ch3ins1/source",
+        "original": "ch3ins1-trum"
+      }
+    ],
+    "file": "YM2151/Trumpet.fui"
+  },
+  {
+    "chip": "YM2151",
+    "name": "Vibraphone - Soft",
+    "aliases": [],
+    "sources": [
+      {
+        "path": "31/ch7ins2/source",
+        "original": "ch7ins2-vib"
+      },
+      {
+        "path": "31/ch8ins2/source",
+        "original": "ch8ins2-vib"
+      }
+    ],
+    "file": "YM2151/Vibraphone - Soft.fui"
+  },
+  {
+    "chip": "YM2413",
+    "name": "Clean Guitar - Piano Attack",
+    "aliases": [],
+    "sources": [
+      {
+        "path": "31/ch4ins2/target",
+        "original": "ch4ins2-clean guitar2"
+      },
+      {
+        "path": "31 Grass Maze/fui/from_fur/ch4ins2-clean guitar2.fui",
+        "original": "ch4ins2-clean guitar2"
+      }
+    ],
+    "preset": 15,
+    "wave": [
+      3,
+      11
+    ],
+    "custom": false,
+    "file": "YM2413/Clean Guitar - Piano Attack.fui"
+  },
+  {
+    "chip": "YM2413",
+    "name": "Clean Guitar",
+    "aliases": [],
+    "sources": [
+      {
+        "path": "31/ch3ins2/target",
+        "original": "ch3ins2-clean guitar"
+      },
+      {
+        "path": "31/ch6ins2/target",
+        "original": "ch6ins2-clean guitar"
+      },
+      {
+        "path": "31 Grass Maze/fui/from_fur/ch3ins2-clean guitar.fui",
+        "original": "ch3ins2-clean guitar"
+      },
+      {
+        "path": "31 Grass Maze/fui/from_fur/ch6ins2-clean guitar.fui",
+        "original": "ch6ins2-clean guitar"
+      }
+    ],
+    "preset": 2,
+    "wave": [
+      14,
+      11
+    ],
+    "custom": false,
+    "file": "YM2413/Clean Guitar.fui"
+  },
+  {
+    "chip": "YM2413",
+    "name": "Clean Vibraphone",
+    "aliases": [],
+    "sources": [
+      {
+        "path": "31/ch2ins2/target",
+        "original": "ch2ins2-clean vibraphone"
+      },
+      {
+        "path": "31 Grass Maze/fui/from_fur/ch2ins2-clean vibraphone.fui",
+        "original": "ch2ins2-clean vibraphone"
+      }
+    ],
+    "preset": 12,
+    "wave": [
+      5,
+      12
+    ],
+    "custom": false,
+    "file": "YM2413/Clean Vibraphone.fui"
+  },
+  {
+    "chip": "YM2413",
+    "name": "Custom - Mellow Brass",
+    "aliases": [
+      "Mellow Brass - Coda",
+      "Mellow Brass - Echo",
+      "Mellow Brass - Lead"
+    ],
+    "sources": [
+      {
+        "path": "01/v4/ch1ins1/target",
+        "original": "ch1ins1-Mellow Brass · Lead"
+      },
+      {
+        "path": "01/v4/ch2ins1/target",
+        "original": "ch2ins1-Mellow Brass · Echo"
+      },
+      {
+        "path": "01/v4/ch3ins2/target",
+        "original": "ch3ins2-Mellow Brass · Coda"
+      }
+    ],
+    "preset": 0,
+    "wave": [],
+    "custom": true,
+    "file": "YM2413/Custom - Mellow Brass.fui"
+  },
+  {
+    "chip": "YM2413",
+    "name": "Dark Electric Guitar - Clarinet to Synth",
+    "aliases": [],
+    "sources": [
+      {
+        "path": "33 Oily Way/ins/eguitar-5-10-dark.fui",
+        "original": "eguitar-5-10-dark"
+      }
+    ],
+    "preset": 10,
+    "wave": [
+      5,
+      10
+    ],
+    "custom": false,
+    "file": "YM2413/Dark Electric Guitar - Clarinet to Synth.fui"
+  },
+  {
+    "chip": "YM2413",
+    "name": "Dark Guitar",
+    "aliases": [],
+    "sources": [
+      {
+        "path": "33 Oily Way/ins/guitar dark-4-2.fui",
+        "original": "guitar dark-4-2"
+      }
+    ],
+    "preset": 15,
+    "wave": [
+      4,
+      2
+    ],
+    "custom": false,
+    "file": "YM2413/Dark Guitar.fui"
+  },
+  {
+    "chip": "YM2413",
+    "name": "Dark Organ",
+    "aliases": [],
+    "sources": [
+      {
+        "path": "33 Oily Way/ins/dark organ -4-8.fui",
+        "original": "dark organ -4-8"
+      }
+    ],
+    "preset": 15,
+    "wave": [
+      4,
+      8
+    ],
+    "custom": false,
+    "file": "YM2413/Dark Organ.fui"
+  },
+  {
+    "chip": "YM2413",
+    "name": "Dark Square Pad - Guitar Attack",
+    "aliases": [],
+    "sources": [
+      {
+        "path": "33 Oily Way/ins/pad sq dark -2-5.fui",
+        "original": "pad sq dark -2-5"
+      }
+    ],
+    "preset": 15,
+    "wave": [
+      2,
+      5
+    ],
+    "custom": false,
+    "file": "YM2413/Dark Square Pad - Guitar Attack.fui"
+  },
+  {
+    "chip": "YM2413",
+    "name": "Dark Square Pad - Horn Attack",
+    "aliases": [],
+    "sources": [
+      {
+        "path": "33 Oily Way/ins/pad sq dark -9-5.fui",
+        "original": "pad sq dark -9-5"
+      }
+    ],
+    "preset": 15,
+    "wave": [
+      9,
+      5
+    ],
+    "custom": false,
+    "file": "YM2413/Dark Square Pad - Horn Attack.fui"
+  },
+  {
+    "chip": "YM2413",
+    "name": "Dark Vibraphone - Grass Maze",
+    "aliases": [],
+    "sources": [
+      {
+        "path": "31/ch8ins2/target",
+        "original": "ch8ins2-dark vibraphone"
+      },
+      {
+        "path": "31 Grass Maze/fui/from_fur/ch8ins2-dark vibraphone.fui",
+        "original": "ch8ins2-dark vibraphone"
+      }
+    ],
+    "preset": 12,
+    "wave": [
+      9,
+      12
+    ],
+    "custom": false,
+    "file": "YM2413/Dark Vibraphone - Grass Maze.fui"
+  },
+  {
+    "chip": "YM2413",
+    "name": "Dark Vibraphone - Oily Way",
+    "aliases": [],
+    "sources": [
+      {
+        "path": "33 Oily Way/ins/dark vib-9-12.fui",
+        "original": "dark vib-9-12"
+      }
+    ],
+    "preset": 15,
+    "wave": [
+      9,
+      12
+    ],
+    "custom": false,
+    "file": "YM2413/Dark Vibraphone - Oily Way.fui"
+  },
+  {
+    "chip": "YM2413",
+    "name": "Electric Bass",
+    "aliases": [
+      "Electric Guitar - Harpsichord to Synth"
+    ],
+    "sources": [
+      {
+        "path": "33/ch4ins4/target",
+        "original": "ch4ins4-ebass"
+      },
+      {
+        "path": "33/ch6ins1/target",
+        "original": "ch6ins1-eguitar2"
+      },
+      {
+        "path": "33 Oily Way/ins/eguitar-11-10.fui",
+        "original": "eguitar-11-10"
+      },
+      {
+        "path": "33 Oily Way/ins/eguitar-preset1.fui",
+        "original": "eguitar-preset1"
+      },
+      {
+        "path": "33 Oily Way/ins/from_fur/ch4ins4-ebass.fui",
+        "original": "ch4ins4-ebass"
+      }
+    ],
+    "preset": 15,
+    "wave": [
+      11,
+      10
+    ],
+    "custom": false,
+    "file": "YM2413/Electric Bass.fui"
+  },
+  {
+    "chip": "YM2413",
+    "name": "Electric Guitar - Clarinet to Flute",
+    "aliases": [],
+    "sources": [
+      {
+        "path": "33 Oily Way/ins/eguitar-5-4.fui",
+        "original": "eguitar-5-4"
+      }
+    ],
+    "preset": 15,
+    "wave": [
+      5,
+      4
+    ],
+    "custom": false,
+    "file": "YM2413/Electric Guitar - Clarinet to Flute.fui"
+  },
+  {
+    "chip": "YM2413",
+    "name": "Electric Guitar - Double Attack with Harpsichord",
+    "aliases": [],
+    "sources": [
+      {
+        "path": "33 Oily Way/ins/eguitar-preset5-ok.fui",
+        "original": "eguitar-preset5-ok"
+      }
+    ],
+    "preset": 15,
+    "wave": [
+      15,
+      11,
+      4
+    ],
+    "custom": false,
+    "file": "YM2413/Electric Guitar - Double Attack with Harpsichord.fui"
+  },
+  {
+    "chip": "YM2413",
+    "name": "Electric Guitar - Double Attack with Oboe",
+    "aliases": [],
+    "sources": [
+      {
+        "path": "33 Oily Way/ins/eguitar-preset4.fui",
+        "original": "eguitar-preset4"
+      }
+    ],
+    "preset": 15,
+    "wave": [
+      15,
+      6,
+      4
+    ],
+    "custom": false,
+    "file": "YM2413/Electric Guitar - Double Attack with Oboe.fui"
+  },
+  {
+    "chip": "YM2413",
+    "name": "Electric Guitar - Fast Release",
+    "aliases": [],
+    "sources": [
+      {
+        "path": "33/ch3ins2/target",
+        "original": "ch3ins2-eguitar5-fast-rel"
+      }
+    ],
+    "preset": 15,
+    "wave": [
+      11
+    ],
+    "custom": false,
+    "file": "YM2413/Electric Guitar - Fast Release.fui"
+  },
+  {
+    "chip": "YM2413",
+    "name": "Electric Guitar - Guitar to Synth",
+    "aliases": [],
+    "sources": [
+      {
+        "path": "33 Oily Way/ins/eguitar-2-10.fui",
+        "original": "eguitar-2-10"
+      }
+    ],
+    "preset": 10,
+    "wave": [
+      2,
+      10
+    ],
+    "custom": false,
+    "file": "YM2413/Electric Guitar - Guitar to Synth.fui"
+  },
+  {
+    "chip": "YM2413",
+    "name": "Electric Guitar - Harpsichord to Flute",
+    "aliases": [],
+    "sources": [
+      {
+        "path": "33/ch3ins1/target",
+        "original": "eguitar-preset2"
+      },
+      {
+        "path": "33 Oily Way/ins/eguitar-11-4.fui",
+        "original": "eguitar-11-4"
+      },
+      {
+        "path": "33 Oily Way/ins/eguitar-preset2.fui",
+        "original": "eguitar-preset2"
+      },
+      {
+        "path": "33 Oily Way/ins/from_fur/ch6ins1-eguitar2.fui",
+        "original": "ch6ins1-eguitar2"
+      }
+    ],
+    "preset": 15,
+    "wave": [
+      11,
+      4
+    ],
+    "custom": false,
+    "file": "YM2413/Electric Guitar - Harpsichord to Flute.fui"
+  },
+  {
+    "chip": "YM2413",
+    "name": "Electric Guitar - Layered Attack",
+    "aliases": [],
+    "sources": [
+      {
+        "path": "33 Oily Way/ins/from_fur/ch3ins1-eguitar5.fui",
+        "original": "ch3ins1-eguitar5"
+      }
+    ],
+    "preset": 15,
+    "wave": [
+      15,
+      11,
+      4
+    ],
+    "custom": false,
+    "file": "YM2413/Electric Guitar - Layered Attack.fui"
+  },
+  {
+    "chip": "YM2413",
+    "name": "Electric Guitar - Layered Fast Release",
+    "aliases": [],
+    "sources": [
+      {
+        "path": "33 Oily Way/ins/from_fur/ch3ins2-eguitar5-fast-rel.fui",
+        "original": "ch3ins2-eguitar5-fast-rel"
+      }
+    ],
+    "preset": 15,
+    "wave": [
+      15,
+      11,
+      4
+    ],
+    "custom": false,
+    "file": "YM2413/Electric Guitar - Layered Fast Release.fui"
+  },
+  {
+    "chip": "YM2413",
+    "name": "Electric Guitar - Oboe to Flute",
+    "aliases": [],
+    "sources": [
+      {
+        "path": "33 Oily Way/ins/eguitar-6-4.fui",
+        "original": "eguitar-6-4"
+      },
+      {
+        "path": "33 Oily Way/ins/eguitar-preset3.fui",
+        "original": "eguitar-preset3"
+      }
+    ],
+    "preset": 15,
+    "wave": [
+      6,
+      4
+    ],
+    "custom": false,
+    "file": "YM2413/Electric Guitar - Oboe to Flute.fui"
+  },
+  {
+    "chip": "YM2413",
+    "name": "Electric Guitar - Oboe to Synth",
+    "aliases": [],
+    "sources": [
+      {
+        "path": "33 Oily Way/ins/eguitar-6-10.fui",
+        "original": "eguitar-6-10"
+      }
+    ],
+    "preset": 10,
+    "wave": [
+      6,
+      10
+    ],
+    "custom": false,
+    "file": "YM2413/Electric Guitar - Oboe to Synth.fui"
+  },
+  {
+    "chip": "YM2413",
+    "name": "Electric Guitar - Organ to Flute",
+    "aliases": [],
+    "sources": [
+      {
+        "path": "33 Oily Way/ins/eguitar-8-4.fui",
+        "original": "eguitar-8-4"
+      }
+    ],
+    "preset": 15,
+    "wave": [
+      8,
+      4
+    ],
+    "custom": false,
+    "file": "YM2413/Electric Guitar - Organ to Flute.fui"
+  },
+  {
+    "chip": "YM2413",
+    "name": "Electric Guitar - Organ to Synth",
+    "aliases": [],
+    "sources": [
+      {
+        "path": "33 Oily Way/ins/eguitar-8-10.fui",
+        "original": "eguitar-8-10"
+      }
+    ],
+    "preset": 10,
+    "wave": [
+      8,
+      10
+    ],
+    "custom": false,
+    "file": "YM2413/Electric Guitar - Organ to Synth.fui"
+  },
+  {
+    "chip": "YM2413",
+    "name": "Electric Guitar - Upright Bass to Flute",
+    "aliases": [],
+    "sources": [
+      {
+        "path": "33 Oily Way/ins/eguitar-14-4.fui",
+        "original": "eguitar-14-4"
+      }
+    ],
+    "preset": 15,
+    "wave": [
+      14,
+      4
+    ],
+    "custom": false,
+    "file": "YM2413/Electric Guitar - Upright Bass to Flute.fui"
+  },
+  {
+    "chip": "YM2413",
+    "name": "Electric Guitar - Upright Bass to Synth",
+    "aliases": [],
+    "sources": [
+      {
+        "path": "33 Oily Way/ins/eguitar-14-10.fui",
+        "original": "eguitar-14-10"
+      }
+    ],
+    "preset": 10,
+    "wave": [
+      14,
+      10
+    ],
+    "custom": false,
+    "file": "YM2413/Electric Guitar - Upright Bass to Synth.fui"
+  },
+  {
+    "chip": "YM2413",
+    "name": "Electric Guitar - Violin to Flute",
+    "aliases": [],
+    "sources": [
+      {
+        "path": "33 Oily Way/ins/eguitar-1-4.fui",
+        "original": "eguitar-1-4"
+      }
+    ],
+    "preset": 15,
+    "wave": [
+      1,
+      4
+    ],
+    "custom": false,
+    "file": "YM2413/Electric Guitar - Violin to Flute.fui"
+  },
+  {
+    "chip": "YM2413",
+    "name": "Electric Piano",
+    "aliases": [],
+    "sources": [
+      {
+        "path": "33 Oily Way/ins/epiano-9-3.fui",
+        "original": "epiano-9-3"
+      }
+    ],
+    "preset": 15,
+    "wave": [
+      9,
+      3
+    ],
+    "custom": false,
+    "file": "YM2413/Electric Piano.fui"
+  },
+  {
+    "chip": "YM2413",
+    "name": "Guitar - Grass Maze",
+    "aliases": [],
+    "sources": [
+      {
+        "path": "31/ch3ins3/target",
+        "original": "ch3ins3-guitar"
+      },
+      {
+        "path": "31 Grass Maze/fui/from_fur/ch3ins3-guitar.fui",
+        "original": "ch3ins3-guitar"
+      }
+    ],
+    "preset": 15,
+    "wave": [
+      2,
+      11
+    ],
+    "custom": false,
+    "file": "YM2413/Guitar - Grass Maze.fui"
+  },
+  {
+    "chip": "YM2413",
+    "name": "Guitar - Oily Way",
+    "aliases": [],
+    "sources": [
+      {
+        "path": "33 Oily Way/ins/guitar-1-2.fui",
+        "original": "guitar-1-2"
+      }
+    ],
+    "preset": 15,
+    "wave": [
+      1,
+      2
+    ],
+    "custom": false,
+    "file": "YM2413/Guitar - Oily Way.fui"
+  },
+  {
+    "chip": "YM2413",
+    "name": "Hi-Hat",
+    "aliases": [],
+    "sources": [
+      {
+        "path": "31/ch5ins2/target",
+        "original": "ch5ins2-hh-note:C8-noteoff:self"
+      },
+      {
+        "path": "33/ch5ins2/target",
+        "original": "ch5ins2-hh-note:C8-noteoff:self"
+      },
+      {
+        "path": "31 Grass Maze/fui/from_fur/ch5ins2-hh-note_C8-noteoff_self.fui",
+        "original": "ch5ins2-hh-note:C8-noteoff:self"
+      },
+      {
+        "path": "33 Oily Way/ins/from_fur/ch5ins2-hh-note_C8-noteoff_self.fui",
+        "original": "ch5ins2-hh-note:C8-noteoff:self"
+      }
+    ],
+    "preset": 2,
+    "wave": [
+      11,
+      4
+    ],
+    "custom": false,
+    "file": "YM2413/Hi-Hat.fui"
+  },
+  {
+    "chip": "YM2413",
+    "name": "Kick",
+    "aliases": [],
+    "sources": [
+      {
+        "path": "31/ch5ins1/target",
+        "original": "ch5ins1-BD3-note:B2-vol:15-noteoff:6"
+      },
+      {
+        "path": "33/ch5ins1/target",
+        "original": "ch5ins1-BD3-note_B2-noteoff_6-vol:15"
+      },
+      {
+        "path": "31 Grass Maze/fui/from_fur/ch5ins1-BD3-note_B2-vol_15-noteoff_6.fui",
+        "original": "ch5ins1-BD3-note:B2-vol:15-noteoff:6"
+      },
+      {
+        "path": "33 Oily Way/ins/from_fur/ch5ins1-BD3-note_B2-vol_15-noteoff_6.fui",
+        "original": "ch5ins1-BD3-note_B2-vol_15-noteoff_6"
+      }
+    ],
+    "preset": 14,
+    "wave": [
+      10,
+      4,
+      6
+    ],
+    "custom": false,
+    "file": "YM2413/Kick.fui"
+  },
+  {
+    "chip": "YM2413",
+    "name": "Koto",
+    "aliases": [],
+    "sources": [
+      {
+        "path": "33 Oily Way/ins/koto-5-2.fui",
+        "original": "koto-5-2"
+      }
+    ],
+    "preset": 15,
+    "wave": [
+      5,
+      2
+    ],
+    "custom": false,
+    "file": "YM2413/Koto.fui"
+  },
+  {
+    "chip": "YM2413",
+    "name": "Light Electric Guitar - Violin to Synth",
+    "aliases": [],
+    "sources": [
+      {
+        "path": "33 Oily Way/ins/eguitar-1-10-light.fui",
+        "original": "eguitar-1-10-light"
+      }
+    ],
+    "preset": 10,
+    "wave": [
+      1,
+      10
+    ],
+    "custom": false,
+    "file": "YM2413/Light Electric Guitar - Violin to Synth.fui"
+  },
+  {
+    "chip": "YM2413",
+    "name": "Light Pad - Organ Attack",
+    "aliases": [],
+    "sources": [
+      {
+        "path": "33 Oily Way/ins/light pad 8-13.fui",
+        "original": "light pad 8-13"
+      }
+    ],
+    "preset": 15,
+    "wave": [
+      8,
+      13
+    ],
+    "custom": false,
+    "file": "YM2413/Light Pad - Organ Attack.fui"
+  },
+  {
+    "chip": "YM2413",
+    "name": "Light Pad - Violin Attack",
+    "aliases": [],
+    "sources": [
+      {
+        "path": "33 Oily Way/ins/light pad -1-13.fui",
+        "original": "light pad -1-13"
+      }
+    ],
+    "preset": 15,
+    "wave": [
+      1,
+      13
+    ],
+    "custom": false,
+    "file": "YM2413/Light Pad - Violin Attack.fui"
+  },
+  {
+    "chip": "YM2413",
+    "name": "Light Square Pad - Organ Attack",
+    "aliases": [],
+    "sources": [
+      {
+        "path": "33 Oily Way/ins/pad sq light -8-5.fui",
+        "original": "pad sq light -8-5"
+      }
+    ],
+    "preset": 15,
+    "wave": [
+      8,
+      5
+    ],
+    "custom": false,
+    "file": "YM2413/Light Square Pad - Organ Attack.fui"
+  },
+  {
+    "chip": "YM2413",
+    "name": "Light Square Pad - Soft",
+    "aliases": [],
+    "sources": [
+      {
+        "path": "33/ch8ins1/target",
+        "original": "ch8ins1-pad sq3"
+      }
+    ],
+    "preset": 5,
+    "wave": [
+      10,
+      5
+    ],
+    "custom": false,
+    "file": "YM2413/Light Square Pad - Soft.fui"
+  },
+  {
+    "chip": "YM2413",
+    "name": "Light Square Pad - Synth Attack",
+    "aliases": [],
+    "sources": [
+      {
+        "path": "33 Oily Way/ins/pad sq light -10-5.fui",
+        "original": "pad sq light -10-5"
+      }
+    ],
+    "preset": 15,
+    "wave": [
+      10,
+      5
+    ],
+    "custom": false,
+    "file": "YM2413/Light Square Pad - Synth Attack.fui"
+  },
+  {
+    "chip": "YM2413",
+    "name": "Light Square Pad - Synth Bass Attack",
+    "aliases": [],
+    "sources": [
+      {
+        "path": "33 Oily Way/ins/pad sq light -13-5.fui",
+        "original": "pad sq light -13-5"
+      }
+    ],
+    "preset": 15,
+    "wave": [
+      13,
+      5
+    ],
+    "custom": false,
+    "file": "YM2413/Light Square Pad - Synth Bass Attack.fui"
+  },
+  {
+    "chip": "YM2413",
+    "name": "Light Square Pad - Trumpet Attack",
+    "aliases": [],
+    "sources": [
+      {
+        "path": "33 Oily Way/ins/pad sq light -7-5.fui",
+        "original": "pad sq light -7-5"
+      }
+    ],
+    "preset": 15,
+    "wave": [
+      7,
+      5
+    ],
+    "custom": false,
+    "file": "YM2413/Light Square Pad - Trumpet Attack.fui"
+  },
+  {
+    "chip": "YM2413",
+    "name": "Light Square Pad - Upright Bass Attack",
+    "aliases": [],
+    "sources": [
+      {
+        "path": "33 Oily Way/ins/pad sq light -14-5.fui",
+        "original": "pad sq light -14-5"
+      }
+    ],
+    "preset": 15,
+    "wave": [
+      14,
+      5
+    ],
+    "custom": false,
+    "file": "YM2413/Light Square Pad - Upright Bass Attack.fui"
+  },
+  {
+    "chip": "YM2413",
+    "name": "Light Square Pad",
+    "aliases": [],
+    "sources": [
+      {
+        "path": "31/ch1ins1/target",
+        "original": "ch1ins1-light pad sq"
+      },
+      {
+        "path": "33/ch1ins1/target",
+        "original": "ch1ins1-light pad sq"
+      },
+      {
+        "path": "33/ch1ins2/target",
+        "original": "ch1ins2-light pad sq"
+      },
+      {
+        "path": "31 Grass Maze/fui/from_fur/ch1ins1-light pad sq.fui",
+        "original": "ch1ins1-light pad sq"
+      },
+      {
+        "path": "33 Oily Way/ins/from_fur/ch1ins1-light pad sq.fui",
+        "original": "ch1ins1-light pad sq"
+      },
+      {
+        "path": "33 Oily Way/ins/from_fur/ch1ins2-light pad sq.fui",
+        "original": "ch1ins2-light pad sq"
+      },
+      {
+        "path": "33 Oily Way/ins/from_fur/ch8ins1-pad sq3.fui",
+        "original": "ch8ins1-pad sq3"
+      }
+    ],
+    "preset": 5,
+    "wave": [
+      10,
+      5
+    ],
+    "custom": false,
+    "file": "YM2413/Light Square Pad.fui"
+  },
+  {
+    "chip": "YM2413",
+    "name": "Light Vibraphone - Grass Maze",
+    "aliases": [],
+    "sources": [
+      {
+        "path": "31/ch7ins2/target",
+        "original": "ch7ins2-light vibraphone"
+      },
+      {
+        "path": "31 Grass Maze/fui/from_fur/ch7ins2-light vibraphone.fui",
+        "original": "ch7ins2-light vibraphone"
+      }
+    ],
+    "preset": 12,
+    "wave": [
+      1,
+      12
+    ],
+    "custom": false,
+    "file": "YM2413/Light Vibraphone - Grass Maze.fui"
+  },
+  {
+    "chip": "YM2413",
+    "name": "Light Vibraphone - Oily Way",
+    "aliases": [],
+    "sources": [
+      {
+        "path": "33 Oily Way/ins/light vib-8-12.fui",
+        "original": "light vib-8-12"
+      }
+    ],
+    "preset": 15,
+    "wave": [
+      8,
+      12
+    ],
+    "custom": false,
+    "file": "YM2413/Light Vibraphone - Oily Way.fui"
+  },
+  {
+    "chip": "YM2413",
+    "name": "Noise - Clarinet Attack",
+    "aliases": [],
+    "sources": [
+      {
+        "path": "33 Oily Way/ins/noise-5-4.fui",
+        "original": "noise-5-4"
+      },
+      {
+        "path": "33 Oily Way/ins/noise-6-4.fui",
+        "original": "noise-6-4"
+      }
+    ],
+    "preset": 15,
+    "wave": [
+      5,
+      4
+    ],
+    "custom": false,
+    "file": "YM2413/Noise - Clarinet Attack.fui"
+  },
+  {
+    "chip": "YM2413",
+    "name": "Noise - Harpsichord Attack",
+    "aliases": [],
+    "sources": [
+      {
+        "path": "33 Oily Way/ins/noise-11-4.fui",
+        "original": "noise-11-4"
+      }
+    ],
+    "preset": 15,
+    "wave": [
+      11,
+      4
+    ],
+    "custom": false,
+    "file": "YM2413/Noise - Harpsichord Attack.fui"
+  },
+  {
+    "chip": "YM2413",
+    "name": "Noise - Organ Attack",
+    "aliases": [],
+    "sources": [
+      {
+        "path": "33 Oily Way/ins/noise-8-4.fui",
+        "original": "noise-8-4"
+      }
+    ],
+    "preset": 15,
+    "wave": [
+      8,
+      4
+    ],
+    "custom": false,
+    "file": "YM2413/Noise - Organ Attack.fui"
+  },
+  {
+    "chip": "YM2413",
+    "name": "Noise - Upright Bass Attack",
+    "aliases": [],
+    "sources": [
+      {
+        "path": "33 Oily Way/ins/noise -4-14.fui",
+        "original": "noise -4-14"
+      }
+    ],
+    "preset": 15,
+    "wave": [
+      14,
+      4
+    ],
+    "custom": false,
+    "file": "YM2413/Noise - Upright Bass Attack.fui"
+  },
+  {
+    "chip": "YM2413",
+    "name": "Noise - Violin Attack",
+    "aliases": [],
+    "sources": [
+      {
+        "path": "33 Oily Way/ins/noise-1-4.fui",
+        "original": "noise-1-4"
+      }
+    ],
+    "preset": 15,
+    "wave": [
+      1,
+      4
+    ],
+    "custom": false,
+    "file": "YM2413/Noise - Violin Attack.fui"
+  },
+  {
+    "chip": "YM2413",
+    "name": "Nokia 3310 - Dark",
+    "aliases": [],
+    "sources": [
+      {
+        "path": "33 Oily Way/ins/nokia 3310 dark -9-6.fui",
+        "original": "nokia 3310 dark -9-6"
+      }
+    ],
+    "preset": 15,
+    "wave": [
+      9,
+      6
+    ],
+    "custom": false,
+    "file": "YM2413/Nokia 3310 - Dark.fui"
+  },
+  {
+    "chip": "YM2413",
+    "name": "Nokia 3310 - Harpsichord Attack",
+    "aliases": [],
+    "sources": [
+      {
+        "path": "33 Oily Way/ins/nokia 3310 -11-6.fui",
+        "original": "nokia 3310 -11-6"
+      }
+    ],
+    "preset": 15,
+    "wave": [
+      11,
+      6
+    ],
+    "custom": false,
+    "file": "YM2413/Nokia 3310 - Harpsichord Attack.fui"
+  },
+  {
+    "chip": "YM2413",
+    "name": "Nokia 3310 - Light",
+    "aliases": [],
+    "sources": [
+      {
+        "path": "33 Oily Way/ins/nokia 3310 light -10-6.fui",
+        "original": "nokia 3310 light -10-6"
+      }
+    ],
+    "preset": 15,
+    "wave": [
+      10,
+      6
+    ],
+    "custom": false,
+    "file": "YM2413/Nokia 3310 - Light.fui"
+  },
+  {
+    "chip": "YM2413",
+    "name": "Nokia 3310 - Organ Attack",
+    "aliases": [],
+    "sources": [
+      {
+        "path": "33 Oily Way/ins/nokia 3310 -8-6.fui",
+        "original": "nokia 3310 -8-6"
+      }
+    ],
+    "preset": 15,
+    "wave": [
+      8,
+      6
+    ],
+    "custom": false,
+    "file": "YM2413/Nokia 3310 - Organ Attack.fui"
+  },
+  {
+    "chip": "YM2413",
+    "name": "Nokia 3310 - Trumpet Attack",
+    "aliases": [],
+    "sources": [
+      {
+        "path": "33 Oily Way/ins/nokia 3310 -7-6.fui",
+        "original": "nokia 3310 -7-6"
+      }
+    ],
+    "preset": 15,
+    "wave": [
+      7,
+      6
+    ],
+    "custom": false,
+    "file": "YM2413/Nokia 3310 - Trumpet Attack.fui"
+  },
+  {
+    "chip": "YM2413",
+    "name": "Oboe",
+    "aliases": [],
+    "sources": [
+      {
+        "path": "33 Oily Way/ins/oboe-5-9.fui",
+        "original": "oboe-5-9"
+      }
+    ],
+    "preset": 15,
+    "wave": [
+      5,
+      9
+    ],
+    "custom": false,
+    "file": "YM2413/Oboe.fui"
+  },
+  {
+    "chip": "YM2413",
+    "name": "Organ - Flute Attack",
+    "aliases": [],
+    "sources": [
+      {
+        "path": "33 Oily Way/ins/organ-4-1.fui",
+        "original": "organ-4-1"
+      }
+    ],
+    "preset": 15,
+    "wave": [
+      4,
+      1
+    ],
+    "custom": false,
+    "file": "YM2413/Organ - Flute Attack.fui"
+  },
+  {
+    "chip": "YM2413",
+    "name": "Organ - Horn Attack",
+    "aliases": [],
+    "sources": [
+      {
+        "path": "33 Oily Way/ins/organ -9-1.fui",
+        "original": "organ -9-1"
+      }
+    ],
+    "preset": 15,
+    "wave": [
+      9,
+      1
+    ],
+    "custom": false,
+    "file": "YM2413/Organ - Horn Attack.fui"
+  },
+  {
+    "chip": "YM2413",
+    "name": "Pad - Piano Attack",
+    "aliases": [],
+    "sources": [
+      {
+        "path": "31/ch5ins4/target",
+        "original": "ch5ins4-pad2"
+      },
+      {
+        "path": "31 Grass Maze/fui/from_fur/ch5ins4-pad2.fui",
+        "original": "ch5ins4-pad2"
+      }
+    ],
+    "preset": 14,
+    "wave": [
+      3,
+      13
+    ],
+    "custom": false,
+    "file": "YM2413/Pad - Piano Attack.fui"
+  },
+  {
+    "chip": "YM2413",
+    "name": "Pan Flute",
+    "aliases": [],
+    "sources": [
+      {
+        "path": "33 Oily Way/ins/pan flute -4-5.fui",
+        "original": "pan flute -4-5"
+      }
+    ],
+    "preset": 15,
+    "wave": [
+      4,
+      5
+    ],
+    "custom": false,
+    "file": "YM2413/Pan Flute.fui"
+  },
+  {
+    "chip": "YM2413",
+    "name": "Piccolo",
+    "aliases": [],
+    "sources": [
+      {
+        "path": "33 Oily Way/ins/piccolo-4-14.fui",
+        "original": "piccolo-4-14"
+      }
+    ],
+    "preset": 15,
+    "wave": [
+      4,
+      14
+    ],
+    "custom": false,
+    "file": "YM2413/Piccolo.fui"
+  },
+  {
+    "chip": "YM2413",
+    "name": "Pipe - Flute Attack",
+    "aliases": [],
+    "sources": [
+      {
+        "path": "33 Oily Way/ins/pipe -4-6.fui",
+        "original": "pipe -4-6"
+      }
+    ],
+    "preset": 15,
+    "wave": [
+      4,
+      6
+    ],
+    "custom": false,
+    "file": "YM2413/Pipe - Flute Attack.fui"
+  },
+  {
+    "chip": "YM2413",
+    "name": "Pipe - Horn Attack",
+    "aliases": [],
+    "sources": [
+      {
+        "path": "33 Oily Way/ins/pipe-9-6.fui",
+        "original": "pipe-9-6"
+      }
+    ],
+    "preset": 15,
+    "wave": [
+      9,
+      6
+    ],
+    "custom": false,
+    "file": "YM2413/Pipe - Horn Attack.fui"
+  },
+  {
+    "chip": "YM2413",
+    "name": "Recorder",
+    "aliases": [],
+    "sources": [
+      {
+        "path": "33 Oily Way/ins/recorder-4-13.fui",
+        "original": "recorder-4-13"
+      }
+    ],
+    "preset": 15,
+    "wave": [
+      4,
+      13
+    ],
+    "custom": false,
+    "file": "YM2413/Recorder.fui"
+  },
+  {
+    "chip": "YM2413",
+    "name": "Saw Brass - Guitar Attack",
+    "aliases": [],
+    "sources": [
+      {
+        "path": "33 Oily Way/ins/saw brass 2-4.fui",
+        "original": "saw brass 2-4"
+      }
+    ],
+    "preset": 15,
+    "wave": [
+      2,
+      4
+    ],
+    "custom": false,
+    "file": "YM2413/Saw Brass - Guitar Attack.fui"
+  },
+  {
+    "chip": "YM2413",
+    "name": "Saw Brass - Vibraphone Attack",
+    "aliases": [],
+    "sources": [
+      {
+        "path": "33 Oily Way/ins/saw brass 12-4.fui",
+        "original": "saw brass 12-4"
+      }
+    ],
+    "preset": 15,
+    "wave": [
+      12,
+      4
+    ],
+    "custom": false,
+    "file": "YM2413/Saw Brass - Vibraphone Attack.fui"
+  },
+  {
+    "chip": "YM2413",
+    "name": "Saxophone - Clarinet Attack",
+    "aliases": [],
+    "sources": [
+      {
+        "path": "33 Oily Way/ins/saxphone -5-1.fui",
+        "original": "saxphone -5-1"
+      }
+    ],
+    "preset": 15,
+    "wave": [
+      5,
+      1
+    ],
+    "custom": false,
+    "file": "YM2413/Saxophone - Clarinet Attack.fui"
+  },
+  {
+    "chip": "YM2413",
+    "name": "Saxophone - Electric Guitar Attack",
+    "aliases": [],
+    "sources": [
+      {
+        "path": "33 Oily Way/ins/saxphone -15-1.fui",
+        "original": "saxphone -15-1"
+      }
+    ],
+    "preset": 15,
+    "wave": [
+      15,
+      1
+    ],
+    "custom": false,
+    "file": "YM2413/Saxophone - Electric Guitar Attack.fui"
+  },
+  {
+    "chip": "YM2413",
+    "name": "Saxophone - Guitar Attack",
+    "aliases": [],
+    "sources": [
+      {
+        "path": "33 Oily Way/ins/saxphone -2-1.fui",
+        "original": "saxphone -2-1"
+      }
+    ],
+    "preset": 15,
+    "wave": [
+      2,
+      1
+    ],
+    "custom": false,
+    "file": "YM2413/Saxophone - Guitar Attack.fui"
+  },
+  {
+    "chip": "YM2413",
+    "name": "Saxophone - Harpsichord Attack",
+    "aliases": [],
+    "sources": [
+      {
+        "path": "33 Oily Way/ins/saxphone -11-1.fui",
+        "original": "saxphone -11-1"
+      }
+    ],
+    "preset": 15,
+    "wave": [
+      11,
+      1
+    ],
+    "custom": false,
+    "file": "YM2413/Saxophone - Harpsichord Attack.fui"
+  },
+  {
+    "chip": "YM2413",
+    "name": "Saxophone - Oboe Attack",
+    "aliases": [],
+    "sources": [
+      {
+        "path": "33 Oily Way/ins/saxphone -6-1.fui",
+        "original": "saxphone -6-1"
+      }
+    ],
+    "preset": 15,
+    "wave": [
+      6,
+      1
+    ],
+    "custom": false,
+    "file": "YM2413/Saxophone - Oboe Attack.fui"
+  },
+  {
+    "chip": "YM2413",
+    "name": "Saxophone - Organ Attack",
+    "aliases": [],
+    "sources": [
+      {
+        "path": "33 Oily Way/ins/saxphone -8-1.fui",
+        "original": "saxphone -8-1"
+      }
+    ],
+    "preset": 15,
+    "wave": [
+      8,
+      1
+    ],
+    "custom": false,
+    "file": "YM2413/Saxophone - Organ Attack.fui"
+  },
+  {
+    "chip": "YM2413",
+    "name": "Saxophone - Synth Attack",
+    "aliases": [],
+    "sources": [
+      {
+        "path": "33 Oily Way/ins/saxphone -10-1.fui",
+        "original": "saxphone -10-1"
+      }
+    ],
+    "preset": 15,
+    "wave": [
+      10,
+      1
+    ],
+    "custom": false,
+    "file": "YM2413/Saxophone - Synth Attack.fui"
+  },
+  {
+    "chip": "YM2413",
+    "name": "Saxophone - Synth Bass Attack",
+    "aliases": [],
+    "sources": [
+      {
+        "path": "33 Oily Way/ins/saxphone -13-1.fui",
+        "original": "saxphone -13-1"
+      }
+    ],
+    "preset": 15,
+    "wave": [
+      13,
+      1
+    ],
+    "custom": false,
+    "file": "YM2413/Saxophone - Synth Bass Attack.fui"
+  },
+  {
+    "chip": "YM2413",
+    "name": "Saxophone - Trumpet Attack",
+    "aliases": [],
+    "sources": [
+      {
+        "path": "33 Oily Way/ins/saxphone -7-1.fui",
+        "original": "saxphone -7-1"
+      }
+    ],
+    "preset": 15,
+    "wave": [
+      7,
+      1
+    ],
+    "custom": false,
+    "file": "YM2413/Saxophone - Trumpet Attack.fui"
+  },
+  {
+    "chip": "YM2413",
+    "name": "Saxophone - Upright Bass Attack",
+    "aliases": [],
+    "sources": [
+      {
+        "path": "33 Oily Way/ins/saxphone -14-1.fui",
+        "original": "saxphone -14-1"
+      }
+    ],
+    "preset": 15,
+    "wave": [
+      14,
+      1
+    ],
+    "custom": false,
+    "file": "YM2413/Saxophone - Upright Bass Attack.fui"
+  },
+  {
+    "chip": "YM2413",
+    "name": "Saxophone - Vibraphone Attack",
+    "aliases": [],
+    "sources": [
+      {
+        "path": "33 Oily Way/ins/saxphone -12-1.fui",
+        "original": "saxphone -12-1"
+      }
+    ],
+    "preset": 15,
+    "wave": [
+      12,
+      1
+    ],
+    "custom": false,
+    "file": "YM2413/Saxophone - Vibraphone Attack.fui"
+  },
+  {
+    "chip": "YM2413",
+    "name": "Shakuhachi - Electric Guitar Attack",
+    "aliases": [],
+    "sources": [
+      {
+        "path": "33 Oily Way/ins/chiba-15-4.fui",
+        "original": "chiba-15-4"
+      }
+    ],
+    "preset": 15,
+    "wave": [
+      15,
+      4
+    ],
+    "custom": false,
+    "file": "YM2413/Shakuhachi - Electric Guitar Attack.fui"
+  },
+  {
+    "chip": "YM2413",
+    "name": "Shakuhachi - Synth Bass Attack",
+    "aliases": [],
+    "sources": [
+      {
+        "path": "33 Oily Way/ins/chiba-13-4.fui",
+        "original": "chiba-13-4"
+      }
+    ],
+    "preset": 15,
+    "wave": [
+      13,
+      4
+    ],
+    "custom": false,
+    "file": "YM2413/Shakuhachi - Synth Bass Attack.fui"
+  },
+  {
+    "chip": "YM2413",
+    "name": "Sine Pad - Detuned High",
+    "aliases": [],
+    "sources": [
+      {
+        "path": "33/ch8ins2/target",
+        "original": "ch8ins2-pad sine"
+      }
+    ],
+    "preset": 5,
+    "wave": [
+      4,
+      5
+    ],
+    "custom": false,
+    "file": "YM2413/Sine Pad - Detuned High.fui"
+  },
+  {
+    "chip": "YM2413",
+    "name": "Sine Pad",
+    "aliases": [],
+    "sources": [
+      {
+        "path": "31/ch8ins1/target",
+        "original": "ch8ins1-pad sine"
+      },
+      {
+        "path": "31 Grass Maze/fui/from_fur/ch8ins1-pad sine.fui",
+        "original": "ch8ins1-pad sine"
+      },
+      {
+        "path": "33 Oily Way/ins/from_fur/ch8ins2-pad sine.fui",
+        "original": "ch8ins2-pad sine"
+      }
+    ],
+    "preset": 5,
+    "wave": [
+      4,
+      5
+    ],
+    "custom": false,
+    "file": "YM2413/Sine Pad.fui"
+  },
+  {
+    "chip": "YM2413",
+    "name": "Slap Bass - Harpsichord Attack",
+    "aliases": [],
+    "sources": [
+      {
+        "path": "33 Oily Way/ins/slap bass.fui",
+        "original": "slap bass"
+      }
+    ],
+    "preset": 10,
+    "wave": [
+      11,
+      15
+    ],
+    "custom": false,
+    "file": "YM2413/Slap Bass - Harpsichord Attack.fui"
+  },
+  {
+    "chip": "YM2413",
+    "name": "Slap Bass - Long Decay",
+    "aliases": [],
+    "sources": [
+      {
+        "path": "33 Oily Way/ins/slap bass2.fui",
+        "original": "slap bass2"
+      },
+      {
+        "path": "33 Oily Way/ins/from_fur/ch4ins1-slap bass2.fui",
+        "original": "ch4ins1-slap bass2"
+      }
+    ],
+    "preset": 10,
+    "wave": [
+      2,
+      11
+    ],
+    "custom": false,
+    "file": "YM2413/Slap Bass - Long Decay.fui"
+  },
+  {
+    "chip": "YM2413",
+    "name": "Slap Bass - Pop",
+    "aliases": [],
+    "sources": [
+      {
+        "path": "33/ch4ins2/target",
+        "original": "ch4ins2-slap bass shot"
+      }
+    ],
+    "preset": 3,
+    "wave": [
+      12,
+      11
+    ],
+    "custom": false,
+    "file": "YM2413/Slap Bass - Pop.fui"
+  },
+  {
+    "chip": "YM2413",
+    "name": "Slap Bass - Short Decay",
+    "aliases": [],
+    "sources": [
+      {
+        "path": "33/ch4ins3/target",
+        "original": "ch4ins3-slap bass 2"
+      },
+      {
+        "path": "33 Oily Way/ins/from_fur/ch4ins3-slap bass 2.fui",
+        "original": "ch4ins3-slap bass 2"
+      }
+    ],
+    "preset": 15,
+    "wave": [
+      2,
+      11
+    ],
+    "custom": false,
+    "file": "YM2413/Slap Bass - Short Decay.fui"
+  },
+  {
+    "chip": "YM2413",
+    "name": "Slap Bass - Soft Pop",
+    "aliases": [],
+    "sources": [
+      {
+        "path": "33 Oily Way/ins/from_fur/ch4ins2-slap bass shot.fui",
+        "original": "ch4ins2-slap bass shot"
+      }
+    ],
+    "preset": 3,
+    "wave": [
+      12,
+      11
+    ],
+    "custom": false,
+    "file": "YM2413/Slap Bass - Soft Pop.fui"
+  },
+  {
+    "chip": "YM2413",
+    "name": "Slap Bass",
+    "aliases": [],
+    "sources": [
+      {
+        "path": "33/ch4ins1/target",
+        "original": "ch4ins1-slap bass2"
+      }
+    ],
+    "preset": 10,
+    "wave": [],
+    "custom": false,
+    "file": "YM2413/Slap Bass.fui"
+  },
+  {
+    "chip": "YM2413",
+    "name": "Slow Pad",
+    "aliases": [],
+    "sources": [
+      {
+        "path": "33 Oily Way/ins/slow pad 9-13.fui",
+        "original": "slow pad 9-13"
+      }
+    ],
+    "preset": 15,
+    "wave": [
+      9,
+      13
+    ],
+    "custom": false,
+    "file": "YM2413/Slow Pad.fui"
+  },
+  {
+    "chip": "YM2413",
+    "name": "Snare - Accent",
+    "aliases": [],
+    "sources": [
+      {
+        "path": "31/ch5ins3/target",
+        "original": "ch5ins3-SD2-note:B3-noteoff:9-vol:14"
+      },
+      {
+        "path": "31 Grass Maze/fui/from_fur/ch5ins3-SD2-note_B3-noteoff_9-vol_14.fui",
+        "original": "ch5ins3-SD2-note:B3-noteoff:9-vol:14"
+      },
+      {
+        "path": "33 Oily Way/ins/from_fur/ch5ins3-SD2-note_B3-noteoff_9-vol_14.fui",
+        "original": "ch5ins3-SD2-note:B3-noteoff:9-vol:14"
+      }
+    ],
+    "preset": 14,
+    "wave": [
+      10,
+      4,
+      5,
+      12,
+      8
+    ],
+    "custom": false,
+    "file": "YM2413/Snare - Accent.fui"
+  },
+  {
+    "chip": "YM2413",
+    "name": "Snare - High Layer",
+    "aliases": [],
+    "sources": [
+      {
+        "path": "31/ch9ins1/target",
+        "original": "ch9ins1-SD2-HF-link:ch5ins3-vol:14-noteoff:self-note:B3"
+      },
+      {
+        "path": "31 Grass Maze/fui/from_fur/ch9ins1-SD2-HF-link_ch5ins3-vol_14-noteoff_self-note_B3.fui",
+        "original": "ch9ins1-SD2-HF-link:ch5ins3-vol:14-noteoff:self-note:B3"
+      },
+      {
+        "path": "33 Oily Way/ins/from_fur/ch9ins1-SD2-HF-link_ch5ins3-vol_14-noteoff_self-note_B3.fui",
+        "original": "ch9ins1-SD2-HF-link:ch5ins3-vol:14-noteoff:self-note:B3"
+      }
+    ],
+    "preset": 14,
+    "wave": [
+      8,
+      4,
+      4,
+      4
+    ],
+    "custom": false,
+    "file": "YM2413/Snare - High Layer.fui"
+  },
+  {
+    "chip": "YM2413",
+    "name": "Snare - Short High Layer",
+    "aliases": [],
+    "sources": [
+      {
+        "path": "33/ch9ins1/target",
+        "original": "ch9ins1-SD2-HF-link:ch5ins3-noteoff:11-note:B3"
+      }
+    ],
+    "preset": 14,
+    "wave": [
+      8,
+      4,
+      4,
+      4
+    ],
+    "custom": false,
+    "file": "YM2413/Snare - Short High Layer.fui"
+  },
+  {
+    "chip": "YM2413",
+    "name": "Snare",
+    "aliases": [],
+    "sources": [
+      {
+        "path": "33/ch5ins3/target",
+        "original": "ch5ins3-SD2-note:B3-noteoff:9"
+      }
+    ],
+    "preset": 14,
+    "wave": [
+      10,
+      4,
+      5,
+      12,
+      8
+    ],
+    "custom": false,
+    "file": "YM2413/Snare.fui"
+  },
+  {
+    "chip": "YM2413",
+    "name": "Square Pad - Detuned Low",
+    "aliases": [],
+    "sources": [
+      {
+        "path": "33/ch7ins1/target",
+        "original": "ch7ins1-pad sq2"
+      }
+    ],
+    "preset": 5,
+    "wave": [
+      14,
+      5
+    ],
+    "custom": false,
+    "file": "YM2413/Square Pad - Detuned Low.fui"
+  },
+  {
+    "chip": "YM2413",
+    "name": "Square Pad - Detuned Synth Bass",
+    "aliases": [],
+    "sources": [
+      {
+        "path": "33/ch7ins2/target",
+        "original": "ch7ins2-pad sq3"
+      }
+    ],
+    "preset": 5,
+    "wave": [
+      13,
+      5
+    ],
+    "custom": false,
+    "file": "YM2413/Square Pad - Detuned Synth Bass.fui"
+  },
+  {
+    "chip": "YM2413",
+    "name": "Square Pad - Electric Guitar Attack",
+    "aliases": [],
+    "sources": [
+      {
+        "path": "33 Oily Way/ins/pad sq -15-5.fui",
+        "original": "pad sq -15-5"
+      }
+    ],
+    "preset": 15,
+    "wave": [
+      15,
+      5
+    ],
+    "custom": false,
+    "file": "YM2413/Square Pad - Electric Guitar Attack.fui"
+  },
+  {
+    "chip": "YM2413",
+    "name": "Square Pad - Harpsichord Attack",
+    "aliases": [],
+    "sources": [
+      {
+        "path": "33 Oily Way/ins/pad sq -11-5.fui",
+        "original": "pad sq -11-5"
+      }
+    ],
+    "preset": 15,
+    "wave": [
+      11,
+      5
+    ],
+    "custom": false,
+    "file": "YM2413/Square Pad - Harpsichord Attack.fui"
+  },
+  {
+    "chip": "YM2413",
+    "name": "Square Pad - Oboe Attack",
+    "aliases": [],
+    "sources": [
+      {
+        "path": "33 Oily Way/ins/pad sq -6-5.fui",
+        "original": "pad sq -6-5"
+      }
+    ],
+    "preset": 15,
+    "wave": [
+      6,
+      5
+    ],
+    "custom": false,
+    "file": "YM2413/Square Pad - Oboe Attack.fui"
+  },
+  {
+    "chip": "YM2413",
+    "name": "Square Pad - Piano Attack",
+    "aliases": [],
+    "sources": [
+      {
+        "path": "33 Oily Way/ins/pad sq -3-5.fui",
+        "original": "pad sq -3-5"
+      }
+    ],
+    "preset": 15,
+    "wave": [
+      3,
+      5
+    ],
+    "custom": false,
+    "file": "YM2413/Square Pad - Piano Attack.fui"
+  },
+  {
+    "chip": "YM2413",
+    "name": "Square Pad - Synth Bass Attack",
+    "aliases": [],
+    "sources": [
+      {
+        "path": "33 Oily Way/ins/from_fur/ch7ins2-pad sq3.fui",
+        "original": "ch7ins2-pad sq3"
+      }
+    ],
+    "preset": 5,
+    "wave": [
+      13,
+      5
+    ],
+    "custom": false,
+    "file": "YM2413/Square Pad - Synth Bass Attack.fui"
+  },
+  {
+    "chip": "YM2413",
+    "name": "Square Pad - Vibraphone Attack",
+    "aliases": [],
+    "sources": [
+      {
+        "path": "33 Oily Way/ins/pad sq -12-5.fui",
+        "original": "pad sq -12-5"
+      }
+    ],
+    "preset": 15,
+    "wave": [
+      12,
+      5
+    ],
+    "custom": false,
+    "file": "YM2413/Square Pad - Vibraphone Attack.fui"
+  },
+  {
+    "chip": "YM2413",
+    "name": "Square Pad - Violin Attack",
+    "aliases": [],
+    "sources": [
+      {
+        "path": "33 Oily Way/ins/pad sq -1-5.fui",
+        "original": "pad sq -1-5"
+      }
+    ],
+    "preset": 15,
+    "wave": [
+      1,
+      5
+    ],
+    "custom": false,
+    "file": "YM2413/Square Pad - Violin Attack.fui"
+  },
+  {
+    "chip": "YM2413",
+    "name": "Square Pad",
+    "aliases": [],
+    "sources": [
+      {
+        "path": "31/ch7ins1/target",
+        "original": "ch7ins1-pad sq2"
+      },
+      {
+        "path": "31 Grass Maze/fui/from_fur/ch7ins1-pad sq2.fui",
+        "original": "ch7ins1-pad sq2"
+      },
+      {
+        "path": "33 Oily Way/ins/from_fur/ch7ins1-pad sq2.fui",
+        "original": "ch7ins1-pad sq2"
+      }
+    ],
+    "preset": 5,
+    "wave": [
+      14,
+      5
+    ],
+    "custom": false,
+    "file": "YM2413/Square Pad.fui"
+  },
+  {
+    "chip": "YM2413",
+    "name": "Synth Bass - Soft",
+    "aliases": [],
+    "sources": [
+      {
+        "path": "31/ch6ins1/target",
+        "original": "ch6ins1-syn bass"
+      },
+      {
+        "path": "31 Grass Maze/fui/from_fur/ch6ins1-syn bass.fui",
+        "original": "ch6ins1-syn bass"
+      }
+    ],
+    "preset": 10,
+    "wave": [],
+    "custom": false,
+    "file": "YM2413/Synth Bass - Soft.fui"
+  },
+  {
+    "chip": "YM2413",
+    "name": "Synth Bass",
+    "aliases": [],
+    "sources": [
+      {
+        "path": "31/ch4ins1/target",
+        "original": "ch4ins1-synth bass"
+      },
+      {
+        "path": "31 Grass Maze/fui/from_fur/ch4ins1-synth bass.fui",
+        "original": "ch4ins1-synth bass"
+      }
+    ],
+    "preset": 10,
+    "wave": [],
+    "custom": false,
+    "file": "YM2413/Synth Bass.fui"
+  },
+  {
+    "chip": "YM2413",
+    "name": "Trumpet - Grass Maze",
+    "aliases": [
+      "Trumpet - Arpeggio",
+      "Trumpet - Bass",
+      "Trumpet - Harmony",
+      "Trumpet - Left Echo",
+      "Trumpet - Octave",
+      "Trumpet - Right Echo"
+    ],
+    "sources": [
+      {
+        "path": "31/ch2ins1/target",
+        "original": "ch2ins1-trumpet"
+      },
+      {
+        "path": "31/ch3ins1/target",
+        "original": "ch3ins1-trum"
+      },
+      {
+        "path": "31 Grass Maze/fui/from_fur/ch2ins1-trumpet.fui",
+        "original": "ch2ins1-trumpet"
+      },
+      {
+        "path": "31 Grass Maze/fui/from_fur/ch3ins1-trum.fui",
+        "original": "ch3ins1-trum"
+      },
+      {
+        "path": "01/v4/ch3ins1/target",
+        "original": "ch3ins1-Trumpet · Arpeggio"
+      },
+      {
+        "path": "01/v4/ch4ins1/target",
+        "original": "ch4ins1-Trumpet · Octave"
+      },
+      {
+        "path": "01/v4/ch5ins1/target",
+        "original": "ch5ins1-Trumpet · Harmony"
+      },
+      {
+        "path": "01/v4/ch6ins1/target",
+        "original": "ch6ins1-Trumpet · Bass"
+      },
+      {
+        "path": "01/v4/ch7ins1/target",
+        "original": "ch7ins1-Trumpet · Left Echo"
+      },
+      {
+        "path": "01/v4/ch8ins1/target",
+        "original": "ch8ins1-Trumpet · Right Echo"
+      }
+    ],
+    "preset": 7,
+    "wave": [],
+    "custom": false,
+    "file": "YM2413/Trumpet - Grass Maze.fui"
+  },
+  {
+    "chip": "YM2413",
+    "name": "Trumpet - Oily Way",
+    "aliases": [],
+    "sources": [
+      {
+        "path": "33 Oily Way/ins/trum-1-7.fui",
+        "original": "trum-1-7"
+      }
+    ],
+    "preset": 15,
+    "wave": [
+      1,
+      7
+    ],
+    "custom": false,
+    "file": "YM2413/Trumpet - Oily Way.fui"
+  },
+  {
+    "chip": "YM2413",
+    "name": "Tuba - Vibrato",
+    "aliases": [],
+    "sources": [
+      {
+        "path": "33 Oily Way/ins/vib-tuba 12-14.fui",
+        "original": "vib-tuba 12-14"
+      }
+    ],
+    "preset": 15,
+    "wave": [
+      12,
+      14
+    ],
+    "custom": false,
+    "file": "YM2413/Tuba - Vibrato.fui"
+  },
+  {
+    "chip": "YM2413",
+    "name": "Tuba",
+    "aliases": [],
+    "sources": [
+      {
+        "path": "33 Oily Way/ins/tuba 15-14.fui",
+        "original": "tuba 15-14"
+      }
+    ],
+    "preset": 15,
+    "wave": [
+      15,
+      14
+    ],
+    "custom": false,
+    "file": "YM2413/Tuba.fui"
+  },
+  {
+    "chip": "YM2413",
+    "name": "Vibraphone - Grass Maze",
+    "aliases": [],
+    "sources": [
+      {
+        "path": "31/ch1ins2/target",
+        "original": "ch1ins2-vibraphone"
+      },
+      {
+        "path": "31 Grass Maze/fui/from_fur/ch1ins2-vibraphone.fui",
+        "original": "ch1ins2-vibraphone"
+      }
+    ],
+    "preset": 12,
+    "wave": [],
+    "custom": false,
+    "file": "YM2413/Vibraphone - Grass Maze.fui"
+  },
+  {
+    "chip": "YM2413",
+    "name": "Vibraphone - Oily Way",
+    "aliases": [],
+    "sources": [
+      {
+        "path": "33 Oily Way/ins/vib-1-12.fui",
+        "original": "vib-1-12"
+      }
+    ],
+    "preset": 15,
+    "wave": [
+      1,
+      12
+    ],
+    "custom": false,
+    "file": "YM2413/Vibraphone - Oily Way.fui"
+  },
+  {
+    "chip": "YM2413",
+    "name": "Violin - Guitar Attack",
+    "aliases": [],
+    "sources": [
+      {
+        "path": "33 Oily Way/ins/violin-2-4.fui",
+        "original": "violin-2-4"
+      }
+    ],
+    "preset": 15,
+    "wave": [
+      2,
+      4
+    ],
+    "custom": false,
+    "file": "YM2413/Violin - Guitar Attack.fui"
+  },
+  {
+    "chip": "YM2413",
+    "name": "Violin - Vibraphone Attack",
+    "aliases": [],
+    "sources": [
+      {
+        "path": "33 Oily Way/ins/violin-12-4.fui",
+        "original": "violin-12-4"
+      }
+    ],
+    "preset": 15,
+    "wave": [
+      12,
+      4
+    ],
+    "custom": false,
+    "file": "YM2413/Violin - Vibraphone Attack.fui"
+  },
+  {
+    "chip": "YM2413",
+    "name": "Whistle - Vibrato",
+    "aliases": [],
+    "sources": [
+      {
+        "path": "33 Oily Way/ins/whistle vib-5-12.fui",
+        "original": "whistle vib-5-12"
+      }
+    ],
+    "preset": 15,
+    "wave": [
+      5,
+      12
+    ],
+    "custom": false,
+    "file": "YM2413/Whistle - Vibrato.fui"
+  },
+  {
+    "chip": "YM2413",
+    "name": "Whistle",
+    "aliases": [],
+    "sources": [
+      {
+        "path": "33 Oily Way/ins/whistle-4-12.fui",
+        "original": "whistle-4-12"
+      }
+    ],
+    "preset": 15,
+    "wave": [
+      4,
+      12
+    ],
+    "custom": false,
+    "file": "YM2413/Whistle.fui"
+  }
+]

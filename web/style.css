@@ -60,7 +60,7 @@ input,select{border:1px solid #3a4049;background:#13151a;border-radius:5px;paddi
 #tracks .row:hover{background:#ffffff08}#tracks .sel{background:color-mix(in srgb,var(--ch) 10%,#191c21);border-left-color:var(--ch)}
 #tracks .row:first-child{font-size:10px;color:#98a0ab;letter-spacing:1px;background:#17191e;cursor:auto}
 #tracks b{font:600 12px var(--mono);color:var(--ch);margin-right:4px;white-space:nowrap}.trackname{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1}
-#tracks button{font:600 11px var(--mono);width:22px;height:20px;padding:0;border:1px solid #ffffff19;background:#ffffff05;color:#a6afbc;border-radius:4px}#tracks button:hover{color:#fff;background:#ffffff19}#tracks .onM{color:#191c21;background:#ff967d}#tracks .onS{color:#191c21;background:#fbdb77}
+#tracks button{font:600 11px var(--mono);width:22px;height:20px;padding:0;border:1px solid #ffffff19;background:#ffffff05;color:#a6afbc;border-radius:4px}#tracks button:hover{color:#fff;background:#ffffff19}#tracks button[data-mix=M][aria-pressed=true]{color:#191c21;background:#ff967d}#tracks button[data-mix=S][aria-pressed=true]{color:#191c21;background:#fbdb77}
 #overview,#roll{position:relative;min-width:0;min-height:0;overflow:hidden;background:#13161b;user-select:none}
 #roll{flex:1}#overview canvas,#roll canvas{position:absolute;width:100%;height:100%;touch-action:none}
 #map{cursor:crosshair}#region{position:absolute;top:0;bottom:0;border:1px solid #ffffff38;background:#ffffff05;pointer-events:none}

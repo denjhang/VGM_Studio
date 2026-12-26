@@ -1,5 +1,7 @@
 # Spindizzy II 的 OPLL 移植候选
 
+Before tuning a track, check the [project log](PROJECT-LOG.md) and the [85 hand-picked FUI files](opll-patch-corpus.json) alongside both Furnace projects.
+
 `31 Grass Maze` v18 是听感参照，`33 Oily Way` v11 提供了另一组手工标签、宏和鼓音色。这两首直接读原有 Furnace 工程。另 39 首各生成一份可撤销的移植候选。没有把自动结果写回原曲、手调工程、旧批次或用户的编辑记录。
 
 ## 怎么听

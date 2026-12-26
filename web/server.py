@@ -76,6 +76,16 @@ class Handler(BaseHTTPRequestHandler):
         if not path.startswith("api/"):
             return self.send({"error": "Resource not found"}, code=404)
         api = path[4:]
+        if api == "instruments":
+            bank = ROOT / "instruments"
+            catalog = json.loads((bank / "index.json").read_bytes())
+            if "file" not in query:
+                return self.send(catalog)
+            selected = query["file"]
+            check(any(item["file"] == selected for item in catalog), "Unknown library instrument")
+            path = (bank / selected).resolve()
+            check(path.is_relative_to(bank.resolve()) and path.suffix == ".fui")
+            return self.send(*instrument("decode", path.read_bytes()))
         if api == "songs":
             return self.send([metadata(i) for i in list(SONGS)])
         if api == "selection":

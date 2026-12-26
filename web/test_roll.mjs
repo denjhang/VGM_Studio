@@ -1,6 +1,12 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {noteBar} from './roll.js'
+import {noteBar,slotAt} from './roll.js'
+
+test('track labels follow instrument changes, including backward seeks',()=>{
+  const notes=['brass','guitar','brass'].map((slot,i)=>({slot,baseStart:100+i*80}))
+  assert.equal(slotAt([],0),undefined)
+  assert.deepEqual([0,179,180,260,201].map(t=>slotAt(notes,t)),['brass','brass','guitar','brass','guitar'])
+})
 
 const vibrato={type:'vibrato',start:4410,end:48510,rateHz:6,depthCents:35}
 

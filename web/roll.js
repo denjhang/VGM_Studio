@@ -2,6 +2,16 @@ export const colors=['#78e3c1','#79b7ff','#b49bff','#ffb477','#fb859b','#e6d27d'
 export const $=s=>document.querySelector(s)
 export const clamp=(v,a,b)=>Math.max(a,Math.min(b,v))
 export const pitch=n=>n.midi??n.pitch??(25+n.kc-(n.kc>>2)+n.transpose)
+// The transport uses source samples. Hold the last instrument through release.
+export function slotAt(notes,sample){
+ let lo=0,hi=notes.length
+ while(lo<hi){
+   const mid=(lo+hi)>>>1
+   if(notes[mid].baseStart<=sample)lo=mid+1
+   else hi=mid
+ }
+ return notes[Math.max(0,lo-1)]?.slot
+}
 export const name=p=>['C','C♯','D','D♯','E','F','F♯','G','G♯','A','A♯','B'][(p%12+12)%12]+(Math.floor(p/12)-1)
 export const stamp=s=>{
  const ms=Math.floor(s/44.1), pad=n=>String(n).padStart(2,'0')
@@ -348,7 +358,7 @@ export class Roll{
          const n=b.n
          const fx=n.effects?.find(f=>pos(e)-n.baseStart>=f.start&&pos(e)-n.baseStart<=f.end)||n.effects?.[0]
          const detail=fx?effectText(fx,this.t.mode==='target'?s.tempo:1):n.kc!=null?'KC '+n.kc+'   KF '+n.kf+'   TL '+n.tl:'Drawn note'
-         tip.textContent=name(pitch(n))+' · Base pitch  '+n.slot+'\n'+n.baseStart+' – '+n.baseEnd+' samples\n'+detail
+         tip.textContent=name(pitch(n))+' · Base pitch · '+this.a.label(n.slot)+'\n'+n.baseStart+' – '+n.baseEnd+' samples\n'+detail
          tip.style.left=Math.min(window.innerWidth-260,e.clientX+12)+'px';tip.style.top=Math.min(window.innerHeight-94,e.clientY+12)+'px'
        }
        return

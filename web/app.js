@@ -1,6 +1,6 @@
-import {openInstrument,voiceEdits,instrumentName} from './instrument.js'
+import {openInstrument,voiceEdits,instrumentName,instrumentFilename} from './instrument.js'
 import {Transport,listen,volume,silence} from './audio.js'
-import {Roll,$,colors,pitch,name,stamp,clamp} from './roll.js'
+import {Roll,$,colors,pitch,name,stamp,clamp,slotAt} from './roll.js'
 import {arrangeDocks,composeDocks} from './dock.js'
 
 const paths={
@@ -45,8 +45,9 @@ function download(data,filename){
  setTimeout(()=>URL.revokeObjectURL(a.href),2000)
 }
 const codec={
+ onLibrary:file=>request('instruments'+(file?'?file='+encodeURIComponent(file):'')),
  onDecode:file=>request('decode',file),
- onEncode:async voice=>download(await request('encode',{voice},true),(instrumentName(voice.name)||'Instrument').replace(/[\\/:*?"<>|]/g,'_')+'.fui'),
+ onEncode:async voice=>download(await request('encode',{voice},true),instrumentFilename(voice)),
  onAudition:async (voice,midi=69)=>{t.pause();await listen(await request('audition',{voice,midi},true))}
 }
 let S={id:'01',ch:0,refBpm:120,selected:new Set(),busy:false},roll,t,composer
@@ -114,6 +115,7 @@ function updateCursor(){
    const p=t.position
    if(p===S.lastPosition&&t.mode===S.lastMode&&S.lastTempo===S.tempo)return
    S.lastPosition=p;S.lastMode=t.mode;S.lastTempo=S.tempo
+   updateTrackNames(p)
    if(t.src)roll.follow()
    roll.cursor()
    $('#clock').textContent=stamp(p/(t.mode==='target'?S.tempo:1))
@@ -123,17 +125,27 @@ function updateCursor(){
 function animate(){updateCursor();requestAnimationFrame(animate)}
 // Background WebViews may throttle animation frames. The playback clock remains Web Audio.
 setInterval(()=>{if(t.src)updateCursor()},180)
-function mainSlot(i){
- const count={}
- for(const n of S.view.channels[i].notes)count[n.slot]=(count[n.slot]||0)+1
- return Object.keys(count).sort((a,b)=>count[b]-count[a])[0]
+function mainSlot(i,p=t.position){
+ return slotAt(S.view.channels[i].notes,p)
+}
+function updateTrackNames(position){
+ // Keep the mixer controls and any open instrument draft intact during playback.
+ S.trackNames?.forEach((el,i)=>{
+   const slot=mainSlot(i,position)
+   if(slot===S.trackSlots[i])return
+   S.trackSlots[i]=slot
+   el.textContent=el.title=label(slot)
+ })
 }
 function drawTracks(){
  const el=$('#tracks')
+ const position=t.position
+ S.trackSlots=S.view.channels.map((_,i)=>mainSlot(i,position))
  el.innerHTML='<div class="row">Track / Patch<div class="spacer"></div>Mix</div>'+S.view.channels.map((c,i)=>{
-   const text=label(mainSlot(i))
-   return `<div class="row ${i===S.ch?'sel':''}" data-ch="${i}" style="--ch:${colors[i]}"><b>FM ${i+1}</b><span class="trackname" title="${esc(text)}">${esc(text)}</span>${['M','S'].map((m,j)=>`<button aria-label="FM${i+1} ${j?'Solo':'Mute'}" title="FM${i+1} ${j?'Solo':'Mute'}" aria-pressed="${!!((j?S.solo:S.mute)&1<<i)}" data-mix="${m}" class="${(j?S.solo:S.mute)&1<<i?'on'+m:''}">${m}</button>`).join('')}</div>`
+   const text=label(S.trackSlots[i])
+   return `<div class="row ${i===S.ch?'sel':''}" data-ch="${i}" style="--ch:${colors[i]}"><b>FM ${i+1}</b><span class="trackname" title="${esc(text)}">${esc(text)}</span>${['M','S'].map((m,j)=>`<button aria-label="FM${i+1} ${j?'Solo':'Mute'}" title="FM${i+1} ${j?'Solo':'Mute'}" aria-pressed="${!!((j?S.solo:S.mute)&1<<i)}" data-mix="${m}">${m}</button>`).join('')}</div>`
  }).join('')
+ S.trackNames=el.querySelectorAll('.trackname')
  el.onclick=e=>{
    const r=e.target.closest('[data-ch]')
    if(!r)return
@@ -151,7 +163,7 @@ function mix(){
  for(const b of document.querySelectorAll('[data-mix]')){
    const i=+b.parentElement.dataset.ch,m=b.dataset.mix
    const on=!!((m==='S'?S.solo:S.mute)&1<<i)
-   b.classList.toggle('on'+m,on);b.setAttribute('aria-pressed',on)
+   b.setAttribute('aria-pressed',on)
  }
  roll.paint()
 }
@@ -262,7 +274,7 @@ function add(start,end,midi){
  const slot=S.slot||Object.keys(S.view.voices)[0]
  commit([{op:'add',channel:S.ch+1,start,end,midi,slot}],'Add note')
 }
-roll=new Roll(S,t,{channel,select:choose,change,add,remove,audition})
+roll=new Roll(S,t,{channel,select:choose,change,add,remove,audition,label})
 arrangeDocks(roll)
 function readGrid(){
  const timing=S.timing
