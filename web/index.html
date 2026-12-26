@@ -1,60 +1,60 @@
 <!doctype html>
-<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>VGM Studio</title><link rel="icon" href="data:,">
 <link rel="stylesheet" href="/style.css"><link rel="stylesheet" href="/instrument.css"><link rel="stylesheet" href="/composer.css">
 <link rel="stylesheet" href="/logview.css"><link rel="stylesheet" href="/toolbox.css"></head>
 <body>
 <header class="top">
   <div class="brand"><svg viewBox="0 0 36 32" width="34" height="31"><path d="M2 12v8h5V7h5v19h5V3h5v20h5V10h5v8" fill="none" stroke="currentColor" stroke-width="3.5" /></svg>VGM<span>Studio</span></div>
-  <nav><button id="arrange" class="active" data-icon="tracks">移植工作台</button><button id="compose" data-icon="grid">原创编曲</button><button id="tools" data-icon="sliders">工具箱</button></nav>
+  <nav><button id="arrange" class="active" data-icon="tracks">Convert</button><button id="compose" data-icon="grid">Compose</button><button id="tools" data-icon="sliders">Tools</button></nav>
   <div class="spacer"></div>
-  <div class="group" id="revisions"><button id="undo" title="撤销 Ctrl+Z" data-icon="undo"></button><button id="redo" title="重做 Ctrl+Y" data-icon="redo"></button></div>
-  <button id="ai" data-icon="spark">AI 协作</button><button id="export" class="accent" data-icon="download">导出</button>
+  <div class="group" id="revisions"><button id="undo" title="Undo Ctrl+Z" data-icon="undo"></button><button id="redo" title="Redo Ctrl+Y" data-icon="redo"></button></div>
+  <button id="ai" data-icon="spark">AI Collaboration</button><button id="export" class="accent" data-icon="download">Export</button>
 </header>
 <main id="studio">
   <section class="transport">
-    <button id="songs" title="切换曲目"><div class="num" id="songId">31</div><div><strong id="title">Grass Maze</strong><small id="album">Spindizzy II &nbsp; / &nbsp; X68000</small></div><span data-icon="down"></span></button>
+    <button id="songs" title="Select song"><div class="num" id="songId">01</div><div><strong id="title">Arsys Logo</strong><small id="album">Spindizzy II &nbsp; / &nbsp; X68000</small></div><span data-icon="down"></span></button>
     <div class="controls group">
-      <button id="home" title="回到开头 Home" data-icon="prev"></button>
-      <button id="play" title="播放 / 暂停 Space" data-icon="play"></button>
-      <button id="stop" title="停止" data-icon="stop"></button>
-      <button id="loop" title="循环播放选区或原曲循环段 L" data-icon="loop"></button>
+      <button id="home" title="Return to start Home" data-icon="prev"></button>
+      <button id="play" title="Play / Pause Space" data-icon="play"></button>
+      <button id="stop" title="Stop" data-icon="stop"></button>
+      <button id="loop" title="Loop the selection or the song loop L" data-icon="loop"></button>
     </div>
     <div class="counter"><b id="clock">00:00.000</b><span id="duration"></span></div>
     <div class="seg" id="modes">
-      <button data-mode="source" title="原版 · A"><kbd>A</kbd> YM2151</button>
-      <button data-mode="target" title="工作版 · B" class="active"><kbd>B</kbd> YM2413</button>
-      <button data-mode="base" id="baseline" hidden title="编辑前的 YM2413 版本">初版</button>
+      <button data-mode="source" title="Original · A"><kbd>A</kbd> YM2151</button>
+      <button data-mode="target" title="Selected arrangement · B" class="active"><kbd>B</kbd> YM2413</button>
+      <label class="versionPick">Version<select id="version" aria-label="YM2413 Version" disabled></select></label>
     </div>
     <div class="spacer"></div>
-    <button id="tempo" title="检测速度与网格"><span id="bpm">—</span><small>BPM</small><small id="tempoMode"></small></button>
-    <label class="volume"><span data-icon="speaker"></span><input id="vol" aria-label="监听音量" type="range" min="0" max="100" value="68"></label>
+    <button id="tempo" title="Tempo and grid detection"><span id="bpm">—</span><small>BPM</small><small id="tempoMode"></small></button>
+    <label class="volume"><span data-icon="speaker"></span><input id="vol" aria-label="Monitor volume" type="range" min="0" max="100" value="68"></label>
   </section>
   <div class="workspace">
     <section class="arrangement">
-      <div class="laneTitle"><span data-icon="tracks"></span>声部编排 <small id="noteCount"></small><div class="spacer"></div>
-      <button id="clearMix" title="恢复所有通道" data-icon="speaker">全部</button><button id="clearRange" hidden>清除选区</button></div>
+      <div class="laneTitle"><span data-icon="tracks"></span>Arrangement <small id="noteCount"></small><div class="spacer"></div>
+      <button id="clearMix" title="Reset all channels" data-icon="speaker">All</button><button id="clearRange" hidden>Clear selection</button></div>
       <div class="strips">
         <div id="tracks"></div>
         <div id="overview"><canvas id="map"></canvas><div class="head"></div><div id="region"></div></div>
       </div>
     </section>
     <section class="piano">
-      <div class="laneTitle"><span data-icon="keys"></span><span>钢琴卷帘</span><small id="pianoTitle"></small>
+      <div class="laneTitle"><span data-icon="keys"></span><span>Piano Roll</span><small id="pianoTitle"></small>
         <div class="spacer"></div>
-        <div class="seg mini"><button class="active" id="selectTool" data-icon="mouse" title="选择和拖动音符，双击空白添加"></button><button id="drawTool" data-icon="pen" title="点击添加，右键删除"></button></div>
-        <select id="snap" aria-label="网格与吸附" title="编辑吸附精度，仅在主动编辑时使用"><option value="auto" selected>自动</option><option value="0">自由</option><option value="4">1/4</option><option value="8">1/8</option><option value="12">1/8 T</option><option value="16">1/16</option><option value="24">1/16 T</option><option value="32">1/32</option><option value="48">1/32 T</option><option value="64">1/64</option></select>
-        <button id="quant" title="量化选定音符" data-icon="quant">量化</button>
-        <button id="minus" title="缩小" data-icon="minus"></button><button id="plus" title="放大" data-icon="plus"></button>
-        <button id="expand" title="放大钢琴卷帘" data-icon="expand"></button>
+        <div class="seg mini"><button class="active" id="selectTool" data-icon="mouse" title="Select and drag notes, double-click to add"></button><button id="drawTool" data-icon="pen" title="Click to add, right-click to delete"></button></div>
+        <select id="snap" aria-label="Grid and snap" title="Snap resolution for manual edits"><option value="auto" selected>Auto</option><option value="0">Free</option><option value="4">1/4</option><option value="8">1/8</option><option value="12">1/8 T</option><option value="16">1/16</option><option value="24">1/16 T</option><option value="32">1/32</option><option value="48">1/32 T</option><option value="64">1/64</option></select>
+        <button id="quant" title="Quantize selected notes" data-icon="quant">Quantize</button>
+        <button id="minus" title="Zoom out" data-icon="minus"></button><button id="plus" title="Zoom in" data-icon="plus"></button>
+        <button id="expand" title="Expand piano roll" data-icon="expand"></button>
       </div>
       <div id="roll"><canvas id="keys"></canvas><div class="head"></div></div>
-      <input type="range" id="scroll" value="0" min="0" max="10000" aria-label="钢琴卷帘水平滚动">
+      <input type="range" id="scroll" value="0" min="0" max="10000" aria-label="Scroll piano roll horizontally">
     </section>
     <aside id="inspector"></aside>
   </div>
-  <footer><span class="light"></span><span id="status">正在加载项目…</span><div class="spacer"></div>
-    <button id="stats"></button><span id="sample"></span><button id="help" data-icon="keyboard">快捷键</button></footer>
+  <footer><span class="light"></span><span id="status">Loading project…</span><div class="spacer"></div>
+    <button id="stats"></button><span id="sample"></span><button id="help" data-icon="keyboard">Shortcuts</button></footer>
 </main>
 <main id="creation" hidden></main>
 <dialog id="popup"><div id="dialogContent"></div></dialog>

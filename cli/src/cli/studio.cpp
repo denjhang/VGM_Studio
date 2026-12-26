@@ -86,6 +86,12 @@ int main(int argc, char** argv) {
     try {
         if (a.size() == 5 && a[1] == "project") {
             Project(a[2], json::parse(Bytes(a[3])), fs::u8path(a[4]));
+        } else if (a.size() == 4 && a[1] == "preview") {
+            Document doc;
+            if (!Document::LoadJson(a[2], &doc, &error)) throw std::runtime_error(error);
+            auto music = EmitPreviewVgm(doc, &error);
+            Require(!music.empty(), error);
+            Write(fs::u8path(a[3]), music);
         } else if (a.size() == 4 && a[1] == "encode") {
             const auto j = json::parse(Bytes(a[2]));
             const auto v = ReadVoice(j, 0, true);

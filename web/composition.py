@@ -24,9 +24,9 @@ def systems():
 
 def channels(ids):
     by_id = {s["id"]: s for s in systems()["systems"]}
-    check(1 <= len(ids) <= 16 and all(i in by_id for i in ids), "芯片配置不受支持")
+    check(1 <= len(ids) <= 16 and all(i in by_id for i in ids), "Unsupported chip configuration")
     c = [(i, j) for i in ids for j in range(len(by_id[i]["channels"]))]
-    check(len(c) <= 128, "最多支持 128 通道")
+    check(len(c) <= 128, "Maximum 128 channels")
     return c
 
 
@@ -57,7 +57,7 @@ def compile_music(obj):
         if obj.get("sample"):
             config["sampleFormat"] = integer(obj.get("sampleFormat", -1), -1, 16)
             sample = base64.b64decode(obj["sample"], validate=True)
-            check(sample[:4] == b"RIFF" and sample[8:12] == b"WAVE" and len(sample) <= 8*1024*1024, "需要 8 MB 内的 WAV")
+            check(sample[:4] == b"RIFF" and sample[8:12] == b"WAVE" and len(sample) <= 8*1024*1024, "Expected WAV up to 8 MB")
             (d / "sample.wav").write_bytes(sample)
             config["samples"].append(str(d / "sample.wav"))
         mapping = {}
@@ -70,12 +70,12 @@ def compile_music(obj):
             if ch in obj.get("mute", []):
                 continue
             config["notes"].append(dict(n, instrument=mapping.get(ch, -1)))
-        check(config["notes"], "请先在未静音声部添加音符")
+        check(config["notes"], "Add a note to an unmuted channel first")
         (d/"song.json").write_bytes(pack(config))
         p = subprocess.run([HOST, "project", d/"song.json", d/"out.wav", d/"out.vgm", d/"out.fur"],
                            cwd=ROOT, env=ENV, capture_output=True, timeout=90,
                            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
-        check(p.returncode == 0, p.stderr.decode("utf8", "replace")[-500:] or "Furnace 渲染失败")
+        check(p.returncode == 0, p.stderr.decode("utf8", "replace")[-500:] or "Furnace Render failed")
         info = dict(json.loads(p.stdout.splitlines()[-1]), key=key)
         folder.mkdir(parents=True, exist_ok=True)
         for ext in ("wav", "vgm", "fur"):
@@ -90,7 +90,7 @@ def draft():
 
 def request(action, query, body):
     BASE.mkdir(parents=True, exist_ok=True)
-    check(HOST.is_file(), "请先构建 Furnace 原生引擎")
+    check(HOST.is_file(), "Build the Furnace native engine first")
     if action == "systems":
         return systems(), "application/json"
     if action == "draft":
@@ -99,7 +99,7 @@ def request(action, query, body):
             if body:
                 data = json.loads(body)
                 if data["revision"] != item["revision"]:
-                    raise Conflict("原创项目已更新，请先重新载入")
+                    raise Conflict("Composition changed. Reload first.")
                 song = data["project"]
                 channels(song["systems"])
                 integer(song["length"], 1, 256)
@@ -131,4 +131,4 @@ def request(action, query, body):
         ext = query["ext"]
         check(ext in ("wav", "vgm", "fur"))
         return (BASE/key/f"out.{ext}").read_bytes(), ("audio/wav" if ext == "wav" else "application/octet-stream")
-    raise ValueError("未知编曲操作")
+    raise ValueError("Unknown composition operation")

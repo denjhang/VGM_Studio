@@ -1,13 +1,13 @@
-/* Local to the native dialog so it can be embedded independently of the timeline. */
+/* A non-modal dock in the same grid cell as the inspector. */
 dialog.ie-dialog {
   --ie-bg:#111418; --ie-surface:#1b1e24; --ie-line:#343941; --ie-muted:#a2aab8; --ie-accent:#c0f66a;
-  width:min(1090px,96vw); max-width:96vw; height:min(698px,95dvh); max-height:95dvh;
-  margin:auto; padding:0; color:#e8ebf0; background:#171a1f; border:1px solid #454b54;
-  box-shadow:0 25px 120px #000a; border-radius:13px; overflow:hidden; text-align:left;
+  grid-area:1/2/3/3;position:relative;inset:auto;width:100%;max-width:none;min-width:0;min-height:0;height:100%;max-height:none;
+  margin:0; padding:0; color:#e8ebf0; background:#171a1f; border:1px solid #454b54;
+  container-type:inline-size;border-radius:6px;overflow:hidden;text-align:left;
   font:13px/1.45 "Segoe UI","Microsoft YaHei",sans-serif; color-scheme:dark;
 }
 .ie-dialog[open] {display:flex; flex-direction:column}
-.ie-dialog::backdrop {background:#06070ac4;backdrop-filter:blur(3px)}
+#creation .ie-dialog {grid-row:2/4}
 .ie-dialog * {box-sizing:border-box; scrollbar-color:#464d58 transparent; scrollbar-width:thin}
 .ie-dialog :is(button,select,input,textarea) {
   font:inherit; letter-spacing:normal; color:inherit; margin:0; border-radius:5px; box-shadow:none;
@@ -143,3 +143,89 @@ dialog.ie-dialog {
   .ie-dialog .ie-name {min-width:145px}
   .ie-dialog .ie-params {grid-template-columns:1fr}
 }
+
+/* Furnace Alternate. Globals in three columns, OP1/2 over OP3/4. */
+dialog.ie-dialog{font-size:12px;--ie-line:#36414d}
+.ie-dialog :is(.ie-header,.ie-headrow,.ie-tabs,.ie-bottom,.ie-play,.ie-tags,.ie-row){gap:5px;padding:4px 7px}
+.ie-dialog .ie-header{background:#232931;padding-block:3px;border-bottom:1px solid var(--ie-line)}
+.ie-header strong{font-size:13px}
+.ie-dialog :is(button,input,select),.ie-dialog .ie-header button,.ie-dialog button.ie-primary{height:25px;border-radius:3px;padding:0 6px}
+.ie-dialog .ie-chip{padding:1px;gap:2px}
+.ie-dialog .ie-chip button{font-size:11px;padding-inline:5px}
+.ie-dialog .ie-name{font:12px var(--mono);min-width:75px}
+.ie-dialog .ie-tabs{padding-block:0;gap:1px}
+.ie-dialog .ie-tabs button{height:27px;padding:0 7px}
+.ie-dialog .ie-tabs button[aria-pressed=true]{background:#2d363b}
+.ie-dialog .ie-page{padding:5px;scrollbar-gutter:stable}
+.ie-dialog .ie-bottom{flex-wrap:wrap}
+.ie-dialog .ie-play{padding:0;flex:1}
+.ie-dialog .ie-notice:empty{display:none}
+.ie-dialog .ie-notice:not(:empty){flex-basis:100%;order:3}
+.ie-dialog .ie-piano button{width:18px;height:28px;padding:0}
+.ie-dialog .ie-piano button.ie-black{height:17px}
+.ie-dialog .ie-tags{display:grid;grid-template-columns:1fr 1fr;margin:0;padding:6px 3px}
+.ie-dialog .ie-tags label{font:11px var(--mono)}
+.ie-dialog .ie-tags input{height:22px;font:11px var(--mono)}
+.ie-dialog .ie-macro{grid-template-columns:minmax(100px,26%) minmax(0,1fr);gap:5px}
+.ie-dialog .ie-nav button{font-size:11px;height:26px}
+.ie-dialog .ie-timing,.ie-dialog .ie-work .ie-row,.ie-dialog .ie-legend{gap:5px;flex-wrap:wrap;margin:5px 0}
+.ie-dialog .ie-timing input[type=number]{width:44px}
+.ie-dialog .ie-params{grid-template-columns:1fr 1fr;gap:3px}
+.ie-dialog .ie-params label{padding:3px}
+.ie-dialog .ie-params input[type=number]{width:56px}
+.fm-details,.fm-operators{display:grid;background:var(--ie-line);gap:1px;border:1px solid var(--ie-line)}
+.fm-details{grid-template-columns:repeat(3,minmax(0,1fr));font:12px var(--mono);margin-bottom:4px}
+.fm-details>div{display:flex;flex-direction:column;justify-content:center;gap:4px;background:#1d232b;padding:4px;min-width:0}
+.ie-dialog .fm-details label{font:12px var(--mono);justify-content:space-between}
+.ie-dialog .fm-details input[type=range]{min-width:25px;height:14px;background:#364455;border-radius:2px}
+.ie-dialog .fm-details select{font-size:11px;max-width:100%;height:20px;padding:0 2px}
+.ie-dialog .fm-details output{width:16px;color:#deedf5}
+.ie-dialog .fm-details .ie-alg{height:52px}
+.fm-checks,.fm-flags{display:flex;align-items:center;gap:6px}
+.fm-checks label,.fm-flags label,.fm-opname label{gap:3px}
+.fm-operators{grid-template-columns:repeat(2,minmax(0,1fr))}
+.fm-unit{--op:#73c6ee;min-width:0;padding:3px 4px 5px;background:#171b21;color:var(--op)}
+.fm-unit.carrier{--op:#ffbb78}
+.fm-opname,.fm-patch{display:flex;align-items:center;gap:5px;background:#20262f;padding:2px 4px;margin-bottom:3px;font:600 12px var(--mono)}
+.fm-opname span{font:11px "Microsoft YaHei UI"}
+.ie-dialog .fm-opname label{color:inherit;font:inherit;gap:3px}
+.fm-opname label:last-child,.fm-patch button{margin-left:auto}
+.ie-dialog .fm-opname select{height:18px;padding:0;font-size:10px}
+.fm-group{display:grid;grid-template-columns:auto minmax(65px,1fr) 24px;grid-template-rows:125px auto;gap:4px}
+.fm-rates,.fm-other,.fm-total,.fm-env,.fm-param.vert{display:flex;gap:2px;min-width:0;min-height:0}
+.fm-total,.fm-other,.fm-param.vert,.fm-env{flex-direction:column}
+.fm-other{justify-content:space-evenly}
+.fm-rates{gap:1px}.fm-param{font:11px var(--mono);text-align:center}
+.fm-param.vert{width:20px;flex:1;align-items:center}
+.fm-param.hor{display:grid;grid-template-columns:20px 1fr 21px;align-items:center;gap:1px}
+.ie-dialog .fm-group input[type=number]{height:18px;width:21px;padding:0;appearance:textfield;text-align:center;font:11px var(--mono);background:#10141a;border-radius:2px}
+.fm-group input::-webkit-inner-spin-button{display:none}
+.ie-dialog .fm-group input[type=range]{width:100%;height:14px;min-width:0;background:color-mix(in srgb,var(--op) 18%,#161b21);border-radius:2px}
+.ie-dialog .fm-group .vert input[type=range]{writing-mode:vertical-lr;width:18px;min-height:0;height:0;flex:1}
+.ie-dialog .fm-group .vert input[type=range]::-webkit-slider-thumb{height:7px;width:18px;border-radius:1px;background:var(--op)}
+.ie-dialog .fm-group .hor input[type=range]::-webkit-slider-thumb{height:14px;width:7px;border-radius:1px;background:var(--op)}
+.ie-dialog .fm-group .ie-check{font:10px var(--mono);gap:1px}
+.ie-dialog .fm-group input[type=checkbox]{width:11px;height:11px}
+.fm-flags{display:grid;grid-template-columns:repeat(2,1fr);gap:2px}
+.fm-env{grid-column:1/-1;background:#101419;border:1px solid #303945}
+.fm-env small{display:none}
+.fm-env [data-env]{height:clamp(84px,16cqw,148px);padding:7px}
+.env-plot{position:relative;height:100%}
+.env-plot path{vector-effect:non-scaling-stroke}
+.env-plot path:not([fill]){fill:none}
+.env-plot i{position:absolute;transform:translate(-50%,-50%);border-radius:50%;width:8px;height:8px;background:var(--curve);border:1.5px solid #101419}
+.env-plot i:first-of-type{background:#ffa65c}
+.fm-env svg,.fm-wave{width:100%;height:100%;display:block}.fm-wave{height:39px;background:#101419}
+.fm-patch{margin:4px 0 0;color:var(--ie-muted)}
+.ie-dialog .fm-group input:disabled{opacity:.78}
+@container(max-width:545px){
+  .fm-param.vert{width:17px}.ie-dialog .fm-group input[type=number]{width:17px}
+  .ie-dialog .ie-piano{display:none}.ie-dialog .ie-headrow{flex-wrap:wrap}.ie-dialog .ie-chip{width:100%}
+}
+@container(max-width:435px){
+  .fm-operators{grid-template-columns:1fr}
+  .ie-dialog .ie-bottom{gap:2px}.ie-dialog .ie-header{gap:2px}
+}
+.fm-total{grid-area:1/3;align-items:center}
+.fm-rates{grid-area:1/1}
+.fm-other{grid-area:1/2}

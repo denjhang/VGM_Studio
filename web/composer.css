@@ -1,5 +1,12 @@
-#creation{display:grid;grid-template-columns:1fr 285px;grid-template-rows:56px 38% 1fr 28px;gap:8px;padding:8px 12px 0;height:calc(100dvh - 54px);min-height:600px}
+#creation{display:grid;grid-template-columns:1fr 285px;grid-template-rows:56px clamp(140px,var(--upper,38%),100% - 295px) 1fr 28px;gap:8px;padding:8px 12px 0;height:calc(100dvh - 54px);min-height:600px}
 #creation .ctop{grid-column:1/3;display:flex;align-items:center;gap:12px;padding:0 10px}
+#creation:has(#composeSplit){grid-template-columns:minmax(0,1fr) var(--right,285px)}
+#composeSplit{grid-area:2/2/4/3}
+#composeRows{grid-area:3/1/4/2}
+#composeTracks{grid-area:2/1/3/2;justify-self:start;margin:39px 0 0 var(--trackWidth,252px);transform:translateX(-4px)}
+#crack .r .chan{flex:0 0 calc(var(--trackWidth,252px) * .4 - 9px)}
+#crack .r .voice{flex:0 0 calc(var(--trackWidth,252px) * .6 - 45px)}
+#carr{grid-area:2/1/3/2}#cnotes{grid-area:3/1/4/2}
 #creation .ctop input[type=number]{width:66px}#creation .ctop label{display:flex;gap:6px;align-items:center;color:var(--sub);font-size:12px}
 #creation .ctop button{border-color:#39414a}#creation .ctop .primary{padding:8px 14px}
 #cname{width:140px;font-weight:600;font-size:14px}

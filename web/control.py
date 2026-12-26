@@ -13,11 +13,12 @@ def main():
                                          "propose", "commit", "undo", "redo", "accept", "reject",
                                          "systems", "draft", "save-draft"])
     parser.add_argument("--id", help="song id, defaults to selection")
+    parser.add_argument("--version", type=int, help="musical version, defaults to the displayed version or current for --id")
     parser.add_argument("--channel", type=int)
     parser.add_argument("--slot")
     parser.add_argument("--range", type=int, nargs=2, metavar=("START", "END"))
     parser.add_argument("--revision", type=int)
-    parser.add_argument("--label", default="AI 调整")
+    parser.add_argument("--label", default="AI Edit")
     parser.add_argument("--port", type=int, default=8732)
     args = parser.parse_args()
 
@@ -35,19 +36,21 @@ def main():
     if cmd in ("systems", "draft"):
         return call("compose/"+cmd)
     if cmd in ("save-draft", "propose", "commit", "undo", "redo", "accept", "reject") and args.revision is None:
-        parser.error("写操作请用 --revision 指定刚读取的修订号")
+        parser.error("For writes use --revision with the last revision number")
     if cmd == "save-draft":
         return call("compose/draft", {"revision": args.revision, "project": json.load(sys.stdin)})
     selection = call("selection")
     sid = args.id or selection.get("id")
     if not sid:
-        parser.error("请先在浏览器中选择曲目，或传 --id 31")
+        parser.error("Select a song in the browser first or pass --id 31")
+    version = args.version if args.version is not None or args.id else selection.get("version")
+    params = {} if version is None else {"version": version}
     if cmd == "status":
         return call("status", id=sid)
     if cmd in ("propose", "commit", "undo", "redo", "accept", "reject"):
         ops = json.load(sys.stdin) if cmd in ("propose", "commit") else []
-        return call("action", {"revision": args.revision, "mode": cmd, "label": args.label, "ops": ops}, id=sid)
-    song = call("song", id=sid)
+        return call("action", {"revision": args.revision, "mode": cmd, "label": args.label, "ops": ops, **params}, id=sid)
+    song = call("song", id=sid, **params)
     view = song.pop("view")
     voices = view["voices"]
     if cmd == "summary":
@@ -60,7 +63,7 @@ def main():
     if cmd == "notes":
         channel = args.channel or (selection.get("channel", 1) if selection.get("id") == sid else 1)
         if not 1 <= channel <= 9:
-            parser.error("通道范围为 1 到 9")
+            parser.error("Channel range 1 to 9")
         notes = view["channels"][channel-1]["notes"]
         song["notes"] = {f"{channel}:{n['index']}": n for n in notes if
                          (not args.slot or n["slot"] == args.slot) and
@@ -75,4 +78,4 @@ if __name__ == "__main__":
     except urllib.error.HTTPError as e:
         sys.exit(e.read().decode("utf-8", "replace"))
     except urllib.error.URLError as e:
-        sys.exit(f"本地工作台连接失败，请运行 VGM Studio.cmd。{e.reason}")
+        sys.exit(f"Local studio unavailable. Run VGM Studio.cmd. {e.reason}")

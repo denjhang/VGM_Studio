@@ -8,10 +8,10 @@ export const stamp=s=>{
  return pad(Math.floor(ms/60000))+':'+pad(Math.floor(ms/1000)%60)+'.'+String(ms%1000).padStart(3,'0')
 }
 const left=60, top=22
-const fxNames={vibrato:'颤音',slide:'滑音',bend:'弯音',pitch:'音高'}
+const fxNames={vibrato:'Vibrato',slide:'Slide',bend:'Bend',pitch:'Pitch'}
 const fxColors={vibrato:'#78e3c1',slide:'#ffbc80',bend:'#fb91ad',pitch:'#b49bff'}
 function effectText(f,tempo){
- const title=fxNames[f.type]||'音高'
+ const title=fxNames[f.type]||'Pitch'
  if(f.type==='vibrato')return title+'  '+Number((f.rateHz*tempo).toFixed(2))+' Hz  ±'+Math.round(f.depthCents)+'¢'
  const delta=Math.round(f.type==='bend'?f.deltaCents:f.targetCents??f.deltaCents)
  return delta?title+(f.type==='slide'?' → ':'  ')+(delta>0?'+':'')+delta+'¢':title
@@ -99,7 +99,7 @@ export class Roll{
  }
  get fxHeight(){
    const h=this.keys.clientHeight-top
-   return h>=90&&this.notes.some(n=>n.curve?.length||n.effects?.length)?clamp(Math.round(h*.27),36,60):0
+   return h>=90&&this.notes.some(n=>n.curve?.length||n.effects?.length)?clamp(this.fxSize??Math.min(60,Math.round(h*.27)),32,h-58):0
  }
  get rows(){
    const h=this.keys.clientHeight-top-this.fxHeight
@@ -181,6 +181,8 @@ export class Roll{
      this.lastRows=rows
    }
    this.lane=row;this.bottom=bottom
+   const handle=$('#fxSplit')
+   if(handle){handle.hidden=bottom===h;handle.style.top=bottom+'px'}
    rect(0,0,w,top,'#181b21')
    rect(0,bottom,w,h-bottom,'#11151b')
    for(let i=0;i<rows;i++){
@@ -229,7 +231,7 @@ export class Roll{
        rect(toX-2,toY-2,4,4,fxColors.slide)
      }
      if(labelWidth>32&&row>=10){
-       const effect=n.effects?.[0],tag=labelWidth>78&&effect?'  '+(fxNames[effect.type]||'音高'):''
+       const effect=n.effects?.[0],tag=labelWidth>78&&effect?'  '+(fxNames[effect.type]||'Pitch'):''
        text(x+4,y+row/2,name(pitch(n))+tag,'#152029')
      }
      this.boxes.push({x,y,len,n})
@@ -243,7 +245,7 @@ export class Roll{
    for(const {n} of notes)for(const [,cents] of n.curve||[])max=Math.max(max,Math.abs(cents))
    const depth=Math.ceil(max/25)*25,scaleY=(h-mid-3)/depth
    rect(0,y,w,1,'#46505c');rect(0,y+1,left-2,h-y-1,'#202630')
-   text(7,y+10,'音高 FX',color);text(7,mid,'±'+depth+'¢','#abb7c5')
+   text(7,y+10,'Pitch FX',color);text(7,mid,'±'+depth+'¢','#abb7c5')
    rect(left,Math.floor(mid),w-left,1,'#3c4755')
    g.save();g.beginPath();g.rect(left,y+1,w-left,h-y-1);g.clip()
    for(const {n,x,len,scale,stretch} of notes){
@@ -311,12 +313,12 @@ export class Roll{
    const tone=e=>this.high-Math.floor((e.offsetY-top)/this.lane)
    const hit=e=>e.offsetX>=left&&this.boxes?.find(b=>e.offsetX>=b.x&&e.offsetX<=b.x+b.len&&e.offsetY>=b.y&&(b.fx||e.offsetY<b.y+this.lane))
    const add=e=>{
-     if(e.offsetY>=this.bottom)return
+     if(s.comparison||e.offsetY>=this.bottom)return
      const start=clamp(this.snap(pos(e)),0,this.t.total-1),midi=tone(e)
      this.a.add(start,clamp(this.snap(start+this.step),start+1,this.t.total),midi)
    }
    el.ondblclick=e=>{if(!this.drawMode&&!hit(e)&&e.offsetX>=left&&e.offsetY>top)add(e)}
-   el.oncontextmenu=e=>{e.preventDefault();const b=hit(e);if(b&&!b.fx){this.a.select(b.n,false);this.a.remove()}}
+   el.oncontextmenu=e=>{e.preventDefault();const b=hit(e);if(!s.comparison&&b&&!b.fx){this.a.select(b.n,false);this.a.remove()}}
    el.onwheel=e=>{
      e.preventDefault()
      if(e.ctrlKey)this.zoom(e.deltaY>0?1.3:1/1.3)
@@ -332,7 +334,7 @@ export class Roll{
      const b=hit(e)
      if(!b){if(this.drawMode)add(e);else this.a.select(null,false);return}
      this.a.select(b.n,e.shiftKey||e.ctrlKey)
-     if(b.fx||e.ctrlKey||e.shiftKey)return
+     if(s.comparison||b.fx||e.ctrlKey||e.shiftKey)return
      el.setPointerCapture(e.pointerId)
      this.drag={x:e.offsetX,y:e.offsetY,resize:b.len>6&&b.x+b.len-e.offsetX<6,note:b.n,next:b.n}
    }
@@ -345,8 +347,8 @@ export class Roll{
        if(b){
          const n=b.n
          const fx=n.effects?.find(f=>pos(e)-n.baseStart>=f.start&&pos(e)-n.baseStart<=f.end)||n.effects?.[0]
-         const detail=fx?effectText(fx,this.t.mode==='target'?s.tempo:1):n.kc!=null?'KC '+n.kc+'   KF '+n.kf+'   TL '+n.tl:'手绘音符'
-         tip.textContent=name(pitch(n))+' · 基准音高  '+n.slot+'\n'+n.baseStart+' – '+n.baseEnd+' samples\n'+detail
+         const detail=fx?effectText(fx,this.t.mode==='target'?s.tempo:1):n.kc!=null?'KC '+n.kc+'   KF '+n.kf+'   TL '+n.tl:'Drawn note'
+         tip.textContent=name(pitch(n))+' · Base pitch  '+n.slot+'\n'+n.baseStart+' – '+n.baseEnd+' samples\n'+detail
          tip.style.left=Math.min(window.innerWidth-260,e.clientX+12)+'px';tip.style.top=Math.min(window.innerHeight-94,e.clientY+12)+'px'
        }
        return

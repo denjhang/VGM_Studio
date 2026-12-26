@@ -33,19 +33,19 @@ def unpack(data, limit):
             with gzip.GzipFile(fileobj=io.BytesIO(data)) as stream:
                 data = stream.read(limit + 1)
         except (EOFError, OSError):
-            raise ValueError("压缩文件有误")
-    check(0 < len(data) <= limit, "文件解压后超过大小上限")
+            raise ValueError("Invalid archive")
+    check(0 < len(data) <= limit, "Unpacked file is too large")
     return data
 
 
 def ranges(items, total):
-    check(isinstance(items, list) and len(items) <= 256, "片段最多 256 个")
+    check(isinstance(items, list) and len(items) <= 256, "Maximum 256 clips")
     result = []
     for pair in items:
         check(isinstance(pair, list) and len(pair) == 2)
         start = integer(pair[0], 0, total-1)
         result.append([start, integer(pair[1], start+1, total)])
-    check(sum(b-a for a, b in result) <= MAX_LENGTH, "编排长度上限为 15 分钟")
+    check(sum(b-a for a, b in result) <= MAX_LENGTH, "Arrangement length limit 15 minutes")
     return result
 
 
@@ -56,10 +56,10 @@ def open_file(query, body):
     source = body
     if is_project:
         imported = json.loads(unpack(body, 108*1024*1024))
-        check(imported.get("format") == FORMAT, "工程类型不匹配")
+        check(imported.get("format") == FORMAT, "Project type mismatch")
         source = base64.b64decode(imported["original"], validate=True)
         name = str(imported["name"])[:220]
-        check(digest(source) == imported["sha256"], "工程源文件校验失败")
+        check(digest(source) == imported["sha256"], "Project source verification failed")
     raw = unpack(source, MAX_SOURCE)
     key = digest(source)
     folder = STORE / key
@@ -87,10 +87,10 @@ def request(action, query, body):
     if action == "open":
         return open_file(query, body)
     key = query.get("id", "")
-    check(re.fullmatch("[0-9a-f]{64}", key), "无效的音源 ID")
+    check(re.fullmatch("[0-9a-f]{64}", key), "Invalid audio source ID")
     folder = STORE / key
     trace = folder/"trace.json"
-    check(trace.is_file(), "请重新导入音源")
+    check(trace.is_file(), "Reimport the source file")
     if action in ("play", "wav"):
         audio = folder/"render.wav"
         with LOCK:

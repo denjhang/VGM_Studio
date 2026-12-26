@@ -7,11 +7,11 @@ from urllib.parse import parse_qs, urlsplit
 from project import (ROOT, SONGS, CACHE, HOST, import_music, Conflict, action, build,
                      bundle, check, cli, current, gzip, history, integer, json, metadata,
                      pack, read_gz, render, run, snapshot, source_zip, status, tempfile,
-                     Path, subprocess, validate_voice)
+                     Path, subprocess, validate_voice, version_file)
 
 STATIC = {"index.html", "style.css", "app.js", "instrument.css", "instrument.js",
           "roll.js", "audio.js", "composer.js", "composer.css", "logview.js", "logview.css",
-          "toolbox.js", "toolbox.css", "catalog.js"}
+          "toolbox.js", "toolbox.css", "catalog.js", "dock.js"}
 selection = {}
 TYPES = {".html": "text/html; charset=utf-8", ".css": "text/css", ".js": "text/javascript"}
 
@@ -21,7 +21,7 @@ def instrument(path, data):
         d = Path(tmp).relative_to(ROOT)
         fui, code, wav = d / "ins.fui", d / "voice.json", d / "note.wav"
         if path == "decode":
-            check(8 <= len(data) <= 262144, "音色文件大小不合法")
+            check(8 <= len(data) <= 262144, "Invalid instrument file size")
             fui.write_bytes(data)
             cli("decode", fui, code)
             return code.read_bytes(), "application/json"
@@ -74,7 +74,7 @@ class Handler(BaseHTTPRequestHandler):
             f = ROOT / "web" / path
             return self.send(f.read_bytes(), TYPES[f.suffix])
         if not path.startswith("api/"):
-            return self.send({"error": "未找到资源"}, code=404)
+            return self.send({"error": "Resource not found"}, code=404)
         api = path[4:]
         if api == "songs":
             return self.send([metadata(i) for i in list(SONGS)])
@@ -88,7 +88,7 @@ class Handler(BaseHTTPRequestHandler):
             if api in ("decode", "encode", "audition"):
                 return self.send(*instrument(api, body))
             if api == "import":
-                return self.send(import_music(body, query.get("name","导入曲目"), query.get("kind")=="zip"))
+                return self.send(import_music(body, query.get("name","Imported song"), query.get("kind")=="zip"))
         if api.startswith("tools/"):
             from toolbox import request
             return self.send(*request(api[6:], query, body))
@@ -99,20 +99,21 @@ class Handler(BaseHTTPRequestHandler):
             from composition import request
             return self.send(*request(api[8:], query, body))
         sid = query.get("id")
-        check(sid in SONGS, "未知曲目")
+        check(sid in SONGS, "Unknown song")
         if api == "action" and body:
             return self.send(action(sid, json.loads(body)))
         h = history(sid)
+        version = int(query["version"]) if "version" in query else None
         if "revision" in query and int(query["revision"]) != h["revision"]:
-            raise Conflict("工程已有新版本")
+            raise Conflict("Project revision changed")
         if api == "status":
             if body and len(body) <= 131072:
                 selection.update(json.loads(body))
             return self.send(status(sid, h))
         if api == "song":
-            return self.send(snapshot(sid, h))
+            return self.send(snapshot(sid, h, version))
         if api == "audio":
-            return self.send(render(sid, h, query["mode"], int(query.get("mask", "0"))), "audio/wav")
+            return self.send(render(sid, h, query["mode"], int(query.get("mask", "0")), version), "audio/wav")
         if api == "raw":
             doc = read_gz(source_zip(sid))
             ch = doc["channels"][integer(int(query["ch"]), 1, 8)-1]
@@ -122,10 +123,11 @@ class Handler(BaseHTTPRequestHandler):
             if kind == "json":
                 return self.send(source_zip(sid).read_bytes(), "application/gzip", name=sid+".song.json.gz")
             if kind == "project":
-                return self.send(bundle(sid, h), "application/zip", name=sid+".vgms.zip")
-            return self.send((build(sid, current(h))/"target.vgm").read_bytes(),
-                             "application/octet-stream", name=sid+"-YM2413.vgm")
-        return self.send({"error": "未知接口"}, code=404)
+                return self.send(bundle(sid, h, version), "application/zip", name=sid+".vgms.zip")
+            suffix = f"-v{version}" if version is not None else ""
+            return self.send(version_file(sid, h, version).read_bytes(),
+                             "application/octet-stream", name=sid+"-YM2413"+suffix+".vgm")
+        return self.send({"error": "Unknown endpoint"}, code=404)
 
     def do_GET(self):
         try:
@@ -135,7 +137,7 @@ class Handler(BaseHTTPRequestHandler):
         except Conflict as e:
             self.send({"error": str(e)}, code=409)
         except (KeyError, TypeError, ValueError, IndexError, OSError, subprocess.SubprocessError, StopIteration) as e:
-            self.send({"error": str(e) or "参数错误"}, code=400)
+            self.send({"error": str(e) or "Invalid parameter"}, code=400)
         except Exception as e:
             import traceback
             traceback.print_exc()

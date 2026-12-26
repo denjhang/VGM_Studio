@@ -107,10 +107,10 @@ void RenderLane(std::vector<Entry>& entries, Channel& channel, json& view, doubl
             (next->moved || e.moved || next->added || e.added)) {
             std::string message = "FM" + std::to_string(ch + 1) + " @ " +
                                   std::to_string(next->note.startSample);
-            Require(!e.added && !next->added, message + " 已有音符，请先腾出时间。");
-            Require(n.startSample < next->note.startSample, message + " 有两个同时起音的音符。");
+            Require(!e.added && !next->added, message + " already has a note in this range.");
+            Require(n.startSample < next->note.startSample, message + " has two simultaneous attacks.");
             Fit(n, n.startSample, next->note.startSample);
-            warnings.push_back(message + " 前一音符已缩短以避免重叠。");
+            warnings.push_back(message + " shortened the preceding note to avoid overlap.");
         }
         // A legato continuation has no independent note-off. Close a disconnected
         // key only if the user removed or separated the next block.
@@ -200,7 +200,7 @@ json Arrange(ConvertResult& result, const json& config) {
                 uint32_t start = StartOr(edit, "start", n.startSample, base.totalSamples);
                 uint32_t end = StartOr(edit, "end",
                     std::min(base.totalSamples, start + n.endSample - n.startSample), base.totalSamples);
-                Require(start < end, id + " 音符终点必须在起点之后。");
+                Require(start < end, id + " must end after its start.");
                 e.moved = n.startSample != start || n.endSample != end;
                 Fit(n, start, end);
             }

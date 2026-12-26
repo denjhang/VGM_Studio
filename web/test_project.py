@@ -19,6 +19,41 @@ class ProjectTests(unittest.TestCase):
         self.enterContext(patch.dict(p.SONGS))
         self.enterContext(patch.dict(p.LOCK))
 
+    def test_version_selection_and_branching(self):
+        edit = {"op":"gain", "channel":1, "steps":-2}
+        p.action("01", {"revision":0, "version":1, "ops":[edit]})
+        h = p.history("01")
+        old = p.snapshot("01", h, 1)
+        self.assertTrue(old["comparison"])
+        self.assertEqual(old["workingVersion"], 2)
+        self.assertFalse(old["undo"] or old["redo"])
+        self.assertNotEqual(p.version_file("01", h, 1).read_bytes(),
+                            p.version_file("01", h, 2).read_bytes())
+        with self.assertRaisesRegex(ValueError, "read-only"):
+            p.action("01", {"revision":1, "version":1, "ops":[edit]})
+        p.action("01", {"revision":1, "version":2, "mode":"undo"})
+        p.action("01", {"revision":2, "version":1, "ops":[edit]})
+        info, _ = p.select_version("01", p.history("01"))
+        self.assertEqual([v["number"] for v in info["versions"]], [3, 1])
+
+    def test_grass_maze_json_archive(self):
+        if 15 not in p.archives("31"):
+            self.skipTest("No local Grass Maze v15 archive")
+        h = p.history("31")
+        self.assertTrue(p.select_version("31", h, 15)[0]["archive"])
+        self.assertEqual(p.version_file("31", h, 15).read_bytes()[:4], b"Vgm ")
+
+    def test_arsys_brass_fui_mapping(self):
+        import arsys
+        if not (p.ALBUM / p.SONGS["31"].stem / "fui").exists():
+            self.skipTest("No local Furnace instrument collection")
+        s = p.apply("01", p.initial(), arsys.operations())
+        self.assertEqual(len(s["voices"]), 9)
+        for key, pair in s["voices"].items():
+            self.assertIn(arsys.ROLES[key][0], pair["source"]["name"])
+            self.assertEqual(pair["target"]["opllPreset"], 7)
+            self.assertFalse(pair["target"]["macros"][3]["val"])
+
     def test_review_and_conflicts(self):
         sid = "01"
         edit = {"op":"gain", "channel":1, "steps":-2}

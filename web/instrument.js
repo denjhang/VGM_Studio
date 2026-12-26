@@ -1,6 +1,6 @@
 // Furnace FM inspector. Keep imported data in Furnace order (OP1, OP3, OP2, OP4).
 const colors = ['#78ded0', '#91b5ff', '#d89afa', '#ffb078']
-const programs = ['自定义', 'Violin', 'Guitar', 'Piano', 'Flute', 'Clarinet', 'Oboe', 'Trumpet',
+const programs = ['Custom', 'Violin', 'Guitar', 'Piano', 'Flute', 'Clarinet', 'Oboe', 'Trumpet',
   'Organ', 'Horn', 'Synth', 'Harpsichord', 'Vibraphone', 'Synth Bass', 'Acoustic Bass', 'Electric Guitar']
 // YM2413 patch bank from FmVoice.cpp. Only used to inspect the ROM or copy it into slot zero.
 const rom = [null, '71611e17d0780017','13411a0dd8f72313','13019900f2d42123','11610e078d647027',
@@ -68,46 +68,64 @@ function algorithm(v, opm) {
   const boxes = nodes.map(([x,y],i) => `
     <rect x="${x-14}" y="${y-12}" width="28" height="24" rx="5" stroke="${colors[i]}" fill="${carriers[i]?colors[i]:'#191c21'}"/>
     <text x="${x}" y="${y+4}" fill="${carriers[i]?'#121518':colors[i]}" text-anchor="middle" font-weight="bold">${i+1}</text>`).join('')
-  return `<svg viewBox="0 0 208 92" aria-label="实心为载波"><g fill="none" stroke="#87909e" stroke-width="1.5">${lines}</g>${boxes}</svg>`
+  return `<svg viewBox="0 0 208 92" aria-label="Filled nodes are carriers"><g fill="none" stroke="#87909e" stroke-width="1.5">${lines}</g>${boxes}</svg>`
 }
 
-// Qualitative envelope display. The actual rates depend on key scaling and the chip clock.
-function envelope(op, opm, i, opl=false) {
-  const amp = 60 * (1 - op.tl / (opm ? 127 : i && !opl ? 15 : 63))
-  const max=opm?31:15, level=amp*(1-op.sl/15)
-  const a=8+55*(1-op.ar/max), d=a+10+42*(1-op.dr/max)
-  const y=op.ar ? 68-amp : 68, z=op.dr && op.ar ? 68-level : y
-  const sr=opm?op.d2r/31:(opl?op.sus:op.ssgEnv&8)?0:op.rr/15
-  const path=`M3 68Q${a/3} ${y} ${a} ${y}L${d} ${z}L147 ${z+sr*(68-z)}L${op.rr?195-43*(op.rr/15):197} ${op.rr?68:z+sr*(68-z)}`
-  return `<svg viewBox="0 0 200 73"><path d="M0 23H200M0 46H200M50 0V70M100 0V70M150 0V70" stroke="#30363d"/>
-    <path d="${path}V68H3Z" fill="${colors[i]}" opacity=".13"/><path d="${path}" fill="none" stroke="${colors[i]}" stroke-width="2"/></svg>`
+// Furnace drawFMEnv: normalized rates, not seconds. Key scaling and clock affect timing.
+export function envelope(op, opm, i, opl=false, globalSus=false) {
+  const max=opm?31:15, peak=op.tl/(opm?127:i&&!opl?15:63)
+  const level=peak+(1-peak)*op.sl/15
+  const attack=(1-op.ar/max)/2
+  const decay=attack+op.sl/30*(1-op.dr/max)
+  const d2r=opm?op.d2r:op.rr*2
+  const sustain=!d2r||(!opm&&(opl?op.sus:op.ssgEnv&8))
+  const end=sustain?1:decay+(15-op.sl)/30*(1-d2r/31)
+  const release=1-(!opm&&!opl&&globalSus?5:op.rr)/15
+  const points=[[0,1,'Key on']]
+  if(!op.ar)points.push([1,1,'Silent'])
+  else {
+    points.push([attack,peak,'Peak'])
+    if(!op.dr&&op.sl)points.push([1,peak,'Hold'])
+    else points.push([decay,level,'Sustain level'],[end,sustain?level:1,sustain?'Hold':'End'])
+  }
+  const path=points.map(([x,y],j)=>(j?'L':'M')+x*100+' '+y*100).join('')
+  const node=([x,y,label])=>`<i style="left:${x*100}%;top:${y*100}%" title="${label}"></i>`
+  return `<div class="env-plot" style="--curve:${colors[i]}">
+    <svg viewBox="0 0 100 100" preserveAspectRatio="none" role="img" aria-label="Operator ${i+1} envelope">
+      <path d="M0 25H100M0 50H100M0 75H100M25 0V100M50 0V100M75 0V100" stroke="#28313d"/>
+      <path d="M0 100V${peak*100}L${release*100} 100Z" fill="#ffa65c" fill-opacity=".13"/>
+      <path d="M0 ${peak*100}L${release*100} 100" stroke="#d99664" stroke-dasharray="4 3"/>
+      ${points.length===4?`<path d="M100 ${level*100}H${decay*100}V100" stroke="#8e99ae" stroke-dasharray="3 3"/>`:''}
+      <path d="${path}V100H0Z" fill="var(--curve)" fill-opacity=".12"/>
+      <path d="${path}" stroke="var(--curve)" stroke-width="2" stroke-linejoin="round"/>
+    </svg>${node([release,1,'Release'])}${points.map(node).join('')}</div>`
 }
 
 // key, label, maximum, macro index in FuiVoice::opMacros, tooltip
 function fields(v, i=0) {
   const opm=v.type===33||v.type===1
-  return [['tl','TL',opm?127:i && v.type===13?15:63,6,'总衰减量'],['ar','AR',opm?31:15,1,'起音速率'],
-    ['dr','DR',opm?31:15,2,'衰减速率'],['sl','SL',15,5,'延音电平'],['rr','RR',15,4,'释放速率'],
-    ...(opm ? [['d2r','D2R',31,10,'第二衰减速率'],['rs','RS',3,8,'速率缩放']] : [['ksl','KSL',3,15,'键位电平缩放']]),
-    ['mult','MUL',15,3,'倍频'],...(opm?[['dt','DT1',7,9,'微调，3 为中心'],
-      v.type===1?['ssgEnv','SSG',15,11,'SSG-EG，8–15 开启']:['dt2','DT2',3,7,'粗调']]:[]),
-    ['am','AM',1,0,'振幅调制'],...(!opm ? [['vib','VIB',1,17,'颤音'],['ksr','KSR',1,19,'键位速率缩放'],
-      ...(v.type===14?[['sus','SUS',1,16,'保持延音'],['ws','WS',7,18,'波形']]:[['ssgEnv','EGS',1,14,'保持延音']])] : [])]
+  return [['tl','TL',opm?127:i && v.type===13?15:63,6,'Total level (attenuation)'],['ar','AR',opm?31:15,1,'Attack rate'],
+    ['dr','DR',opm?31:15,2,'Decay rate'],['sl','SL',15,5,'Sustain level'],['rr','RR',15,4,'Release rate'],
+    ...(opm ? [['d2r','D2R',31,10,'Second decay rate'],['rs','RS',3,8,'Rate scaling']] : [['ksl','KSL',3,15,'Key scale level']]),
+    ['mult','MUL',15,3,'Multiplier'],...(opm?[['dt','DT1',7,9,'Detune (center 3)'],
+      v.type===1?['ssgEnv','SSG',15,11,'SSG-EG, 8–15 enabled']:['dt2','DT2',3,7,'Coarse detune']]:[]),
+    ['am','AM',1,0,'Amplitude modulation'],...(!opm ? [['vib','VIB',1,17,'Vibrato'],['ksr','KSR',1,19,'Key scale rate'],
+      ...(v.type===14?[['sus','SUS',1,16,'Hold sustain'],['ws','WS',7,18,'Waveform']]:[['ssgEnv','EGS',1,14,'Hold sustain']])] : [])]
 }
 
 function groups(v, opm) {
   if(!fmTypes.includes(v.type)) return standardMacros(v)
-  const basic = [[0,'音量',0,opm?127:v.type===14?63:15], [1,'琶音',-120,120], [4,'音高',-2048,2047], [14,'相位重置',0,1]]
-  if (v.type===13) basic.splice(2,0,[3,'预设 Patch',0,15])
-  else basic.splice(2,0,[12,'声像',0,v.type===14?15:3])
-  if (v.type===33) basic.splice(2,0,[2,'噪音频率',0,32])
-  const fm = v.type===14 ? [[8,'算法',0,4],[9,'反馈',0,7]]
-    : v.type===1 ? [[8,'算法',0,7],[9,'反馈',0,7],[10,'PMS',0,7],[11,'AMS',0,3],[7,'LFO 速度',0,8],[15,'算子掩码',0,15]]
-    : opm ? [[8,'算法',0,7],[9,'反馈',0,7],[10,'PMS',0,7],[11,'AMS',0,3],[5,'AM 深度',0,127],
-    [6,'PM 深度',0,127],[7,'LFO 速度',0,255],[3,'LFO 波形',0,3],[15,'算子掩码',0,15]]
-    : [[8,'延音 SUS',0,1],[9,'反馈',0,7],[10,'DC',0,1],[11,'DM',0,1]]
-  return [{label:'演奏宏', list:basic, data:v.macros}, {label:'FM 宏', list:fm, data:v.macros},
-    ...order(v).map((idx,i)=>({label:`OP${i+1} 宏`, data:v.opMacros[idx],
+  const basic = [[0,'Volume',0,opm?127:v.type===14?63:15], [1,'Arpeggio',-120,120], [4,'Pitch',-2048,2047], [14,'Phase reset',0,1]]
+  if (v.type===13) basic.splice(2,0,[3,'Preset Patch',0,15])
+  else basic.splice(2,0,[12,'Pan',0,v.type===14?15:3])
+  if (v.type===33) basic.splice(2,0,[2,'Noise frequency',0,32])
+  const fm = v.type===14 ? [[8,'Algorithm',0,4],[9,'Feedback',0,7]]
+    : v.type===1 ? [[8,'Algorithm',0,7],[9,'Feedback',0,7],[10,'PMS',0,7],[11,'AMS',0,3],[7,'LFO Rate',0,8],[15,'Operator mask',0,15]]
+    : opm ? [[8,'Algorithm',0,7],[9,'Feedback',0,7],[10,'PMS',0,7],[11,'AMS',0,3],[5,'AM Depth',0,127],
+    [6,'PM Depth',0,127],[7,'LFO Rate',0,255],[3,'LFO Waveform',0,3],[15,'Operator mask',0,15]]
+    : [[8,'Sustain SUS',0,1],[9,'Feedback',0,7],[10,'DC',0,1],[11,'DM',0,1]]
+  return [{label:'Performance macros', list:basic, data:v.macros}, {label:'FM Macros', list:fm, data:v.macros},
+    ...order(v).map((idx,i)=>({label:`OP${i+1} Macros`, data:v.opMacros[idx],
       list:fields(v,i).map(([,name,max,index,desc])=>[index,name+' · '+desc,0,max])}))]
 }
 
@@ -118,36 +136,36 @@ function standardMacros(v) {
     63:[19,24,26,32,55,58],64:[4],127:[23,28,29,30,39,43,50,59],255:[38,41,42,46,53,54,61,62,66,67],
     4095:[27],16383:[40]}
   const max=Number(Object.keys(maxima).find(n=>maxima[n].includes(t)))||15
-  const main=[[0,'音量',0,max],[1,'琶音',-120,120]]
+  const main=[[0,'Volume',0,max],[1,'Arpeggio',-120,120]]
   const duty={0:3,2:3,3:4095,5:1,6:31,7:255,9:3,10:1,12:7,16:7,17:255,20:255,21:255,22:255,
     23:1023,24:63,27:7,29:31,30:127,31:1,34:3,35:2,36:1,37:63,40:32767,43:31,44:1,47:255,
     52:2,54:7,55:3,58:3,59:7,62:65535,63:4095,64:3,65:1,66:65535}
-  if(t in duty) main.push([2,t===6||t===7?'噪声频率':t===0?'噪声模式':'占空比 / 噪声',[3,63,66].includes(t)?-duty[t]:0,duty[t]])
+  if(t in duty) main.push([2,t===6||t===7?'Noise frequency':t===0?'Noise mode':'Duty cycle / Noise',[3,63,66].includes(t)?-duty[t]:0,duty[t]])
   const wave={3:15,6:7,7:7,8:15,9:3,10:15,11:255,20:7,24:3,30:7,58:15,63:15,65:7,66:31}
-  if(t in wave || [2,4,5,12,15,16,17,18,22,25,29,31,48,60,61].includes(t)) main.push([3,'波形',0,wave[t]??255])
-  main.push([4,'音高',-2048,2047],[14,'相位重置',0,1])
-  if([0,2,24,35,37,38,55,60,64].includes(t)) main.push([12,'声像',0,3])
+  if(t in wave || [2,4,5,12,15,16,17,18,22,25,29,31,48,60,61].includes(t)) main.push([3,'Waveform',0,wave[t]??255])
+  main.push([4,'Pitch',-2048,2047],[14,'Phase reset',0,1])
+  if([0,2,24,35,37,38,55,60,64].includes(t)) main.push([12,'Pan',0,3])
   else if([4,28,40,41,50,59].includes(t)) {
     const right={4:16,28:7,40:16,41:7,50:3,59:63}[t]
-    main.push([12,'声像',t===59?-64:-right,right])
+    main.push([12,'Pan',t===59?-64:-right,right])
   } else if([5,9,16,22,23,25,27,29,30,31,39,42,44,45,53,54,56,57,58,61,62,66,67].includes(t)) {
     const wide=[27,29,30,39,53,54,58,61,62,66].includes(t)?max:t===67?127:15
-    main.push([12,'左声道',t===30?-127:0,wide],[13,'右声道',0,wide])
+    main.push([12,'Left',t===30?-127:0,wide],[13,'Right',0,wide])
   }
   const extra=[]
-  if(t===6||t===7)extra.push([6,'包络模式',0,15],[7,'自动包络分子',0,15],[8,'自动包络分母',0,15],
-    [15,'强制周期',0,t===6?4095:65535],[16,'包络周期',0,65535])
-  if(t===6)extra.push([17,'定时器效果',0,2],[18,'定时器偏移',-2048,2047],[19,'定时器分子',0,15],[10,'定时器分母',0,15],[11,'PWM 边界',0,15])
-  if(t===7)extra.push([5,'占空比',0,8],[9,'噪声 AND',0,255],[10,'噪声 OR',0,255])
-  if(t===15)extra.push([5,'调制深度',0,63],[6,'调制速度',0,4095],[7,'调制位置',0,127])
-  if(t===17)extra.push([5,'波表位置',0,252])
+  if(t===6||t===7)extra.push([6,'Envelope mode',0,15],[7,'Auto envelope numerator',0,15],[8,'Auto envelope denominator',0,15],
+    [15,'Forced period',0,t===6?4095:65535],[16,'Envelope period',0,65535])
+  if(t===6)extra.push([17,'Timer effect',0,2],[18,'Timer offset',-2048,2047],[19,'Timer numerator',0,15],[10,'Timer denominator',0,15],[11,'PWM Boundary',0,15])
+  if(t===7)extra.push([5,'Duty cycle',0,8],[9,'Noise AND',0,255],[10,'Noise OR',0,255])
+  if(t===15)extra.push([5,'Modulation depth',0,63],[6,'Modulation speed',0,4095],[7,'Modulation position',0,127])
+  if(t===17)extra.push([5,'Wavetable position',0,252])
   // Loaded instrument extensions remain editable without guessing a chip's inactive macros.
   v.macros.forEach((m,k)=>{
     if(m.val.length && ![...main,...extra].some(([id])=>id===k))
-      extra.push([k,'扩展 '+k,-32768,32767])
+      extra.push([k,'Extra '+k,-32768,32767])
   })
-  const tabs=[{label:'演奏宏', data:v.macros, list:main}]
-  if(extra.length)tabs.push({label:'扩展宏',data:v.macros,list:extra})
+  const tabs=[{label:'Performance macros', data:v.macros, list:main}]
+  if(extra.length)tabs.push({label:'Extra macros',data:v.macros,list:extra})
   return tabs
 }
 
@@ -170,15 +188,15 @@ function markerText(m) {
 function parseSequence(s,lo,hi,absolute=false) {
   const val=[]
   let loop=255,rel=255
-  for (const token of s.replace(/([|/])/g,' $1 ').split(/[\s,，]+/).filter(Boolean)) {
-    if(token==='|') { if(loop!==255) throw Error('只能有一个循环点'); loop=val.length }
-    else if(token==='/') { if(rel!==255) throw Error('只能有一个释放点'); rel=val.length }
+  for (const token of s.replace(/([|/])/g,' $1 ').split(/[\s,\uFF0C]+/).filter(Boolean)) {
+    if(token==='|') { if(loop!==255) throw Error('Only one loop point is allowed'); loop=val.length }
+    else if(token==='/') { if(rel!==255) throw Error('Only one release point is allowed'); rel=val.length }
     else if(absolute && /^@[+-]?\d+$/.test(token) && +token.slice(1)>=lo && +token.slice(1)<=hi) val.push(Number(token.slice(1))^0x40000000)
     else if(/^[+-]?\d+$/.test(token) && +token>=lo && +token<=hi) val.push(+token)
-    else throw Error(`请输入 ${lo} 至 ${hi} 的整数，可用 | 和 / 标记循环与释放`)
+    else throw Error(`Enter integers from ${lo} to ${hi} and use | and / to mark loop and release`)
   }
-  if(val.length>255) throw Error('序列最多 255 步')
-  if((loop!==255 && loop>=val.length)||(rel!==255 && rel>=val.length)) throw Error('标记后须有数值')
+  if(val.length>255) throw Error('Sequence limit 255 steps')
+  if((loop!==255 && loop>=val.length)||(rel!==255 && rel>=val.length)) throw Error('Markers must precede a value')
   return {val,loop,rel}
 }
 
@@ -197,22 +215,27 @@ function bars(m, lo, hi, mini=false) {
 
 function envParams(m,lo,hi) {
   const [a=lo,b=hi]=m.val, range=Math.min(65535,Math.abs(a-b)*256+255)
-  const config=[[0,'下限',lo,hi],[1,'上限',lo,hi]]
-  if(m.type===1) config.push([2,'起音速率',0,range],[3,'保持时长',0,255],[4,'衰减速率',0,range],
-     [5,'延音电平',Math.min(a,b),Math.max(a,b)],[6,'延音时间',0,255],[7,'延音衰减',0,range],[8,'释放速率',0,range])
-  else config.push([11,'速度',0,m.val[12]===2?32768:range>>1],[13,'相位',0,1023],[12,'波形'])
+  const config=[[0,'Minimum',lo,hi],[1,'Maximum',lo,hi]]
+  if(m.type===1) config.push([2,'Attack rate',0,range],[3,'Hold',0,255],[4,'Decay rate',0,range],
+     [5,'Sustain level',Math.min(a,b),Math.max(a,b)],[6,'Sustain time',0,255],[7,'Sustain decay',0,range],[8,'Release rate',0,range])
+  else config.push([11,'Rate',0,m.val[12]===2?32768:range>>1],[13,'Phase',0,1023],[12,'Waveform'])
   return config
 }
 
-export function openInstrument({slot,source,target,onApply,onAudition,onDecode,onEncode,tickRate=60,standalone=false}) {
+export function openInstrument({slot,source,target,onApply,onAudition,onDecode,onEncode,tickRate=60,standalone=false,initialSide,readOnly=false,onSide}) {
+  const dock=document.querySelector(standalone?'#creation':'.workspace')
+  const old=dock.querySelector('.ie-dialog[open]')
+  if(old&&!old.dismiss())return
   const original={source,target}
   let draft=structuredClone(original)
-  let side=target?'target':'source', pane=-1, idx=0, busy=false, octave=4, invalid=false
+  let side=source&&initialSide==='source'?'source':target?'target':'source', pane=-1, idx=0, busy=false, octave=4, invalid=false
   const undo=[], redo=[]
   const dialog=document.createElement('dialog')
   dialog.className='ie-dialog'
-  dialog.setAttribute('aria-label','Furnace 乐器编辑器')
-  document.body.append(dialog)
+  dialog.setAttribute('aria-label','Furnace Instrument Editor')
+  dock.append(dialog)
+  dialog.dataset.slot=slot
+  dialog.isDirty=()=>busy||dirty('target')||dirty('source')
   const $=selector=>dialog.querySelector(selector)
   const all=selector=>[...dialog.querySelectorAll(selector)]
   const voice=()=>draft[side]
@@ -236,8 +259,8 @@ export function openInstrument({slot,source,target,onApply,onAudition,onDecode,o
   function refresh() {
     $('[data-do=undo]').disabled=!undo.length
     $('[data-do=redo]').disabled=!redo.length
-    $('[data-do=apply]').disabled=invalid||!(dirty('target')||dirty('source'))
-    $('.ie-flag').textContent=dirty('target')||dirty('source')?'已修改':''
+    $('[data-do=apply]').disabled=readOnly||invalid||!(dirty('target')||dirty('source'))
+    $('.ie-flag').textContent=dirty('target')||dirty('source')?'Modified':''
   }
   function history(from,to) {
     if(!from.length || busy) return
@@ -245,7 +268,7 @@ export function openInstrument({slot,source,target,onApply,onAudition,onDecode,o
     draft=from.pop()
     render()
   }
-  async function run(task,label='处理中…') {
+  async function run(task,label='Working…') {
     if(busy || invalid) return
     busy=true
     dialog.inert=true
@@ -261,12 +284,22 @@ export function openInstrument({slot,source,target,onApply,onAudition,onDecode,o
     }
   }
   function close() {
-    if(!busy && (!(dirty('target')||dirty('source')) || confirm('放弃本次乐器修改？'))) dialog.close()
+    if(busy || (dialog.isDirty()&&!confirm('Discard instrument edits?')))return false
+    dialog.close()
+    return true
+  }
+  dialog.dismiss=close
+  dialog.selectChip=key=>{
+    if(!draft[key]||invalid||busy||side===key)return
+    side=key;pane=-1;render()
   }
   dialog.oncancel=e=>{e.preventDefault(); close()}
   dialog.onclose=()=>dialog.remove()
   dialog.onkeydown=e=>{
+    if(!standalone&&!e.ctrlKey&&!e.metaKey&&!/INPUT|TEXTAREA|SELECT/.test(e.target.tagName)
+        &&['a','b',' '].includes(e.key.toLowerCase()))return
     e.stopPropagation()
+    if(e.key==='Escape'){e.preventDefault();close();return}
     if((e.ctrlKey||e.metaKey) && !/INPUT|TEXTAREA/.test(e.target.tagName)) {
       if(e.key.toLowerCase()==='z') {
         e.preventDefault()
@@ -285,24 +318,24 @@ export function openInstrument({slot,source,target,onApply,onAudition,onDecode,o
     invalid=false
     dialog.innerHTML=`
       <div class="ie-header">
-        <strong>乐器编辑器</strong><code>${h(slot)}</code><span class="ie-flag"></span>
+        <strong>Instrument Editor</strong><code>${h(slot)}</code><span class="ie-flag"></span>
         <div class="ie-flex"></div>
-        <button data-do="undo" title="撤销 Ctrl+Z">↶ 撤销</button>
-        <button data-do="redo" title="重做 Ctrl+Y">↷ 重做</button>
-        <button data-do="reset">还原当前乐器</button>
-        <button class="ie-x" data-do="close" aria-label="关闭乐器编辑器">×</button>
+        <button data-do="undo" title="Undo Ctrl+Z">↶</button>
+        <button data-do="redo" title="Redo Ctrl+Y">↷</button>
+        <button data-do="reset">Reset</button>
+        <button class="ie-x" data-do="close" aria-label="Close instrument editor">×</button>
       </div>
       <div class="ie-headrow">
         <div class="ie-chip">
-          ${source?`<button data-side="source" aria-pressed="${side==='source'}">${standalone?'':'原版 · '}${chip(draft.source)}</button>`:''}
-          ${target?`<button data-side="target" aria-pressed="${side==='target'}">${standalone?'':'移植 · '}${chip(draft.target)}</button>`:''}
+          ${source?`<button data-side="source" aria-pressed="${side==='source'}">${standalone?'':'A · '}${chip(draft.source)}</button>`:''}
+          ${target?`<button data-side="target" aria-pressed="${side==='target'}">${standalone?'':'B · '}${chip(draft.target)}</button>`:''}
         </div>
-        <input class="ie-name" value="${h(v.name)}" aria-label="乐器名称" maxlength="240" placeholder="乐器名称">
+        <input class="ie-name" value="${h(v.name)}" aria-label="Instrument name" maxlength="240" placeholder="Instrument name">
         <input type="file" hidden accept=".fui">
-        <button data-do="open">导入 .fui</button><button data-do="save">导出 .fui</button>
+        <button data-do="open">Import .fui</button><button data-do="save">Export .fui</button>
       </div>
       <div class="ie-tabs">
-        ${fm?`<button data-pane="-1" aria-pressed="${pane===-1}">FM 参数</button>`:''}
+        ${fm?`<button data-pane="-1" aria-pressed="${pane===-1}">FM Parameters</button>`:''}
         ${list.map(({label,data,list:items},i)=>{
           const active=items.filter(([k])=>data[k]?.val.length).length
           return `<button data-pane="${i}" aria-pressed="${pane===i}">${label}${active?`<b>${active}</b>`:''}</button>`
@@ -311,11 +344,12 @@ export function openInstrument({slot,source,target,onApply,onAudition,onDecode,o
       <div class="ie-page"></div>
       <div class="ie-bottom">
         <div class="ie-play"></div><span class="ie-notice" role="status"></span>
-        <button data-do="close">取消</button><button class="ie-primary" data-do="apply">应用到工程</button>
+        <button data-do="close">Cancel</button><button class="ie-primary" data-do="apply">Apply</button>
       </div>`
     for(const button of all('[data-side]')) button.onclick=()=>{
       if(invalid) return
-      side=button.dataset.side;pane=-1;render()
+      dialog.selectChip(button.dataset.side)
+      onSide?.(side)
     }
     for(const button of all('[data-pane]')) button.onclick=()=>{
       if(invalid) return
@@ -339,33 +373,37 @@ export function openInstrument({slot,source,target,onApply,onAudition,onDecode,o
       file.value=''
       run(async()=>{
         const imported=await onDecode(f)
-        if(!standalone && imported.type!==v.type) throw Error('乐器类型不匹配，请切换到相应芯片再导入。')
-        if(!standalone && imported.type===13 && !programs[imported.opllPreset]) throw Error('当前移植仅支持 YM2413 旋律模式。')
+        if(!standalone && imported.type!==v.type) throw Error('Instrument type mismatch. Switch to the matching chip before importing.')
+        if(!standalone && imported.type===13 && !programs[imported.opllPreset]) throw Error('Conversion supports only YM2413 melodic mode.')
         change(()=>{draft[side]=imported;pane=-1;idx=0})
-      },'正在读取 .fui…')
+      },'Reading .fui…')
     }
     const actions={
       undo:()=>history(undo,redo), redo:()=>history(redo,undo),
       reset:()=>change(()=>{draft[side]=structuredClone(original[side]);pane=-1;idx=0}),
       close, open:()=>file.click(),
-      save:()=>run(()=>onEncode(v),'正在导出 .fui…'),
+      save:()=>run(()=>onEncode(v),'Exporting .fui…'),
       apply:()=>run(async()=>{
         const patch={}
         for(const key of ['source','target']) if(dirty(key))patch[key]=draft[key]
         if(onApply)await onApply(patch)
         else await onEncode(voice())
         dialog.close()
-      },'正在更新工作版本…')
+      },'Updating working version…')
     }
     for(const el of all('[data-do]')) el.onclick=actions[el.dataset.do]
-    if(!onApply)$('[data-do=apply]').textContent='保存 .fui 并关闭'
+    if(!onApply)$('[data-do=apply]').textContent='Save .fui and close'
     if(pane===-1) drawFm(v,opm,list)
     else drawMacro(list[pane],opm)
-    for(const field of all('input[type=number]'))field.oninput=()=>{
-      if(!invalid)$('[data-do=apply]').disabled=false
-    }
+    for(const field of all('input[type=number]'))field.addEventListener('input',()=>{
+      if(!readOnly&&!invalid)$('[data-do=apply]').disabled=false
+    })
     drawKeyboard()
     refresh()
+    if(readOnly){
+      for(const el of all('.ie-page input,.ie-page select,.ie-page textarea,.ie-name,[data-do=open],[data-do=reset],.ie-copy'))el.disabled=true
+      $('[data-do=apply]').textContent='Read-only'
+    }
   }
 
   function drawKeyboard() {
@@ -373,66 +411,76 @@ export function openInstrument({slot,source,target,onApply,onAudition,onDecode,o
     const names=['C','C♯','D','D♯','E','F','F♯','G','G♯','A','A♯','B']
     const el=$('.ie-play')
     el.innerHTML=`
-      <button data-down aria-label="降低试听八度"${locked(octave===0)}>−</button>
+      <button data-down aria-label="Octave down"${locked(octave===0)}>−</button>
       <code>OCT ${octave}</code>
-      <button data-up aria-label="升高试听八度"${locked(octave===8)}>+</button>
-      <div class="ie-piano">${names.map((n,i)=>`<button title="试听 ${n+octave}" aria-label="试听 ${n+octave}" class="${n.length===2?'ie-black':''}" data-note="${i}">${i?'':'C'+octave}</button>`).join('')}</div>
-      <button class="ie-audition" data-note="9">▶ 试听 A${octave}</button>`
+      <button data-up aria-label="Octave up"${locked(octave===8)}>+</button>
+      <div class="ie-piano">${names.map((n,i)=>`<button title="Audition ${n+octave}" aria-label="Audition ${n+octave}" class="${n.length===2?'ie-black':''}" data-note="${i}">${i?'':'C'+octave}</button>`).join('')}</div>
+      <button class="ie-audition" data-note="9">▶ Audition A${octave}</button>`
     $('[data-up]').onclick=()=>{octave++;drawKeyboard()}
     $('[data-down]').onclick=()=>{octave--;drawKeyboard()}
-    for(const button of all('[data-note]')) button.onclick=()=>run(()=>onAudition(voice(),12*(octave+1)+Number(button.dataset.note)),'合成中…')
+    for(const button of all('[data-note]')) button.onclick=()=>run(()=>onAudition(voice(),12*(octave+1)+Number(button.dataset.note)),'Synthesizing…')
   }
 
   function drawFm(v,opm,list) {
     const opll=v.type===13, opl=v.type===14, isRom=opll && !!rom[v.opllPreset]
     const display=isRom?readRom(v):v
-    const slider=(key,name,max,isLocked=false)=>`<label class="ie-knob">${name}<input type="range" data-fm="${key}" min="0" max="${max}" value="${display[key]}"${locked(isLocked)}><output>${display[key]}</output></label>`
-    const custom=flag('SUS',v.alg,'data-fm="alg"') + flag('DC',display.fms,'data-fm="fms"',isRom) + flag('DM',display.ams,'data-fm="ams"',isRom)
-    const patch=v.macros[3]
-    const tagsNow=tags(v.name)
+    // Furnace insTabFM.cpp, fmDetails + Alternate (fmLayout=4).
+    const slider=(key,name,max,lock=false)=>`<label class="fm-global">${name}<input type="range" data-fm="${key}" min="0" max="${max}" value="${display[key]}"${locked(lock)}><output>${display[key]}</output></label>`
+    const block=`<label>Block<select data-fm="block">${options(['Auto',1,2,3,4,5,6,7,8],v.block)}</select></label>`
+    const patch=v.macros[3], tagsNow=tags(v.name)
     const entry=(field,title,placeholder)=>`<label>${title}<input type="text" aria-label="${title}" data-tag="${field}" placeholder="${placeholder}" value="${h(tagsNow[field])}"></label>`
+    const attr=(index,key,name)=>`data-op="${index}" data-key="${key}" aria-label="OP${order(v).indexOf(index)+1} ${name}"`
+    const ops=order(v).map((index,i)=>{
+      const op=display.op[index], params=fields(v,i)
+      const controls=(keys,vertical)=>keys.map(key=>{
+        const field=params.find(x=>x[0]===key)
+        if(!field)return ''
+        const [,name,max,,desc]=field, disabled=isRom&&!(key==='tl'&&i===1)
+        const data=attr(index,key,name)
+        if(max===1)return flag(name,key==='ssgEnv'?op.ssgEnv&8:op[key],data,disabled)
+        return `<div class="fm-param ${vertical?'vert':'hor'}" title="${desc} · 0–${max}">
+          <span>${name}</span><input type="range" min="0" max="${max}" value="${op[key]}" ${data}${locked(disabled)}>
+          ${number(op[key],0,max,attr(index,key,name+' value'),disabled)}</div>`
+      }).join('')
+      const carrier=opm?!algEdges[v.alg&7].some(([from])=>from===i):i===1||opl&&(v.alg&1)
+      const half=opll&&(i===0?display.ams:display.fms)
+      const wave=Array.from({length:81},(_,x)=>{
+        const y=Math.sin(x*Math.PI/40)
+        return x+','+(18-15*(half?Math.max(0,y):y))
+      }).join(' ')
+      return `<section class="fm-unit ${carrier?'carrier':'modulator'}">
+        <div class="fm-opname">${opm?flag('OP'+(i+1),op.enable,attr(index,'enable','Enable')):'OP'+(i+1)}
+          <span>${carrier?'Carrier':'Modulator'}</span>
+          <label>KVS<select ${attr(index,'kvs','KVS')}>${options(['Off','On','Auto'],op.kvs)}</select></label>
+        </div>
+        <div class="fm-group">
+          <div class="fm-rates">${controls(['ar','dr','sl','d2r','rr'],true)}</div>
+          <div class="fm-other">${!opm?`<svg class="fm-wave" viewBox="0 0 80 36" preserveAspectRatio="none"><path d="M0 18H80" stroke="#485564"/><polyline points="${wave}" fill="none" stroke="currentColor" stroke-width="1.5"/></svg>`:''}
+            ${controls(opm?['mult','dt','dt2','rs','ssgEnv']:['mult','ksl','ws'],false)}
+            ${!opm?`<div class="fm-flags">${controls(['am','ksr','vib','ssgEnv','sus'],false)}</div>`:''}
+          </div>
+          <div class="fm-env"><small>Envelope</small><div data-env="${index}">${envelope(op,opm,i,opl,v.alg)}</div></div>
+          <div class="fm-total">${controls(['tl'],true)}${opm?controls(['am'],false):''}</div>
+        </div></section>`
+    }).join('')
     const page=$('.ie-page')
-    page.innerHTML=`
-      <div class="ie-top ${opm?'ie-four':''}">
-        <section class="ie-globals">
-          <div class="ie-caption">${chip(v)} · ${order(v).length} OP <span>全局参数</span></div>
-          ${opm ? `<div class="ie-controls">${slider('alg','算法',7)}${slider('fb','反馈',7)}${slider('fms','PMS',7)}${slider('ams','AMS',3)}</div>`:
-            opl ? `<div class="ie-row"><label>模式<select data-fm="ops"><option value="2">2 OP</option><option value="4" ${v.ops===4?'selected':''}>4 OP</option></select></label>
-             <label>Block <select data-fm="block">${options(['自动',0,1,2,3,4,5,6,7],v.block)}</select></label></div>
-             <div class="ie-row">${slider('alg','算法',v.ops===4?3:1)}${slider('fb','反馈',7)}</div>`:
-            `<div class="ie-row"><select aria-label="YM2413 预设" data-fm="opllPreset">${options(programs.map((s,i)=>pad(i)+'  '+s),v.opllPreset)}</select>
-             <button class="ie-copy"${locked(!isRom)}>复制到 00</button>
-             <label>Block <select data-fm="block">${options(['自动',0,1,2,3,4,5,6,7],v.block)}</select></label></div>
-             <div class="ie-row">${slider('fb','反馈',7,isRom)} ${custom}</div>`}
-        </section>
-        <section class="ie-routing"><div class="ie-caption">算法图 <span>实心为载波</span></div><div class="ie-alg">${algorithm(v,opm)}</div></section>
-        <section class="ie-active"><div class="ie-caption">已启用的宏 <span>${tickRate} Hz</span></div>
-          <div class="ie-used">${list.map(({list:items,data,label},i)=>items.map(([k,name,lo,hi],j)=>{
-            const m=data[k]
-            if(!m?.val.length) return ''
-            return `<button data-go="${i}:${j}"><span>${i>1?label.split(' ')[0]+' ':''}${name.split(' · ')[0]}</span>
-              ${m.type?`<code>${m.type===1?'ADSR':'LFO'}</code>`:bars(m,lo,hi,true)}
-              <code>${m.type?'':m.val.length+' 步'}</code></button>`
-          }).join('')).join('') || '<button data-go="0:0">＋ 添加演奏宏</button>'}</div>
-        </section>
+    page.innerHTML=`<div class="fm-details">
+      <div>${slider('fb','FB',7,isRom)}${opm?slider('fms','FMS',7):block}
+        ${isRom?`<label class="fm-global">VOL<input type="range" min="0" max="15" value="${v.op[1].tl}" ${attr(1,'tl','Volume')}><output>${v.op[1].tl}</output></label>`:''}</div>
+      <div>${opll?flag('SUS',v.alg,'data-fm="alg"')+`<div class="fm-checks">${flag('DC',display.fms,'data-fm="fms"',isRom)}${flag('DM',display.ams,'data-fm="ams"',isRom)}</div>`:
+        slider('alg','ALG',opm?7:v.ops===4?3:1)+(opm?slider('ams','AMS',3):`<select data-fm="ops"><option value="2">2 OP</option><option value="4" ${v.ops===4?'selected':''}>4 OP</option></select>`)}</div>
+      <div><div class="ie-alg">${algorithm(v,opm)}</div>${opll?`<select aria-label="YM2413 Preset" data-fm="opllPreset">${options(programs.map((s,i)=>pad(i)+'  '+s),v.opllPreset)}</select>`:''}</div>
       </div>
-      <div class="ie-caption">算子矩阵 <span>${!opll?'按 Furnace 的算子顺序显示':isRom?'ROM 音色 · 复制到 00 后编辑算子':'00 自定义音色 · 全芯片共用一个槽位'}</span></div>
-      <div class="ie-table"><table><thead><tr><th>OP</th>${fields(v).map(([,name,,,desc])=>`<th title="${desc}">${name}</th>`).join('')}<th title="音量灵敏度">KVS</th></tr></thead>
-        <tbody>${order(v).map((index,i)=>{
-          const op=display.op[index]
-          return `<tr style="--op:${colors[i]}"><td>${opm?`<input type="checkbox" data-op="${index}" data-key="enable" aria-label="启用 OP${i+1}"${checked(op.enable)}>`:''} OP${i+1}</td>
-            ${fields(v,i).map(([key,name,max,,desc])=>{
-              const attr=`data-op="${index}" data-key="${key}" aria-label="OP${i+1} ${name}" title="${desc} · 0–${max}"`
-              const lock=isRom && !(key==='tl' && i===1)
-              return `<td>${max===1?`<input type="checkbox" ${attr}${checked(key==='ssgEnv'?op.ssgEnv&8:op[key])}${locked(lock)}>`:number(op[key],0,max,attr,lock)}</td>`
-            }).join('')}
-            <td><select data-op="${index}" data-key="kvs" aria-label="OP${i+1} KVS">${options(['关','开','自动'],op.kvs)}</select></td></tr>`
-        }).join('')}</tbody>
-      </table></div>
-      <div class="ie-envs">${order(v).map((index,i)=>`<div style="--op:${colors[i]}"><span>OP${i+1} · 包络示意</span><div data-env="${index}">${envelope(display.op[index],opm,i,opl)}</div></div>`).join('')}</div>
-      ${opll?`<div class="ie-tags"><b>演奏标签</b>${entry('note','固定音高','跟随源音')}${entry('vol','音量 0–15','跟随 TL')}${entry('noteoff','关音','self 或步数')}${entry('link','联动','ch5ins3')}</div>
-       ${patch.val.length?`<button class="ie-tip" data-go="0:2">Patch 宏已启用，会在演奏中切换预设 · 查看 ${patch.type?'调制参数':patch.val.slice(0,8).join(' → ')} ↗</button>`:''}`:
-       !standalone && side==='source'?'<p class="ie-hint">调节源音色会改变工作版本的转换输入。原始 VGM 保持不变。</p>':''}`
+      <div class="fm-operators">${ops}</div>
+      ${opll?`<div class="fm-patch"><span>${isRom?'ROM · '+pad(v.opllPreset)+'  '+programs[v.opllPreset]:'00 · Custom patch'}</span><button class="ie-copy"${locked(!isRom)}>Copy to 00</button></div>
+        <div class="ie-tags">${entry('note','NOTE','Original') }${entry('vol','VOL','0–15')}${entry('noteoff','OFF','self')}${entry('link','LINK','ch5ins3')}</div>`:''}
+      <div class="ie-used">${list.map(({list:items,data,label},i)=>items.map(([k,name,lo,hi],j)=>{
+        const m=data[k]
+        if(!m?.val.length)return ''
+        return `<button data-go="${i}:${j}"><span>${i>1?label.split(' ')[0]+' ':''}${name.split(' · ')[0]}</span>
+         ${m.type?`<code>${m.type===1?'ADSR':'LFO'}</code>`:bars(m,lo,hi,true)}
+         <code>${m.type?'':m===patch?m.val.slice(0,8).join(' → '):m.val.length+' steps'}</code></button>`
+      }).join('')).join('')}</div>`
     for (const btn of all('[data-go]')) btn.onclick=()=>{
       if(invalid) return
       ;[pane,idx]=btn.dataset.go.split(':').map(Number)
@@ -450,17 +498,26 @@ export function openInstrument({slot,source,target,onApply,onAudition,onDecode,o
       el.onchange=()=>change(()=>{
         v[key]=el.type==='checkbox'?+el.checked:+el.value
         if(key==='ops')v.alg&=v.ops===4?3:1
-      },key==='opllPreset'||key==='ops')
+      },['opllPreset','ops','alg','fms','ams'].includes(key))
     }
     for (const el of all('[data-op]')) {
       const index=+el.dataset.op,key=el.dataset.key,op=v.op[index]
+      function preview(value){
+        for(const twin of all('[data-op="'+index+'"][data-key="'+key+'"]')){
+          if(twin!==el)twin.value=value
+          if(twin.nextElementSibling?.tagName==='OUTPUT')twin.nextElementSibling.value=value
+        }
+        const view=isRom?display:v
+        $('[data-env="'+index+'"]').innerHTML=envelope({...view.op[index],[key]:value},opm,order(v).indexOf(index),opl,v.alg)
+      }
+      if(el.type==='range'||el.type==='number')el.oninput=()=>preview(nVal(el))
       el.onchange=()=>change(()=>{
         if(key==='enable') op.enable=el.checked
         else if(key==='ssgEnv' && opll) op.ssgEnv=(op.ssgEnv&7)|(el.checked?8:0)
         else if(el.type==='checkbox') op[key]=+el.checked
         else {op[key]=el.type==='number'?nVal(el):+el.value; el.value=op[key]}
-        const view=isRom?readRom(v):v
-        $('[data-env="'+index+'"]').innerHTML=envelope(view.op[index],opm,order(v).indexOf(index),opl)
+        if(el.type==='number'||el.type==='range')preview(op[key])
+        else $('[data-env="'+index+'"]').innerHTML=envelope((isRom?readRom(v):v).op[index],opm,order(v).indexOf(index),opl,v.alg)
       },false)
     }
     const tagInputs=all('[data-tag]')
@@ -473,7 +530,7 @@ export function openInstrument({slot,source,target,onApply,onAudition,onDecode,o
         t.classList.toggle('ie-bad',!!bad)
         if(bad)invalid=true
       }
-      notice(invalid?'请检查演奏标签，例如 B2、15、self、ch5ins3。':'',invalid)
+      notice(invalid?'Check performance tags, e.g.  B2, 15, self, ch5ins3.':'',invalid)
       if(!invalid) {
         if(!el.dataset.editing)record()
         el.dataset.editing='1'
@@ -496,28 +553,28 @@ export function openInstrument({slot,source,target,onApply,onAudition,onDecode,o
         <code>${group.data[k]?.val.length?['●','ADSR','LFO'][group.data[k].type]:'–'}</code></button>`).join('')}</div>
       <div class="ie-work">
         <div class="ie-row"><strong>${name}</strong><code>${lo} … ${hi}</code><div class="ie-flex"></div>
-          <select aria-label="宏类型" class="ie-mode">${options(['序列','ADSR','LFO'],m.type)}</select>
-          <button class="ie-clear">清空宏</button></div>
+          <select aria-label="Macro type" class="ie-mode">${options(['Sequence','ADSR','LFO'],m.type)}</select>
+          <button class="ie-clear">Clear macro</button></div>
         <div class="ie-timing">
-          ${sequence?field('步数','length',m.val.length,0,255):''}
-          ${field('速度','speed',m.speed,1,255)}
-          ${field('延迟','delay',m.delay,0,255)}
-          ${sequence?marker('循环点','loop')+marker('释放点','rel'):''}
-          ${pane===0&&key===4?flag('累加音高',m.mode,'data-prop="mode"'):''}
-          ${pane<2&&sequence?flag('主动释放',m.activeRelease,'data-prop="activeRelease"'):''}
+          ${sequence?field('Length','length',m.val.length,0,255):''}
+          ${field('Rate','speed',m.speed,1,255)}
+          ${field('Delay','delay',m.delay,0,255)}
+          ${sequence?marker('Loop point','loop')+marker('Release point','rel'):''}
+          ${pane===0&&key===4?flag('Relative pitch',m.mode,'data-prop="mode"'):''}
+          ${pane<2&&sequence?flag('Instant release',m.activeRelease,'data-prop="activeRelease"'):''}
         </div>
         ${sequence?`
-          <div class="ie-graph"><div class="ie-bars"></div><span class="ie-empty">点击或拖动绘制序列</span></div>
-          <div class="ie-legend"><span class="ie-readout"></span><div class="ie-flex"></div>${absolute?'<span>@ 固定音高</span>':''}
-            <span style="color:#ffb078">| 循环</span> <span style="color:#d89afa">/ 释放</span> −1 关闭 · 从 0 计数</div>
-          <textarea class="ie-mml" aria-label="宏序列" rows="2" spellcheck="false" placeholder="用空格分隔数值，| 表示循环点，/ 表示释放点">${h(markerText(m))}</textarea>
-          <div class="ie-row"><button data-shift="-1">← 左移</button><button data-shift="1">右移 →</button>
-           <button class="ie-reverse">反转</button><button class="ie-duplicate">重复一次</button>
-           <div class="ie-flex"></div><span class="ie-step-ms">每步 ${(1000*m.speed/tickRate).toFixed(2)} ms</span></div>`:
+          <div class="ie-graph"><div class="ie-bars"></div><span class="ie-empty">Click or drag to draw a sequence</span></div>
+          <div class="ie-legend"><span class="ie-readout"></span><div class="ie-flex"></div>${absolute?'<span>@ Fixed pitch</span>':''}
+            <span style="color:#ffb078">| Loop</span> <span style="color:#d89afa">/ Release</span> −1 Off · Count from 0  </div>
+          <textarea class="ie-mml" aria-label="Macro sequence" rows="2" spellcheck="false" placeholder="Separate values with spaces. | marks the loop, / marks release">${h(markerText(m))}</textarea>
+          <div class="ie-row"><button data-shift="-1">← Shift left</button><button data-shift="1">Shift right →</button>
+           <button class="ie-reverse">Reverse</button><button class="ie-duplicate">Duplicate</button>
+           <div class="ie-flex"></div><span class="ie-step-ms">Per step ${(1000*m.speed/tickRate).toFixed(2)} ms</span></div>`:
           `<div class="ie-params">${envParams(m,lo,hi).map(([k,label,a,b])=>`
-             <label>${label}${k===12?`<select data-param="12">${options(['三角波','锯齿波','方波'],m.val[k])}</select>`:
+             <label>${label}${k===12?`<select data-param="12">${options(['Triangle','Sawtooth','Square'],m.val[k])}</select>`:
              number(m.val[k]??0,a,b,`data-param="${k}" aria-label="${label}"`)}</label>`).join('')}</div>`}
-        ${voice().type===13 && pane>=1 && voice().opllPreset!==0 ? '<p class="ie-hint">ROM 模式下，修改自定义音色寄存器的宏只在预设 00 生效。</p>':''}
+        ${voice().type===13 && pane>=1 && voice().opllPreset!==0 ? '<p class="ie-hint">ROM mode. Custom patch register macros only work with preset 00.</p>':''}
       </div></div>`
     for (const btn of all('[data-idx]')) btn.onclick=()=>{
       if(invalid)return
@@ -559,7 +616,7 @@ export function openInstrument({slot,source,target,onApply,onAudition,onDecode,o
     const paint=()=>{
       $('.ie-bars').innerHTML=bars(m,lo,hi)
       $('.ie-empty').hidden=!!m.val.length
-      $('.ie-readout').textContent=`${m.val.length} 步 · ${tickRate} Hz`
+      $('.ie-readout').textContent=`${m.val.length} steps · ${tickRate} Hz`
       area.value=markerText(m)
       $('[data-prop="length"]').value=m.val.length
     }
@@ -588,7 +645,7 @@ export function openInstrument({slot,source,target,onApply,onAudition,onDecode,o
         input.max=m.val.length-1
         input.value=m[k]===255?-1:m[k]
       }
-      $('.ie-step-ms').textContent='每步 '+(1000*m.speed/tickRate).toFixed(2)+' ms'
+      $('.ie-step-ms').textContent='Per step '+(1000*m.speed/tickRate).toFixed(2)+' ms'
       paint()
     }
     area.onblur=()=>{if(!invalid)sync()}
@@ -618,7 +675,7 @@ export function openInstrument({slot,source,target,onApply,onAudition,onDecode,o
         paint()
       }
       const n=m.val[i]
-      $('.ie-readout').textContent=`步 ${i} · ${n??'–'}${voice().type===13 && pane===0 && key===3 ? ' '+(programs[n]||''):''} · 指针 ${value}`
+      $('.ie-readout').textContent=`Step ${i} · ${n??'–'}${voice().type===13 && pane===0 && key===3 ? ' '+(programs[n]||''):''} · Cursor ${value}`
     }
     graph.onpointerdown=e=>{
       if(e.button!==0||invalid)return
@@ -632,7 +689,7 @@ export function openInstrument({slot,source,target,onApply,onAudition,onDecode,o
     graph.onlostpointercapture=()=>{last=null;render()}
   }
   render()
-  dialog.showModal()
+  dialog.show()
   dialog.focus()
   return dialog
 }

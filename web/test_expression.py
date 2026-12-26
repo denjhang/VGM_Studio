@@ -135,7 +135,7 @@ class ExpressionTests(unittest.TestCase):
         self.assertEqual(new["effects"],old["effects"])
 
     def test_overlap_cannot_split_vibrato(self):
-        with self.assertRaisesRegex(ValueError, "音高曲线"):
+        with self.assertRaisesRegex(ValueError, "pitch curve"):
             p.apply("01", p.initial(), [dict(op="note", key="1:0",
                                            set=dict(start=181000, end=182000))])
 

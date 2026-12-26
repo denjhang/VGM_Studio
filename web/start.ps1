@@ -12,7 +12,7 @@ function Test-StudioRunning {
         return $false
     }
     if ($songs.Count -lt 1 -or !$songs[0].id -or !$songs[0].album -or !$songs[0].name) {
-        throw "端口 8732 的服务没有返回 VGM Studio 曲目列表，请检查端口占用和 vgm 曲库。"
+        throw "No song list on port 8732. Check the port and the vgm library."
     }
     return $true
 }
@@ -25,21 +25,21 @@ function Update-StudioTools {
     if (!$cmake -or !$ninja -or !(Test-Path -LiteralPath 'refs\libvgm\build\libvgmConfig.cmake') -or
         !(Test-Path -LiteralPath 'refs\espeak-ng\build\src\libespeak-ng\libespeak-ng.a')) {
         if ($missing) {
-            throw "缺少 studio.exe 或 vgm2json.exe。请先准备 MSYS2 MinGW64 的 CMake、Ninja、libvgm 和 espeak-ng 构建依赖，见 README.md。"
+            throw "Missing studio.exe or vgm2json.exe. See README.md for MSYS2 MinGW64, CMake, Ninja, libvgm and espeak-ng dependencies."
         }
-        Write-Warning "构建环境不完整，将使用现有引擎。"
+        Write-Warning "Incomplete build environment. Using the existing engine."
         return
     }
     if (!(Test-Path -LiteralPath 'cli\build\build.ninja')) {
         & $cmake.Source -S cli -B cli/build -G Ninja -DCMAKE_BUILD_TYPE=Release
-        if ($LASTEXITCODE -ne 0) { throw "CMake 配置失败，请查看上方依赖检查结果。" }
+        if ($LASTEXITCODE -ne 0) { throw "CMake configuration failed. Check dependencies above." }
     }
     # Ask Ninja about the entire dependency graph, including shared headers.
     $plan = & $ninja.Source -C cli/build -n studio vgm2json
     if ($LASTEXITCODE -eq 0 -and $plan -contains 'ninja: no work to do.') { return }
-    Write-Host '正在构建或更新 VGM Studio 引擎…'
+    Write-Host 'Building the VGM Studio engine...'
     & $cmake.Source --build cli/build --target studio vgm2json --parallel 4
-    if ($LASTEXITCODE -ne 0) { throw "构建引擎失败，请查看上方编译信息。" }
+    if ($LASTEXITCODE -ne 0) { throw "Engine build failed. Check the build log above." }
 }
 
 Push-Location -LiteralPath $root
@@ -55,21 +55,21 @@ try {
     $env:Path = "D:\msys64\mingw64\bin;$env:Path"
     Update-StudioTools
     if (Test-StudioRunning) {
-        Write-Host "VGM Studio 已在运行 $url"
+        Write-Host "VGM Studio is running at $url"
         if (!$NoBrowser) { Start-Process -FilePath $url }
     } else {
-        if (!$python) { throw "请安装 Python 3 并将 python.exe 或 py.exe 加入 PATH。" }
-        if (!(Test-Path -LiteralPath 'web\server.py')) { throw "未找到 web\server.py。请从完整的 VGM Studio 工程目录启动。" }
+        if (!$python) { throw "Install Python 3 and add python.exe or py.exe to PATH." }
+        if (!(Test-Path -LiteralPath 'web\server.py')) { throw "Missing web\server.py. Start from the VGM Studio project directory." }
         $pythonArgs += @('-B', 'web/server.py')
         if (!$NoBrowser) { $pythonArgs += '--open' }
-        Write-Host "即将启动 $url   使用期间请保留此窗口，按 Ctrl+C 可停止服务。"
+        Write-Host "Starting $url   Keep this window open. Press Ctrl+C to stop."
         & $python.Source @pythonArgs
         if ($LASTEXITCODE -ne 0) {
-            throw "本地服务未能正常运行。请检查上方错误及端口 8732 的占用情况。"
+            throw "Local server failed. Check the errors above and port 8732."
         }
     }
 } catch {
-    Write-Host "VGM Studio 启动失败。$($_.Exception.Message)" -ForegroundColor Red
+    Write-Host "VGM Studio failed to start. $($_.Exception.Message)" -ForegroundColor Red
     exit 1
 } finally {
     Pop-Location
