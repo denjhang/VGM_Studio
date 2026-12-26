@@ -25,6 +25,8 @@
 
 选 FM1，点击右侧“查看 G4 · 颤音”或下方“音高 FX”曲线。尾音原先分散在 20 个块，按一次按键显示。起音后约 691 ms 出现颤音，测得约 6.01 Hz、±35.2 音分。FM6 的尾音约 5.01 Hz。每个声部保留各自的深度和延迟。
 
+声部编排和钢琴卷帘里的音符条在颤音进入时变成波浪，平直部分表示没有颤音。波浪疏密和起伏提示速度与深度，缩小时会限制密度以保持可读。精确变化见下方“音高 FX”阶梯曲线。点击波浪仍选中整颗音符。
+
 | 视图 | 判定依据 |
 |---|---|
 | 基准音高、微调 | 组合 KC 与 KF。把相隔不超过 64 采样的同一批频率写入合成一次观察，保留源文件中的每次写入 |
@@ -99,6 +101,7 @@ python web/control.py draft
 
 ```powershell
 python -B -m unittest discover -s web -p "test_*.py" -v
+node --test web/test_roll.mjs
 python -B cli/tests/studio_test.py -v
 cli/build/macro_test.exe
 python -B web/tune.py --verify

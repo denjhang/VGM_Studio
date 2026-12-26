@@ -26,7 +26,7 @@ input,select{border:1px solid #3a4049;background:#13151a;border-radius:5px;paddi
 .fxInfo{color:var(--ch);font-size:12px}.fxInfo small{display:block;margin-top:4px}.fxInfo .mono{font-size:12px}
 #registers{white-space:pre-line;margin-top:9px}#findFx{color:var(--ch)}#dialogContent .setting input[type=number]{width:138px}
 .workspace{display:grid;min-height:0;grid-template-columns:minmax(0,1fr) clamp(270px,23vw,345px);grid-template-rows:minmax(318px,55%) 1fr;gap:8px;padding:9px 12px 0}
-.workspace.large{grid-template-rows:0 1fr;row-gap:0}.large .arrangement{display:none}
+.workspace.large{grid-template-rows:0 1fr;row-gap:0}.large .arrangement{display:none}.large .piano{grid-row:2}
 .arrangement,.piano,#inspector,.panel{background:var(--panel);border:1px solid var(--line);border-radius:8px;min-height:0;overflow:hidden}
 .arrangement,.piano{display:flex;flex-direction:column}.laneTitle{height:39px;flex-shrink:0;padding:0 13px;font-weight:600;background:#202329;border-bottom:1px solid var(--line);gap:9px}
 .laneTitle>svg{color:#acb4bf}.laneTitle small{margin-left:4px;font-size:12px}.laneTitle button,.laneTitle select{padding:4px 6px;font-size:12px;font-weight:400;color:#c3cbd7}

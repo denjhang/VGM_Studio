@@ -16,6 +16,47 @@ function effectText(f,tempo){
  const delta=Math.round(f.type==='bend'?f.deltaCents:f.targetCents??f.deltaCents)
  return delta?title+(f.type==='slide'?' → ':'  ')+(delta>0?'+':'')+delta+'¢':title
 }
+// The ribbon is a visual cue. Exact, unsmoothed KC/KF steps stay in the FX lane.
+// Keep the original hit box, including the gaps between crests and troughs.
+export function noteBar({g,w,rect},effects,x,y,len,h,scale,color,mini=false){
+ const right=x+len,mid=y+h/2
+ const straight=(a,b)=>{
+   if(b<=a)return
+   rect(a,y,b-a,h,color)
+   if(!mini)rect(a,y+h-2,b-a,2,'#00000029')
+ }
+ let cursor=x,labelWidth=len
+ for(const f of effects||[]){
+   if(f.type!=='vibrato')continue
+   const a=Math.max(cursor,x+f.start*scale),b=Math.min(right,x+f.end*scale)
+   if(b-a<3)continue
+   straight(cursor,a)
+   labelWidth=Math.min(labelWidth,a-x)
+   cursor=b
+   if(b<0||a>w)continue
+   // Respect the source phase when panning. At small scales limit the
+   // density so that adjacent oscillations don't merge into a solid bar.
+   const period=Math.max(7,44100*scale/f.rateHz)
+   const amp=(mini?2.6:h*.37)*clamp(.55+f.depthCents/75,.62,1)
+   const taper=Math.min(4,period*.16,(b-a)/4)
+   const start=Math.max(a,-6),end=Math.min(b,w+6)
+   const steps=Math.ceil((end-start)/Math.min(2,period/16))
+   g.save()
+   g.strokeStyle=color;g.lineWidth=mini?Math.min(h,2.5):Math.max(1.6,h*.46)
+   g.lineJoin='round';g.lineCap='butt'
+   g.beginPath()
+   for(let j=0;j<=steps;j++){
+     const px=start+(end-start)*j/steps
+     const fade=Math.min(1,(px-a)/taper,(b-px)/taper)
+     const py=mid-amp*fade*Math.sin(2*Math.PI*(px-a)/period)
+     if(j===0)g.moveTo(px,py)
+     else g.lineTo(px,py)
+   }
+   g.stroke();g.restore()
+ }
+ straight(cursor,right)
+ return labelWidth
+}
 // Every line is measured from the same origin. Dropping subdivisions when zoomed
 // out must preserve beat positions, including for triplets.
 function* ticks(from,to,origin,beat,sub,scale,pulse=1){
@@ -91,7 +132,7 @@ export class Roll{
    const total=this.t.total,s=this.s
    this.span=Math.min(this.span,total)
    this.from=clamp(this.from,0,total-this.span)
-   const {g,w,h,rect,text}=pen(this.map), row=(h-24)/9, scale=w/total
+   const canvas=pen(this.map),{g,w,h,rect,text}=canvas, row=(h-24)/9, scale=w/total
    rect(0,0,w,24,'#171a1f')
    for(let i=0;i<9;i++){
      let y=24+i*row
@@ -117,8 +158,9 @@ export class Roll{
        if(n.baseStart>=n.baseEnd)continue
        const x=n.baseStart*scale,dy=(hi-pitch(n))/(hi-lo||1)*(row-12)
        const len=Math.max(1,(n.baseEnd-n.baseStart)*scale-.45),height=clamp(row*.101,2.5,5)
-       rect(x,y+4+dy,len,height,colors[i])
+       noteBar(canvas,n.effects,x,y+4+dy,len,height,scale,colors[i],true)
        if(len>18)for(const f of n.effects||[]){
+         if(f.type==='vibrato')continue
          const start=(n.baseStart+f.start)*scale
          rect(start,y+4+dy+height,Math.max(1,(f.end-f.start)*scale),1.5,fxColors[f.type]||colors[i])
        }
@@ -171,24 +213,23 @@ export class Roll{
      const x=left+(n.baseStart-this.from)*scale,y=top+(this.high-pitch(n))*row
      const len=Math.max(2,(n.baseEnd-n.baseStart)*scale-1)
      if(x>w||x+len<left)continue
+     const stretch=(n.baseEnd-n.baseStart)/(source.baseEnd-source.baseStart),fxScale=scale*stretch
      if(bottom<h&&(n.curve?.length||n.effects?.length)){
-       const stretch=(n.baseEnd-n.baseStart)/(source.baseEnd-source.baseStart)
-       expressions.push({n,x,len,scale:scale*stretch,stretch})
+       expressions.push({n,x,len,scale:fxScale,stretch})
      }
      if(y<top-.1||y>=bottom-.1)continue
      const isSel=s.selected.has(n.index)
-     rect(x,y+1,len,row-2,isSel?'#f4ffdc':c)
-     rect(x,y+row-3,len,2,'#00000029')
+     const labelWidth=noteBar(canvas,n.effects,x,y+1,len,row-2,fxScale,isSel?'#f4ffdc':c)
      if(n.attack===false)rect(x,y+1,Math.min(3,len),row-2,'#1c253599')
      for(const fx of n.effects||[])if(fx.type==='slide'){
-       const fxX=x+fx.start*scale,fxY=y+row/2
-       const toX=x+fx.end*scale,toY=fxY-fx.targetCents*row/100
+       const fxX=x+fx.start*fxScale,fxY=y+row/2
+       const toX=x+fx.end*fxScale,toY=fxY-fx.targetCents*row/100
        g.beginPath();g.moveTo(fxX,fxY);g.lineTo(toX,toY);g.lineTo(x+len,toY)
        g.strokeStyle=fxColors.slide;g.lineWidth=2;g.stroke()
        rect(toX-2,toY-2,4,4,fxColors.slide)
      }
-     if(len>32&&row>=10){
-       const effect=n.effects?.[0],tag=len>78&&effect?'  '+(fxNames[effect.type]||'音高'):''
+     if(labelWidth>32&&row>=10){
+       const effect=n.effects?.[0],tag=labelWidth>78&&effect?'  '+(fxNames[effect.type]||'音高'):''
        text(x+4,y+row/2,name(pitch(n))+tag,'#152029')
      }
      this.boxes.push({x,y,len,n})
