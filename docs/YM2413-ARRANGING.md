@@ -75,3 +75,10 @@ Compare adjacent ordinary and fifth phrases, then compare the grouped leads with
 * Inspect the strongest partials before choosing a bass. The fifth and seventh harmonics stand out on FM4. A 6:1 modulator-to-carrier ratio produces both sidebands. Check the whole timeline for other patch 00 users before assigning a second custom voice to the ending.
 * Keep the original Paradise snare intact. Woo!! uses two variants with separate volume envelopes. The high snare keeps G3, Wave 06 → 04 → 04 and ARP 0, 58, 59. The low snare starts at C3 with Wave 02 → 06 → 04 → 04 and ARP 0, 0, 65, 66. Both reach the same two high pitches. Keep the original gates for the rapid hits.
 * Check the final half-second in isolation. If the last note has no key-off before the loop, verify that the chip receives the volume writes. The final Bell Splash and Metallic Crash use explicit gates of 35 and 22 ticks at 60 Hz so their tails decay independently.
+
+## What changed on Tutorial
+
+* Listen to the attack and release before classifying a low part as bass. On FM4 the open and palm-muted notes are two articulations of a low electric guitar. Keep them in separate slots so the muted notes can end quickly without shortening the open notes.
+* Give the loudest lead first use of patch 00. FM3 uses the [Evolution guitar](../out/06-Tutorial/YM2413-v30/Custom%20-%20Evolution%20Electric%20Guitar.fui) and FM7 keeps its own ROM patch sequence. This lets the echo overlap the lead without rewriting its custom patch.
+* For the sustained note at 00:12.18, compare the attack and tail with the source pitch curve enabled. The hand-tuned modulator uses multiplier 2 against carrier 1, TL 17, AR 12, AM on and EGS off, with feedback 6. Leave the pitch macro empty when the source already supplies the bend and vibrato.
+* Change the lead's instrument gain after matching the tone. The final step from −1 to 0 raised the FM3 lead by 3 dB. Check the other eight channel renders against the preceding version and check the peak of the full mix before adding any more gain.
