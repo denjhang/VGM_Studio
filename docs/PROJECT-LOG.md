@@ -267,3 +267,11 @@ The export preserves all 1,298 key-on timestamps on their original channels, a d
 The [editable snapshot](../out/05-CLUSTER/CLUSTER-v7.vgms.zip) and [YM2413 VGM](../out/05-CLUSTER/CLUSTER-v7.vgm) keep the v3 lead and echo on FM5 and FM6. The [seven FUI voices](../out/05-CLUSTER/YM2413/) include a 4:1 custom lead with a decaying modulator, two bass articulations and the stronger kick from v6. All 790 attacks keep their original channel and sample position. The loop starts at sample 15,684.
 
 The hi-hat uses the Paradise C noise recipe on FM2. Keep the G3 base, Wave 06 → 04 → 04 and ARP 0, 58, 59 together. The shorter volume envelope 13, 13, 8, 4, 0, 0 brings the first 100 ms of each hit to −34.18 dBFS RMS across 113 hits, compared with −34.06 dBFS on the source. The time to 90% of the hit energy fell from 64 ms to 33 ms. The original takes 22 ms. The patch change still costs one tick, so compare the transient as well as the average level when reusing this sound.
+
+### 06 Tutorial v30
+
+The [editable snapshot](../out/06-Tutorial/Tutorial-v30.vgms.zip) and [YM2413 VGM](../out/06-Tutorial/Tutorial-v30.vgm) preserve all 2,137 original key-on times. FM9 adds 94 snare wire attacks at the same samples as the snare on FM2. The loop starts at sample 10,451 of 2,353,240. The [instrument folder](../out/06-Tutorial/YM2413-v30/) contains 14 distinct Furnace voices.
+
+FM4 plays low electric guitar with open and muted articulations. FM3 and FM7 use separate lead and echo patches. The v4 lead switches ROM 14 to 10. In v5 the louder FM3 lead uses a custom 2:1 patch based on the Evolution electric guitar. The source pitch curve supplies bends and vibrato. Adding the instrument's own repeating pitch macro would double that motion.
+
+The author adjusted the modulator on FM3, bringing TL from 21 to 17 and AR from 15 to 12, enabling AM and turning off EGS by v29. Feedback stays at 6. At 00:12.18, compare the sustained note with v5. The last edit in v30 raises the instrument gain for the lead from -1 to 0. Over the 92 lead notes, RMS went from -20.95 to -17.94 dBFS. The other eight channels match v29 sample for sample. The mix peaks at -0.11 dBFS in the libvgm render.

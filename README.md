@@ -2,13 +2,24 @@
 
 VGM Studio turns a chip register log into an editable music project. Open a YM2151 track, follow its notes in the piano roll, and compare the original with a YM2413 arrangement at the same point in the song.
 
-[Windows x64](https://github.com/denjhang/VGM_Studio/releases/download/v0.5.1/VGM-Studio-v0.5.1-windows-x64.zip) | [Release notes](https://github.com/denjhang/VGM_Studio/releases/tag/v0.5.1) | [Seven YM2413 instruments](https://github.com/denjhang/VGM_Studio/releases/download/v0.5.1/CLUSTER-v7-instruments.zip)
+[Windows x64](https://github.com/denjhang/VGM_Studio/releases/download/v0.5.2/VGM-Studio-v0.5.2-windows-x64.zip) | [Release notes](https://github.com/denjhang/VGM_Studio/releases/tag/v0.5.2) | [Tutorial VGM](https://github.com/denjhang/VGM_Studio/releases/download/v0.5.2/Tutorial-v30.vgm) | [Editable project](https://github.com/denjhang/VGM_Studio/releases/download/v0.5.2/Tutorial-v30.vgms.zip) | [14 YM2413 instruments](https://github.com/denjhang/VGM_Studio/releases/download/v0.5.2/Tutorial-v30-instruments.zip)
+
+![Tutorial v30 playing with the Evolution Electric Guitar on FM3 and its vibrato curve in the piano roll](docs/images/vgm-studio-tutorial-v30.jpg)
+
+## Play Tutorial
+
+1. Install Python 3.11 or later on Windows x64. Extract the ZIP to a writable folder, close older Studio servers and double-click **VGM Studio.cmd**. Keep the console open.
+2. Press **Space** to play *06 Tutorial* from *Spindizzy II*. Press **A** for the YM2151 original or **B** for the YM2413 arrangement.
+3. Select **FM3** near 00:12 and open **Edit instrument**. Compare **v4** for the ROM guitar, **v5** for the first custom lead and **v30** for the hand-tuned sound. Listen through the long note at 00:12.18. FM7 carries the quieter echo.
+4. Solo **FM2** and **FM9** together to hear the snare body and wires. Mute FM9 to isolate the body.
+
+The Windows package includes all 30 versions. To open the standalone project, choose **Open VGM / Project** from the song menu and restore the intact .vgms.zip file.
+
+## Woo!! and CLUSTER in v0.5.1
+
+[Woo!! and CLUSTER for Windows x64](https://github.com/denjhang/VGM_Studio/releases/download/v0.5.1/VGM-Studio-v0.5.1-windows-x64.zip) | [Release notes](https://github.com/denjhang/VGM_Studio/releases/tag/v0.5.1) | [Seven YM2413 instruments](https://github.com/denjhang/VGM_Studio/releases/download/v0.5.1/CLUSTER-v7-instruments.zip)
 
 ![CLUSTER v7 in VGM Studio with the custom Crystal Lead, piano roll and vibrato curve on FM5](docs/images/vgm-studio-cluster-v7.jpg)
-
-## Play Woo!! and CLUSTER
-
-Install Python 3.11 or later on Windows x64. Extract the Windows ZIP to a writable folder, close any older Studio server and double-click **VGM Studio.cmd**. Keep the console open. Click the song title to switch tracks. Press **Space** to play, **A** for the YM2151 original and **B** for the YM2413 arrangement.
 
 | Track | What to try | Downloads |
 | --- | --- | --- |
