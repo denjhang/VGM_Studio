@@ -2,19 +2,24 @@
 
 VGM Studio turns a chip register log into an editable music project. Open a YM2151 track, follow its notes in the piano roll, and compare the original with a YM2413 arrangement at the same point in the song.
 
-[Windows preview](https://github.com/denjhang/VGM_Studio/releases/latest) · [Zoom Up v24 VGM](https://github.com/denjhang/VGM_Studio/releases/download/v0.2.0/Zoom-Up-v24.vgm) · [Editable project](https://github.com/denjhang/VGM_Studio/releases/download/v0.2.0/Zoom-Up-v24.vgms.zip) · [YM2413 arranging guide](docs/YM2413-ARRANGING.md)
+[Windows preview](https://github.com/denjhang/VGM_Studio/releases/latest) · [Zoom Up v32 VGM](https://github.com/denjhang/VGM_Studio/releases/download/v0.3.0/Zoom-Up-v32.vgm) · [Editable project](https://github.com/denjhang/VGM_Studio/releases/download/v0.3.0/Zoom-Up-v32.vgms.zip) · [YM2413 arranging guide](docs/YM2413-ARRANGING.md)
 
-![Zoom Up v24 with FM5, FM6 and FM7 in one piano roll, guitar patch switching, pitch effects and separate instrument and track gain](docs/images/vgm-studio-zoom-up.jpg)
+![Zoom Up v32 with FM5, FM6 and FM7 in one piano roll, vibrato and stepped volume decay](docs/images/vgm-studio-zoom-up-v32.jpg)
 
 ## Explore Zoom Up
 
 Open **02 Zoom Up** in the Windows package and select **B · YM2413**. Click FM5 near 00:30 in the arrangement, then **Ctrl + click FM6 and FM7** in the track list. Follow the three colors through the octave, the lower fifth and the change to electric guitar. Click a note or a colored number above the roll to edit its channel. The other parts stay visible. Click a single track in the list to return to one channel.
+
+In **v32**, FM1 and FM2 share the muted electric guitar with a fast volume envelope. Compare **v30** and **v31** near 00:30 to hear how FM8 returns to echo duty on ordinary brass. The fifth returns only when the original YM2151 uses the Brass Fifth patch. At 01:16.59, select FM5 to see the sustained guitar's vibrato and slow fade together.
+
+The editor reopens the last song in this browser. It follows new saves to the working version and remembers a specific older version when you are comparing takes.
 
 At 00:58, select FM6 and FM9 together. The short snare on FM6 triggers a second patch on FM9 at the same sample. Compare v23 and v24 in the numbered version selector to hear what the high layer adds.
 
 | In either pane | Action |
 | --- | --- |
 | Wheel | Pan the time axis without moving playback. Zoom in first if the whole song fits. |
+| Playback follow | Each pane remembers its own mode. **Smooth** scrolls with the playhead at 75% of the view. **Page** advances at 75% and keeps the previous eighth of the view visible. **Off** leaves scrolling to you. |
 | Ctrl + wheel | Zoom time around the pointer. |
 | Alt + wheel | Change the track or pitch row height. |
 | ↔ and ↕ buttons | Zoom each axis independently. |
@@ -45,7 +50,15 @@ The Windows package opens the finished arrangement. To restore the separate exam
 
 **Timing.** The original register stream uses a 44,100 Hz sample timeline. Tempo detection proposes a grid. Moving the grid leaves the source untouched. Quantization is an explicit edit. Vibrato, bends and slides are inferred from the register history and can require review.
 
-**Playback.** Opening a song starts rendering both chips in the background. Playback can begin with the first second of audio while later sections arrive. The mixer shows eight YM2151 channels on A and nine YM2413 channels on B. Mute, solo and equal-tempo A/B switches use Web Audio gain changes. Seeking ahead on a cold render can take longer. The browser keeps decoded channels in memory, and the server caches up to 1 GiB of completed stereo stems on disk.
+**Playback.** A reuses the original eight YM2151 channel streams across edits. **B · WASM** runs libvgm's YM2413 core and resampler in an AudioWorklet at 44.1 kHz. One chip drives nine independent mixer outputs. A worker prepares seek checkpoints and can reuse the unchanged prefix of an earlier version. During compatible version switches, the old target continues playing until the new target can join the same sample clock. First-time seeks late in a song may still wait for chip state.
+
+**B · PCM** uses native libvgm streams for tempo changes, rhythm mode, audio archives and unsupported browsers or builds. Both playback paths use Web Audio gains for mute, solo and equal-tempo A/B comparisons. Exports use native libvgm.
+
+**Looping** is on by default. The intro plays once, then playback returns to the VGM loop point. Files without a valid loop point repeat from the beginning. Drag a range across the arrangement to repeat just that passage. Clear it to restore the song loop, or press **L** to toggle looping.
+
+**Volume FX** shows the active YM2413 channel's note levels below Pitch FX when it has volume automation. Amber marks in the arrangement identify affected notes. Choose **Volume FX** in the Note inspector to locate the first curve. Select a step to edit the note's envelope in the inspector.
+
+**Event Editor** streams stereo preview blocks from a separate libvgm WebAssembly worker. The bundle registers all 49 libvgm device IDs, with 66 core entries including a shared ES5505/ES5506 adapter. Device registration and support for a particular VGM command stream are separate. Native rendering remains available as a fallback and for WAV export.
 
 **Instruments.** The FM editor follows Furnace's operator layout and envelope display. It reads and writes FUI files. The YM2413 has one writable patch shared by all nine melodic channels. Voices can use the same custom patch together or load different patches at different times. The compiler reports incompatible simultaneous writes with the sample position and channel numbers.
 
@@ -88,22 +101,35 @@ $project = python web/control.py summary | ConvertFrom-Json
 
 Open **AI Collaboration** to audition, accept or discard it. The editor checks the revision before applying changes. A script can use `--id 01 --version 3` to read a specific version if it exists locally. The service runs on loopback and does not require a hosted AI provider.
 
+### Ensoniq playback and export
+
+Open ES5505 or ES5506 logs in the **Event Editor**. VGM Studio connects libvgm to Furnace's [vgsound_emu fork](https://github.com/tildearrow/furnace/tree/d74e7a01a491877f7119693cbb06d51b38b71ce6/extern/vgsound_emu-modified). The [VGM specification](https://vgmrips.theclassicgamer.net/VGM_Specification) assigns both variants one clock field. The player selects the hardware from its most significant bit. The editor displays the model and clock separately.
+
+**Compose** also exposes Furnace's Ensoniq ES5506 system. Use a 16-bit PCM sample and export a VGM 1.71 file. ES5505 support covers log playback and rendering. Neither variant has automatic piano-roll reconstruction.
+
 ## Build from source
 
 The release ZIP includes the native tools. For development, use a Windows MSYS2 MinGW64 shell with GCC, CMake, Ninja, Python, zlib, libiconv and nlohmann/json. Extract the matching [dependency sources](https://github.com/denjhang/VGM_Studio/releases/download/v0.1.0/VGM-Studio-v0.1.0-dependency-sources.zip) into the repository root so the upstream directories are under `refs/`.
 
 ```bash
 cmake -S refs/libvgm -B refs/libvgm/build -G Ninja -DCMAKE_BUILD_TYPE=Release \
+  -DCMAKE_PROJECT_libvgmMain_INCLUDE="$PWD/cli/ensoniq/libvgm.cmake" -DREALLY_NEED_CXX14=ON \
   -DBUILD_LIBAUDIO=OFF -DBUILD_PLAYER=OFF -DBUILD_VGM2WAV=ON -DUSE_SANITIZERS=OFF
 cmake --build refs/libvgm/build
 cmake -S refs/espeak-ng -B refs/espeak-ng/build -G Ninja -DCMAKE_BUILD_TYPE=Release -DBUILD_SHARED_LIBS=OFF
 cmake --build refs/espeak-ng/build
 cmake -S cli -B cli/build -G Ninja -DCMAKE_BUILD_TYPE=Release
 cmake --build cli/build
+cmake --build cli/build --target test_ensoniq
+./cli/build/test_ensoniq.exe
 bash cli/tools/build_wav2vgm.sh
 ```
 
 Build the Furnace host in PowerShell. Substitute your MinGW64 binary directory if needed. Keep it on PATH for source builds.
+
+The CLI build includes `live_trace`. To rebuild the bundled live YM2413 core, put Clang and wasm-ld on PATH and run `python web/build_live.py` against the same libvgm checkout. On MSYS2 the UCRT64 toolchain provides both tools. Run `node --test web/test_live.mjs web/test_audio.mjs` to check chip state, looping and transport handoffs.
+
+Rebuild the Event Editor player with `powershell -File web/build_libvgm.ps1 -MsysRoot D:\msys64` using MSYS2 UCRT64 Emscripten, CMake, Ninja and Node.js. The first build prepares the Emscripten zlib port and system libraries. Run `node --test web/test_libvgm.mjs` to check the compiled registry and stereo output.
 
 ```powershell
 .\furnace-host\build.ps1 -Toolchain 'D:\msys64\mingw64\bin'
@@ -134,7 +160,7 @@ Run from the repository root with Python and Node.js 24.
 
 ```powershell
 python -B -m unittest discover -s web -p "test_*.py"
-node --test web/test_roll.mjs web/test_audio.mjs
+node --test web/test*.mjs
 python -B cli/tests/studio_test.py
 ```
 

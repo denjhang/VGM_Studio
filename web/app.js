@@ -1,4 +1,5 @@
 import {openInstrument,voiceEdits,instrumentName,instrumentFilename} from './instrument.js'
+import {rememberSong,restoreSong} from './session.js'
 import {Transport,listen,volume,silence,pressVoice} from './audio.js'
 import {Roll,$,colors,pitch,name,stamp,clamp,slotAt,channelCount,mixMask,selectChannels} from './roll.js'
 import {arrangeDocks,composeDocks} from './dock.js'
@@ -74,14 +75,29 @@ function expressionInfo(n){
    return `<div class="fxInfo"><div class="row"><b>${effectNames[fx.type]}</b><div class="spacer"></div><span class="mono">${detail}</span></div><small>After onset ${Math.round(fx.start/(44.1*ratio))} ms${fx.end>fx.start?' · Duration '+Math.round((fx.end-fx.start)/(44.1*ratio))+' ms':''} · KC / KF</small></div>`
  }).join('')
 }
-function findExpression(){
- const n=visible().find(n=>n.effects?.length)
+function noteEnvelope(n){
+ const levels=n.volumeCurve
+ if(!levels?.length)return ''
+ const width=n.baseEnd-n.baseStart
+ const path=levels.map(([at,v],i)=>(i?'H'+100*at/width+'V':'M0 ')+(16-v)).join(' ')+'H100'
+ const label=levels.map(([,v])=>v).join(' → ')
+ return `<div class="noteEnvelope"><div class="row"><small>Volume envelope</small><div class="spacer"></div><small>${label}</small></div>
+ <svg viewBox="0 0 100 17" preserveAspectRatio="none" role="img" aria-label="Volume envelope ${label}">
+ <path d="${path}V17H0Z" fill="var(--ch)" opacity=".12"/>
+ <path d="${path}" fill="none" stroke="var(--ch)" stroke-width="1.5" vector-effect="non-scaling-stroke"/></svg>
+ <div class="row">${levels.map(([at,v],j)=>`<label>+${(at/44100/S.tempo).toFixed(2)}s<input aria-label="Envelope level ${j+1}" type="number" min="0" max="15" value="${v}"></label>`).join('')}</div></div>`
+}
+function findExpression(n){
  if(!n)return
  choose(n,false)
- if(n.baseStart<roll.from||n.baseEnd>roll.from+roll.span){
+ if(n.volumeCurve?.length){
+   roll.span=Math.min(t.total,Math.max(44100,Math.round((n.baseEnd-n.baseStart)*1.25)))
+   roll.from=clamp(n.baseStart-roll.span*.1,0,t.total-roll.span)
+ }else if(n.baseStart<roll.from||n.baseEnd>roll.from+roll.span){
    roll.span=Math.min(t.total,Math.max(roll.span,(n.baseEnd-n.baseStart)*1.25))
    roll.from=clamp(n.baseStart-roll.span*.1,0,t.total-roll.span)
  }
+ roll.hold(false)
  roll.fit()
  if(pitch(n)>roll.high||pitch(n)<=roll.high-roll.rows)roll.high=clamp(pitch(n)+Math.floor(roll.rows/2),roll.rows-1,127)
  roll.paint()
@@ -99,28 +115,43 @@ function status(text){
 }
 function controls(){
  if(!t)return
- $('#play').innerHTML=icon(t.src?'pause':'play')
+ $('#play').innerHTML=icon(t.requested?'pause':'play')
+ $('#play').setAttribute('aria-pressed',String(t.requested))
+ $('#play').setAttribute('aria-busy',String(t.requested&&!t.src))
  $('#loop').classList.toggle('hot',t.loop)
+ $('#loop').setAttribute('aria-pressed',String(t.loop))
  $('#clearRange').hidden=!t.range
  $('#modes').querySelectorAll('button').forEach(b=>b.classList.toggle('active',b.dataset.mode===t.mode))
  if(!S.view)return
  const sec=t.mode==='target'?S.tempo:1
+ $('#loop').title=(t.range?'Loop selection':t.loopPoint>0&&t.loopPoint<t.total?'Loop from '+stamp(t.loopPoint/sec):'Loop full song')+' (L)'
  $('#bpm').textContent=+(S.refBpm*sec).toFixed(2)
  $('#duration').textContent='/ '+stamp(t.total/sec)
  const w=S.view.warnings||[]
  const version='v'+S.version+(S.comparison?' · Read-only · Current v'+S.workingVersion:' · Current')
  $('#version').disabled=S.busy
- status(S.busy?'Loading project…':t.src?'Playing · '+(t.mode==='target'?'YM2413 · '+version:'YM2151'):version+' '+(w.length&&!S.archive?String(w[0]).slice(0,64):S.label))
+ status(t.requested&&!t.src?'Starting playback · '+stamp(t.offset/sec):S.busy?'Loading project…':t.src?'Playing · '+(t.mode==='target'?'YM2413 · '+version:'YM2151'):version+' '+(w.length&&!S.archive?String(w[0]).slice(0,64):S.label))
 }
 t=new Transport(controls,toast)
 t.url=mode=>'/api/'+api('stems','&mode='+mode)
+t.liveUrl=()=>S.archive?null:'/api/'+api('live')
+t.onPreview=live=>{
+ const el=$('#previewEngine')
+ el.classList.toggle('live',live)
+ el.textContent=live?'B · WASM':'B · PCM'
+ el.title=live?'YM2413 · libvgm real-time synthesis in AudioWorklet':'YM2413 · Native libvgm audio stream'
+}
+t.neighborUrl=()=>{
+ const v=S.comparison?S.workingVersion:S.versions.find(v=>v.number<S.version)?.number
+ return v?'/api/live?id='+S.id+'&version='+v+'&revision='+S.revision:null
+}
 function updateCursor(){
  if(S.view&&!$('#studio').hidden){
    const p=t.position
    if(p===S.lastPosition&&t.mode===S.lastMode&&S.lastTempo===S.tempo)return
    S.lastPosition=p;S.lastMode=t.mode;S.lastTempo=S.tempo
    updateTrackNames(p)
-   if(t.src)roll.follow(true)
+   if(t.src)roll.follow(true,p)
    roll.cursor()
    $('#clock').textContent=stamp(p/(t.mode==='target'?S.tempo:1))
    $('#sample').textContent=p.toLocaleString('en-US')+' smp · 44.1 kHz'
@@ -206,9 +237,10 @@ function mixFader(id,label,steps){
 }
 function inspect(){
  const el=$('#inspector'), row=env(), v=row?.target, i=S.ch, ns=selected(), n=ns[0],slots=Object.keys(S.view.voices).filter(k=>k.startsWith('ch'+(i+1)+'ins'))
- for(const note of notes())if(note.added&&!slots.includes(note.slot))slots.push(note.slot)
+ for(const note of notes())if((note.added||note.sourceChannel)&&!slots.includes(note.slot))slots.push(note.slot)
  if(S.slot&&!slots.includes(S.slot))slots.push(S.slot)
  const firstFx=visible().find(n=>n.effects?.length)
+ const volumeFx=t.mode==='target'&&visible().find(n=>n.volumeCurve?.length)
  const title=$('#pianoTitle')
  title.classList.toggle('multi',S.channels.length>1)
  if(S.channels.length===1)title.textContent='FM '+(i+1)+' · '+label(S.slot)
@@ -232,10 +264,12 @@ function inspect(){
  ${v?mixFader('instrumentGain','Instrument gain',S.instrumentGain?.[S.slot]??0):''}
  ${mixFader('gain','Track gain',S.gain[i])}</div>
  <div class="ipart"><div class="row"><b>Note</b><div class="spacer"></div><small>${ns.length?ns.length+' selected':visible().length+' notes'}</small></div>
+ ${volumeFx&&!n?.volumeCurve?.length?`<button class="wide" id="findVolumeFx">Volume FX · ${stamp(volumeFx.baseStart/S.tempo)} ↗</button>`:''}
  ${n?`${expressionInfo(n)}
  <label>Start · samples <input id="start" type="number" value="${n.baseStart}"></label>
  <label>Duration · samples <input id="len" type="number" value="${n.baseEnd-n.baseStart}"></label>
  <label>Volume <input id="velocity" type="range" min="0" max="15" value="${n.volume}"><output>${n.volume}</output></label>
+ ${t.mode==='target'?noteEnvelope(n):''}
  <div class="row"><button id="lower">− semitones</button><button id="raise">+ semitones</button><div class="spacer"></div><button id="del" title="Delete">${icon('trash')}</button></div>
  <p class="info" id="registers"></p>`:`${firstFx?`<button class="wide" id="findFx">View ${name(pitch(firstFx))} · ${effectNames[firstFx.effects[0].type]} ↗</button>`:''}<p class="muted" style="margin:10px 0">Click a note to inspect pitch and registers. Drag to move or transpose. Double-click empty space to add a note.</p>`}</div>
  <div class="ipart"><h3>Chip mapping</h3><div class="row"><span class="chip">YM2151</span> → <span class="chip">YM2413</span></div><p class="muted" style="margin-top:8px">4 → 2 operators · 8 → 9 channels<br>DT2 and D2R have no direct equivalent.</p>
@@ -254,12 +288,18 @@ function inspect(){
  }
  if(v)bindGain('instrumentGain',{op:'instrumentGain',slot:S.slot},'Adjust instrument gain · '+label(S.slot,'target'))
  bindGain('gain',{op:'gain',channel:i+1},'Adjust FM'+(i+1)+' track gain')
- if($('#findFx'))$('#findFx').onclick=findExpression
+ if($('#findFx'))$('#findFx').onclick=()=>findExpression(firstFx)
+ if($('#findVolumeFx'))$('#findVolumeFx').onclick=()=>findExpression(volumeFx)
  if(n){
    $('#start').onchange=e=>change(n,{start:+e.target.value,end:+e.target.value+n.baseEnd-n.baseStart})
    $('#len').onchange=e=>change(n,{end:n.baseStart+ +e.target.value})
    $('#velocity').oninput=e=>e.target.nextElementSibling.textContent=e.target.value
    $('#velocity').onchange=e=>multi(()=>({volume:+e.target.value}),'Adjust volume')
+   el.querySelectorAll('.noteEnvelope input').forEach((input,i)=>input.onchange=()=>{
+     if(!input.value||!input.checkValidity()){input.value=n.volumeCurve[i][1];return}
+     const volumeCurve=n.volumeCurve.map(([at,v],j)=>[at,i===j?+input.value:v])
+     change(n,{volumeCurve})
+   })
    $('#del').onclick=remove;$('#lower').onclick=()=>shift(-1);$('#raise').onclick=()=>shift(1)
    const raw=$('#registers')
    if(i<8&&Number.isInteger(n.index)){
@@ -342,7 +382,7 @@ async function load(id,reset=true,version=null){
  const serial=S.serial=(S.serial||0)+1
  S.busy=true;status('Reading '+id+'…')
  try{
-   const data=await request('song?id='+id+(version===null?'':'&version='+version+'&revision='+S.revision))
+   const data=await request('song?id='+encodeURIComponent(id)+(version===null?'':'&version='+version+(reset?'':'&revision='+S.revision)))
    if(serial!==S.serial)return
    if(reset){
      t.reset();silence();S.ch=0;S.channels=[0];S.selected.clear();S.solo=S.mute=0
@@ -355,6 +395,7 @@ async function load(id,reset=true,version=null){
    t.total=time.totalSamples
    t.loopPoint=Math.max(0,time.loopSample)
    t.ratio=S.tempo
+   t.sourceKey=id
    t.setMask(mixMask(t.mode,S.mute,S.solo))
    t.prepare()
    readGrid()
@@ -379,22 +420,27 @@ async function load(id,reset=true,version=null){
    $('#redo').disabled=!S.redo
    $('#ai').classList.toggle('hot',!!S.proposal)
    drawTracks();inspect();roll.paint()
+   rememberSong(S)
  }finally{if(serial===S.serial){S.busy=false;controls()}}
 }
 $('#version').onchange=async e=>{
- const id=S.id,version=+e.target.value,active=!!(t.src||t.busy)
+ const id=S.id,version=+e.target.value
  if(S.busy||version===S.version)return
  if(editor()&&!editor().dismiss()){e.target.value=S.version;return}
- t.pause();silence()
+ const pending=t.beginSwitch()
+ silence()
+ let loaded=false
  try{
    await load(id,false,version)
+   loaded=S.id===id&&S.version===version&&!S.busy
  }catch(e){
    $('#version').value=String(S.version)
    toast(e)
    if(e.status===409)await load(id,false)
+ }finally{
+   $('#version').blur()
+   t.finishSwitch(pending,loaded)
  }
- $('#version').blur()
- if(active&&S.id===id&&!S.busy)t.play()
 }
 async function commit(ops,label,mode='commit',propagate=false){
  if(!propagate&&editor()&&!editor().dismiss()){roll.paint();return}
@@ -530,17 +576,41 @@ $('#ai').onclick=()=>{
  }
 }
 function selection(){return {id:S.id,revision:S.revision,version:S.version,workingVersion:S.workingVersion,comparison:S.comparison,side:t.mode,channel:S.ch+1,channels:S.channels.map(ch=>ch+1),slot:S.slot,keys:selected().map(key),range:t.range,position:t.position,grid:roll.step,anchor:S.origin,refBpm:S.refBpm,tempo:S.tempo}}
-$('#play').onclick=()=>{if(S.view&&!S.busy)t.toggle()}
+// Resume within the user gesture, before a version request or seek can yield.
+for(const id of ['#play','#version','#map','#keys']){
+ $(id).addEventListener('pointerdown',()=>t.unlock(),{passive:true})
+}
+$('#play').onclick=()=>{
+ if(!S.view||(S.busy&&!t.switching))return
+ if(!t.requested)roll.resumeFollow()
+ t.toggle()
+}
 $('#stop').onclick=()=>{t.pause();silence();t.offset=0;roll.follow()}
 $('#home').onclick=()=>{t.set({offset:0});roll.follow()}
 $('#loop').onclick=()=>t.set({loop:!t.loop})
-$('#clearRange').onclick=()=>{t.set({loop:false,range:null});roll.paint()}
+$('#clearRange').onclick=()=>{t.set({loop:true,range:null});roll.paint()}
 $('#clearMix').onclick=()=>{S.solo=S.mute=0;mix()}
 $('#vol').oninput=volume
 $('#undo').onclick=()=>commit([],null,'undo')
 $('#redo').onclick=()=>commit([],null,'redo')
 for(const map of [true,false]){
  const tools=$(map?'#mapZoom':'#rollZoom')
+ const field=map?'mapMode':'rollMode',pref='follow-'+field
+ const follow=document.createElement('select')
+ follow.className='followMode'
+ follow.setAttribute('aria-label',(map?'Arrangement':'Piano roll')+' playback follow')
+ follow.title='Follow playback · Smooth scroll or turn a page at 75% · Manual scrolling pauses follow for 2.5 s'
+ for(const mode of ['Smooth','Page','Off'])follow.add(new Option(mode,mode.toLowerCase()))
+ const saved=localStorage.getItem(pref)
+ if(['smooth','page','off'].includes(saved))roll[field]=saved
+ follow.value=roll[field]
+ follow.onchange=()=>{
+   roll[field]=follow.value
+   roll[map?'mapHold':'rollHold']=0
+   localStorage.setItem(pref,follow.value)
+   if(S.view&&follow.value!=='off')roll.follow(true,t.position,map)
+ }
+ tools.append(follow)
  for(const vertical of [false,true]){
    const axis=vertical?(map?'Track height':'Pitch height'):'Time'
    const hint=vertical?'Alt + wheel':'Ctrl + wheel'
@@ -600,4 +670,4 @@ setInterval(async()=>{
  }catch{}
 },2400)
 animate()
-load(S.id).catch(e=>{status('Load failed');toast(e)})
+restoreSong(load).catch(e=>{status('Load failed');toast(e)})

@@ -93,10 +93,12 @@ def request(action, query, body):
     folder = STORE / key
     trace = folder/"trace.json"
     check(trace.is_file(), "Reimport the source file")
+    if action == "source":
+        return (folder/"music.vgm").read_bytes(), "application/octet-stream"
     if action in ("play", "wav"):
         audio = folder/"render.wav"
         with LOCK:
-            if not audio.is_file():
+            if not audio.is_file() or audio.stat().st_mtime_ns < trace.stat().st_mtime_ns:
                 with tempfile.TemporaryDirectory(dir=STORE) as directory:
                     tmp = Path(directory).relative_to(ROOT)/"mix.wav"
                     cli("render", (folder/"music.vgm").relative_to(ROOT), tmp, 0)

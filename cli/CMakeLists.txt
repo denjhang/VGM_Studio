@@ -184,6 +184,12 @@ target_link_libraries(vgmrender PUBLIC libvgm::vgm-player libvgm::vgm-utils)
 
 add_executable(studio src/cli/studio.cpp src/cli/StudioArrange.cpp src/cli/StudioPlay.cpp)
 target_link_libraries(studio PRIVATE vgmcore vgmrender ymfm_emu)
+add_executable(live_trace ../web/live_trace.cpp)
+add_executable(logtrace ../web/logtrace.cpp)
+target_link_libraries(logtrace PRIVATE libvgm::vgm-player libvgm::vgm-utils)
+add_executable(test_ensoniq EXCLUDE_FROM_ALL ensoniq/test_device.cpp)
+target_link_libraries(test_ensoniq PRIVATE libvgm::vgm-emu)
+target_link_libraries(live_trace PRIVATE libvgm::vgm-player libvgm::vgm-utils)
 
 # YmfmRender：ymfm 版渲染。libvgm 不给 OPL 定时器计时，所以 OPL2 的 CSM
 # 只有这条路径能渲染（YM2203 两条路都行，用它对 libvgm 做交叉验证）。

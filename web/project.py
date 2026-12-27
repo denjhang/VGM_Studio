@@ -149,6 +149,23 @@ def history(sid):
             "items": [{"label": "Imported source", "state": initial()}]}
 
 
+@lru_cache(maxsize=2)
+def _read_history(sid, path, identity, source):
+    h = history(sid)
+    number_versions(sid, h)
+    return h
+
+
+def read_history(sid):
+    """Shared read-only history for the UI and streams. Writers use history()."""
+    with LOCK[sid]:
+        path = history_file(sid)
+        if not path.exists():
+            return history(sid)
+        stat = path.stat()
+        return _read_history(sid, path, (stat.st_ino, stat.st_mtime_ns, stat.st_size), source_id(sid))
+
+
 def current(h):
     return h["items"][h["cursor"]]["state"]
 
@@ -323,7 +340,6 @@ def edit_note(s, table, key, patch, total):
     check("link" not in n, "FM9 is linked. Edit the source note.")
     check(patch and patch.keys() <= {"start", "end", "transpose", "volume", "deleted", "channel"})
     if "channel" in patch:
-        check(n.get("added"), "Only independent added notes can change tracks")
         integer(patch["channel"], 1, 9)
     if "volume" in patch:
         integer(patch["volume"], 0, 15)
@@ -334,7 +350,10 @@ def edit_note(s, table, key, patch, total):
     if "start" in patch or "end" in patch:
         a = integer(patch.get("start", n["baseStart"]), 0, total)
         integer(patch.get("end", n["baseEnd"]), a + 1, total)
-    if isinstance(n["index"], str):
+    if "sourceChannel" in n:
+        key = f"{n['sourceChannel']}:{n['sourceIndex']}"
+        s["notes"].setdefault(key, {}).update(patch)
+    elif isinstance(n["index"], str):
         item = next(i for i in s["added"] if i["id"] == n["index"])
         if patch.get("deleted"):
             s["added"].remove(item)
@@ -355,6 +374,20 @@ def edit_group(s, table, notes, key, patch, total):
         return edit_note(s, table, key, patch, total)
     ch = key.split(":")[0]
     length = n["baseEnd"] - n["baseStart"]
+    # A held note can use the volume writes of its legato continuations.
+    # Store ordinary block edits so existing project readers render the fade.
+    curve = {}
+    if "volumeCurve" in patch:
+        points = patch["volumeCurve"]
+        check(len(patch) == 1 and isinstance(points, list) and 0 < len(points) <= len(n["parts"]),
+              "Provide a separate volume curve for this note.")
+        last = -1
+        for point in points:
+            check(isinstance(point, list) and len(point) == 2)
+            at = integer(point[0], last+1, length-1)
+            check(last >= 0 or at == 0, "Start the volume curve at zero.")
+            curve[at] = integer(point[1], 0, 15)
+            last = at
     move = "start" in patch or "end" in patch
     if move:
         start = integer(patch.get("start", n["baseStart"]), 0, total)
@@ -364,6 +397,15 @@ def edit_group(s, table, notes, key, patch, total):
     for j, index in enumerate(n["parts"]):
         block = f"{ch}:{index}"
         change = dict(patch)
+        if "volumeCurve" in patch:
+            offset = table[block]["baseStart"] - n["baseStart"]
+            if offset in curve:
+                level = curve.pop(offset)
+            change = {"volume": level}
+        elif "volume" in patch and n.get("volumeCurve"):
+            # An overall level edit should preserve the decay.
+            delta = integer(patch["volume"], 0, 15) - n["volume"]
+            change["volume"] = max(0, min(15, table[block]["volume"] + delta))
         if move:
             # Transform shared boundaries only once. Retain at least one
             # sample per source block even when shortening a dense envelope.
@@ -372,6 +414,7 @@ def edit_group(s, table, notes, key, patch, total):
             change.update(start=cursor, end=boundary)
             cursor = boundary
         edit_note(s, table, block, change, total)
+    check(not curve, "Place volume changes on existing note block boundaries.")
 
 
 def apply(sid, old, ops):
@@ -444,7 +487,7 @@ def apply(sid, old, ops):
                 s["voices"].setdefault(slot, {})[field] = v
         elif kind == "note":
             key = op["key"]
-            check_boundaries |= bool({"start", "end"} & op["set"].keys())
+            check_boundaries |= bool({"start", "end", "channel"} & op["set"].keys())
             edit_group(s, table, notes, parents.get(key, key), op["set"], total)
         elif kind == "add":
             check(op["slot"] in view["voices"] and not op["slot"].startswith("ch9"), "Choose a melodic patch")
@@ -490,9 +533,18 @@ def apply(sid, old, ops):
         # Never let an overlapping edit insert a new attack inside an envelope.
         result = view_for(build(sid, s))
         projected = note_table(expression.musical_view(result, analysis(sid)[1]))
+        def source_parts(key, note, raw):
+            ch = key.split(':')[0]
+            for index in note["parts"]:
+                part = raw[f"{ch}:{index}"]
+                yield f"{part.get('sourceChannel', ch)}:{part.get('sourceIndex', index)}"
+
+        after = note_table(result)
+        groups = {tuple(source_parts(k, n, after)) for k, n in projected.items() if "parts" in n}
         for key, n in notes.items():
-            if "parts" in n and not s["notes"].get(key, {}).get("deleted"):
-                check(projected.get(key, {}).get("parts") == n["parts"],
+            if "parts" in n:
+                original = tuple(source_parts(key, n, table))
+                check(s["notes"].get(original[0], {}).get("deleted") or original in groups,
                       "Overlap would truncate the pitch curve. Shorten or move the note.")
     return s
 
@@ -520,9 +572,15 @@ def action(sid, req):
             if mode == "accept":
                 item = h["proposal"]
             else:
-                state = apply(sid, current(h), req["ops"])
+                base = current(h)
+                if "baseVersion" in req:
+                    info, base = select_version(sid, h, integer(req["baseVersion"], 1, 2**31-1))
+                    check(not info["archive"], "An audio-only archive cannot be used as an edit base")
+                state = apply(sid, base, req["ops"])
                 label = str(req.get("label", req["ops"][0]["op"]))[:128]
                 item = {"state": state, "label": label}
+                if "baseVersion" in req:
+                    item["baseVersion"] = req["baseVersion"]
             build(sid, item["state"])  # validate and render before making an edit visible
             if mode == "propose":
                 h["proposal"] = item

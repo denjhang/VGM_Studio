@@ -126,17 +126,41 @@ function* ticks(from,to,origin,beat,sub,scale,pulse=1){
 }
 function pen(el){
  const w=el.clientWidth,h=el.clientHeight,r=window.devicePixelRatio||1
- el.width=w*r;el.height=h*r
- const g=el.getContext('2d');g.scale(r,r);g.font='11px Consolas,monospace';g.textBaseline='middle'
+ if(el.width!==Math.floor(w*r))el.width=w*r
+ if(el.height!==Math.floor(h*r))el.height=h*r
+ const g=el.getContext('2d')
+ g.setTransform(r,0,0,r,0,0);g.clearRect(0,0,w,h)
+ g.font='11px Consolas,monospace';g.textBaseline='middle'
  return {g,w,h,rect:(x,y,w,h,color)=>{g.fillStyle=color;g.fillRect(x,y,w,h)},text:(x,y,t,c)=>{g.fillStyle=c;g.fillText(t,x,y)}}
 }
 export function zoomWindow(total,from,span,factor,anchor){
  const next=Math.min(total,Math.max(4410,span*factor))
  return {span:next,from:clamp(from+clamp(anchor,0,1)*(span-next),0,total-next)}
 }
+// Work in project samples so dropped frames and tempo changes never accumulate drift.
+export function followWindow(mode,p,from,span,total,loop){
+ if(mode==='off'||!span||span>=total)return from
+ const limit=total-span
+ if(loop&&loop[1]-loop[0]<=span&&p>=loop[0]&&p<loop[1]){
+   // A short selection should stay still across the loop boundary.
+   return clamp(from,Math.max(0,loop[1]-span),Math.min(loop[0],limit))
+ }
+ if(p<from)return clamp(p-span*.125,0,limit)
+ if(p<from+span*.75)return from
+ return clamp(p-span*(mode==='page' ? .125 : .75),0,limit)
+}
+const pitchRanges=new WeakMap()
+function pitchRange(notes){
+ if(!pitchRanges.has(notes)){
+   let lo=Infinity,hi=-Infinity
+   for(const n of notes){const p=pitch(n);lo=Math.min(lo,p);hi=Math.max(hi,p)}
+   pitchRanges.set(notes,[lo,hi])
+ }
+ return pitchRanges.get(notes)
+}
 // Keep the point grabbed inside the thumb under the pointer, including when
 // the thumb is wider than the true visible fraction on a long song.
-function bindRail(el,move){
+function bindRail(el,move,dragging=()=>{}){
  const vertical=el.classList.contains('vertical')
  const set=value=>{el.value=value;move(+el.value)}
  el.oninput=()=>move(+el.value)
@@ -150,13 +174,16 @@ function bindRail(el,move){
    const grab=pos(e)-travel*el.value/el.max,offset=grab>=0&&grab<=size?grab:size/2
    const drag=p=>{if(p.pointerId===e.pointerId)set((pos(p)-offset)*el.max/travel)}
    const end=p=>{
+     if(p.pointerId!=null&&p.pointerId!==e.pointerId)return
      if(p.type==='pointerup')drag(p)
+     dragging(false)
      window.removeEventListener('pointermove',drag)
      window.removeEventListener('pointerup',end)
      window.removeEventListener('pointercancel',end)
      window.removeEventListener('blur',end)
    }
    if(e.isTrusted)el.setPointerCapture(e.pointerId)
+   dragging(true)
    window.addEventListener('pointermove',drag)
    window.addEventListener('pointerup',end)
    window.addEventListener('pointercancel',end)
@@ -182,19 +209,20 @@ export class Roll{
    this.s=state;this.t=transport;this.a=actions
    this.map=$('#map');this.keys=$('#keys')
    this.span=44100*6;this.from=0;this.high=72;this.drawMode=false
+   this.mapMode='smooth';this.rollMode='page'
    new ResizeObserver(()=>this.paint()).observe($('#roll'))
    new ResizeObserver(()=>this.paint()).observe($('#overview'))
    this.bindMap()
    this.bindPiano()
    $('#snap').addEventListener('change',()=>this.paint())
-   bindRail($('#scroll'),x=>{this.from=x;this.manualPan=!!this.t.src;this.paint()})
+   bindRail($('#scroll'),x=>{this.from=x;this.hold(false);this.paint()},on=>this.hold(false,on))
    bindRail($('#rollY'),y=>{this.high=127-y;this.paintPiano()})
-   bindRail($('#mapX'),x=>{this.mapFrom=x;this.paint()})
+   bindRail($('#mapX'),x=>{this.mapFrom=x;this.hold(true);this.paint()},on=>this.hold(true,on))
    bindRail($('#mapY'),y=>{$('#tracks').scrollTop=y;this.paint()})
    $('#tracks').onwheel=e=>this.navigate(e,true)
  }
  resetMap(){
-   this.mapFrom=0;this.mapSpan=null;this.manualPan=false
+   this.mapFrom=0;this.mapSpan=null;this.resumeFollow()
    $('#tracks').scrollTop=0
  }
  get notes(){return this.s.view.channels[this.s.ch].notes}
@@ -206,10 +234,16 @@ export class Roll{
    if($('#snap').value==='0')return Math.round(sample)
    return Math.round(this.origin+Math.round((sample-this.origin)/this.step)*this.step)
  }
- get fxHeight(){
+ get fxLayout(){
    const h=this.keys.clientHeight-top
-   return h>=90&&this.notes.some(n=>n.curve?.length||n.effects?.length)?clamp(this.fxSize??Math.min(60,Math.round(h*.27)),32,h-58):0
+   const pitch=this.notes.some(n=>n.curve?.length||n.effects?.length)
+   const volume=this.t.mode==='target'&&this.notes.some(n=>n.volumeCurve?.length)
+   const count=Number(pitch)+Number(volume)
+   if(!count||h<84)return {height:0,volume:0}
+   const height=Math.min(h-40,Math.max(30*count,this.fxSize??Math.min(60*count,Math.round(h*(count===2 ? .48 : .27)))))
+   return {height,volume:volume?Math.round(height/count):0}
  }
+ get fxHeight(){return this.fxLayout.height}
  get rows(){
    const h=this.keys.clientHeight-top-this.fxHeight
    if(this.pitchHeight)return clamp(Math.round(h/this.pitchHeight),2,128)
@@ -226,12 +260,12 @@ export class Roll{
  }
  zoom(f,anchor=(this.t.position-this.from)/this.span){
    Object.assign(this,zoomWindow(this.t.total,this.from,this.span,f,anchor))
-   this.manualPan=!!this.t.src
+   this.hold(false)
    this.paint()
  }
  zoomMap(f,anchor=.5){
    const next=zoomWindow(this.t.total,this.mapFrom,this.mapSpan,f,anchor)
-   this.mapFrom=next.from;this.mapSpan=next.span;this.paint()
+   this.mapFrom=next.from;this.mapSpan=next.span;this.hold(true);this.paint()
  }
  zoomRows(map,f,y){
    if(!this.s.view)return
@@ -268,27 +302,50 @@ export class Roll{
    }
    const delta=(Math.abs(e.deltaX)>Math.abs(e.deltaY)?e.deltaX:e.deltaY)*px*span/(el.clientWidth-x0)
    if(map)this.mapFrom+=delta
-   else{this.from+=delta;this.manualPan=!!this.t.src}
+   else this.from+=delta
+   this.hold(map)
    this.paint()
  }
- follow(automatic=false){
-   const p=this.t.position
-   if(!automatic||p>=this.from&&p<this.from+this.span)this.manualPan=false
-   if(this.manualPan||this.anchor!=null)return
-   if(p<this.from||p>=this.from+this.span){
-     this.from=clamp(p,0,this.t.total-this.span)
-     this.fit();this.paint()
-   }
+ hold(map,dragging){
+   const key=map?'mapHold':'rollHold'
+   if(dragging===undefined&&this[key]===Infinity)return
+   this[key]=dragging?Infinity:this.t.src?performance.now()+2500:0
  }
- paint(){
+ resumeFollow(){this.mapHold=this.rollHold=0}
+ follow(automatic=false,p=this.t.position,onlyMap=null){
+   if(!automatic)this.resumeFollow()
+   if(this.anchor!=null||this.drag||!this.s.view)return
+   const now=performance.now(),{total,loop,range}=this.t
+   const next=(mode,from,span,until)=>automatic
+     ?now<until?from:followWindow(mode,p,from,span,total,loop&&range)
+     :clamp(p,0,total-span)
+   const map=onlyMap===false?this.mapFrom:next(this.mapMode,this.mapFrom,this.mapSpan,this.mapHold)
+   const piano=onlyMap===true?this.from:next(this.rollMode,this.from,this.span,this.rollHold)
+   const moveMap=map!==this.mapFrom,movePiano=piano!==this.from
+   if(!moveMap&&!movePiano)return
+   if(movePiano&&(!automatic||this.rollMode==='page'||p<this.from||p>=this.from+this.span))this.fit(piano)
+   this.mapFrom=map;this.from=piano
+   this.paint(moveMap,movePiano)
+ }
+ paint(map=true,piano=true){
    if(!this.s.view||!this.keys.clientWidth)return
-   const total=this.t.total,s=this.s
+   const total=this.t.total
    this.span=Math.min(this.span,total)
    this.from=clamp(this.from,0,total-this.span)
-   const count=channelCount(this.t.mode)
-   const canvas=pen(this.map),{g,w,h,rect,text}=canvas,tracks=$('#tracks')
    this.mapSpan=Math.min(this.mapSpan||total,total)
    this.mapFrom=clamp(this.mapFrom||0,0,total-this.mapSpan)
+   if(map&&this.map.clientWidth)this.paintMap()
+   const scale=this.map.clientWidth/this.mapSpan
+   $('#region').style.cssText='left:'+(this.from-this.mapFrom)*scale+'px;width:'+this.span*scale+'px'
+   if(piano){
+     rail('#scroll',this.from,this.span,total,'any')
+     this.paintPiano()
+   }
+   this.cursor()
+ }
+ paintMap(){
+   const total=this.t.total,s=this.s,count=channelCount(this.t.mode)
+   const canvas=pen(this.map),{g,w,h,rect,text}=canvas,tracks=$('#tracks')
    const startTime=this.mapFrom,endTime=startTime+this.mapSpan,scale=w/this.mapSpan
    const row=this.mapRow=Math.max(this.trackHeight||26,(h-24)/count),scroll=tracks.scrollTop
    const at=t=>(t-startTime)*scale
@@ -315,7 +372,7 @@ export class Roll{
    s.view.channels.slice(0,count).forEach(({notes},i)=>{
      const y=24+i*row-scroll
      if(!notes.length||y>=h||y+row<=24)return
-     const ps=notes.map(pitch),lo=Math.min(...ps),hi=Math.max(...ps)
+     const [lo,hi]=pitchRange(notes)
      g.globalAlpha=this.t.mask&(1<<i)?.19:1
      for(const n of notes){
        if(n.baseStart>=endTime)break
@@ -323,6 +380,13 @@ export class Roll{
        const x=at(n.baseStart),dy=(hi-pitch(n))/(hi-lo||1)*(row-12)
        const len=Math.max(1,(n.baseEnd-n.baseStart)*scale-.45),height=clamp(row*.101,2.5,5)
        noteBar(canvas,n.effects,x,y+4+dy,len,height,scale,colors[i],true)
+       if(this.t.mode==='target'&&n.volumeCurve?.length){
+         for(let k=0;k<n.volumeCurve.length;k++){
+           const [dt,v]=n.volumeCurve[k]
+           const end=n.volumeCurve[k+1]?.[0]??(n.baseEnd-n.baseStart)
+           rect(x+dt*scale,y+row-6+(15-v)*.3,Math.max(1,(end-dt)*scale),2,'#ffc575')
+         }
+       }
        if(len>18)for(const f of n.effects||[]){
          if(f.type==='vibrato')continue
          const start=at(n.baseStart+f.start)
@@ -331,16 +395,18 @@ export class Roll{
      }
      g.globalAlpha=1
    })
+   if(!clip&&this.t.loopPoint>0&&this.t.loopPoint<total){
+     const x=at(this.t.loopPoint)
+     rect(x,24,1,h-24,'#ffbc6c99')
+     rect(x,24,6,4,'#ffbc6c')
+   }
    g.restore()
-   $('#region').style.cssText='left:'+at(this.from)+'px;width:'+this.span*scale+'px'
-   rail('#scroll',this.from,this.span,total,'any')
-   this.paintPiano()
-   this.cursor()
  }
  paintPiano(){
    if(this.keys.clientWidth<=left||this.keys.clientHeight<=top)return
    const canvas=pen(this.keys),{g,w,h,rect,text}=canvas,s=this.s,c=colors[s.ch]
-   const rows=this.rows,bottom=h-this.fxHeight,row=(bottom-top)/rows
+   const fx=this.fxLayout
+   const rows=this.rows,bottom=h-fx.height,row=(bottom-top)/rows
    if(this.lastRows!==rows){
      this.high=clamp(this.high+Math.round((rows-(this.lastRows||rows))/2),rows-1,127)
      this.lastRows=rows
@@ -374,7 +440,7 @@ export class Roll{
    text(8,11,'FM '+(s.ch+1),c)
    g.save();g.beginPath();g.rect(left,top,w-left,bottom-top);g.clip()
    this.boxes=[]
-   const expressions=[],bars=[]
+   const expressions=[],levels=[],bars=[]
    for(const ch of s.channels)for(const source of s.view.channels[ch].notes){
      const n=this.drag?.note===source?this.drag.next:source
      if(n.baseStart>=n.baseEnd)continue
@@ -382,6 +448,7 @@ export class Roll{
      const len=Math.max(2,(n.baseEnd-n.baseStart)*scale-1)
      if(x>w||x+len<left)continue
      const stretch=(n.baseEnd-n.baseStart)/(source.baseEnd-source.baseStart),fxScale=scale*stretch
+     if(ch===s.ch&&fx.volume)levels.push({n,x,len,scale:fxScale})
      if(ch===s.ch&&bottom<h&&(n.curve?.length||n.effects?.length)){
        expressions.push({n,x,len,scale:fxScale,stretch})
      }
@@ -409,7 +476,37 @@ export class Roll{
      this.boxes.push(bar)
    }
    g.restore()
-   if(bottom<h)this.paintEffects(canvas,expressions,c)
+   if(bottom<h-fx.volume)this.paintEffects({...canvas,h:h-fx.volume},expressions,c)
+   if(fx.volume)this.paintVolume(canvas,levels,h-fx.volume)
+ }
+ paintVolume({g,w,h,rect,text},notes,y){
+   const color='#ffc575',height=h-y
+   rect(0,y,w,1,'#46505c');rect(0,y+1,left-2,height-1,'#202630')
+   text(2,y+10,'Volume FX',color)
+   if(height>=30)text(6,h-8,'0 – 15','#abb7c5')
+   g.save();g.beginPath();g.rect(left,y+1,w-left,height-1);g.clip()
+   for(const {n,x,len,scale} of notes){
+     const curve=n.volumeCurve||[[0,n.volume]],active=!!n.volumeCurve
+     const selected=this.s.selected.has(n.index)
+     const ink=selected?'#fff2d8':active?color:'#9d8766'
+     let prev
+     for(let j=0;j<curve.length;j++){
+       const [offset,value]=curve[j],a=x+offset*scale
+       const b=j+1<curve.length?x+curve[j+1][0]*scale:x+len
+       const level=h-4-value*(height-10)/15
+       rect(a,level,b-a,h-level,active?'#ffc57521':'#ffc5750b')
+       rect(a,level,b-a,active?2:1,ink)
+       if(prev!==undefined)rect(a-1,Math.min(prev,level),2,Math.abs(level-prev)+1,ink)
+       if(active){
+         rect(a-2,level-2,5,5,ink)
+         const label=Math.max(a,left)+5
+         if(b-label>15)text(label,level<y+16?level+10:level-7,String(value),ink)
+       }
+       prev=level
+     }
+     this.boxes.push({x,y,len,height,n,ch:this.s.ch,fx:'volume'})
+   }
+   g.restore()
  }
  paintEffects({g,w,h,rect,text},notes,color){
    const y=this.bottom,mid=(h+y+14)/2
@@ -443,7 +540,7 @@ export class Roll{
        g.lineTo(x+len,lastY)
        g.strokeStyle=selected?'#f4ffdc':color;g.lineWidth=1.35;g.stroke()
      }
-     this.boxes.push({x,y,len,n,ch:this.s.ch,fx:true})
+     this.boxes.push({x,y,len,height:h-y,n,ch:this.s.ch,fx:'pitch'})
    }
    g.restore()
  }
@@ -478,7 +575,7 @@ export class Roll{
      const range=r?[start,Math.max(p,this.anchor)]:null
      if(r)this.span=Math.max(4410,range[1]-start)
      this.t.set({range,offset:start,loop:r||this.t.loop})
-     this.anchor=null;this.manualPan=false;this.from=clamp(start,0,this.t.total-this.span)
+     this.anchor=null;this.resumeFollow();this.from=clamp(start,0,this.t.total-this.span)
      if(this.anchorChannel!=null)this.a.channel(this.anchorChannel,false,true,start)
      else{this.fit();this.paint()}
    }
@@ -488,7 +585,7 @@ export class Roll{
    const el=this.keys,tip=$('#tip'),s=this.s
    const pos=e=>Math.round(this.from+(e.offsetX-left)*this.span/(el.clientWidth-left))
    const tone=e=>this.high-Math.floor((e.offsetY-top)/this.lane)
-   const hit=e=>e.offsetX>=left&&this.boxes?.find(b=>e.offsetX>=b.x&&e.offsetX<=b.x+b.len&&e.offsetY>=b.y&&(b.fx||e.offsetY<b.y+b.height))
+   const hit=e=>e.offsetX>=left&&this.boxes?.find(b=>e.offsetX>=b.x&&e.offsetX<=b.x+b.len&&e.offsetY>=b.y&&e.offsetY<b.y+b.height)
    const add=e=>{
      if(s.comparison||e.offsetY>=this.bottom)return
      const start=clamp(this.snap(pos(e)),0,this.t.total-1),midi=tone(e)
@@ -501,7 +598,7 @@ export class Roll{
      if(e.button!==0||!s.view)return
      tip.hidden=true
      if(e.offsetX<left){if(e.offsetY>top&&e.offsetY<this.bottom)this.a.audition(tone(e));return}
-     if(e.offsetY<top){this.t.set({offset:clamp(pos(e),0,this.t.total-1)});return}
+     if(e.offsetY<top){this.resumeFollow();this.t.set({offset:clamp(pos(e),0,this.t.total-1)});return}
      const b=hit(e)
      if(!b){if(this.drawMode)add(e);else this.a.select(null,false);return}
      this.a.select(b.n,e.shiftKey||e.ctrlKey,b.ch)
@@ -518,7 +615,7 @@ export class Roll{
        if(b){
          const n=b.n
          const fx=n.effects?.find(f=>pos(e)-n.baseStart>=f.start&&pos(e)-n.baseStart<=f.end)||n.effects?.[0]
-         const detail=fx?effectText(fx,this.t.mode==='target'?s.tempo:1):n.kc!=null?'KC '+n.kc+'   KF '+n.kf+'   TL '+n.tl:'Drawn note'
+         const detail=b.fx==='volume'?'Volume FX · '+(n.volumeCurve?.map(p=>p[1]).join(' → ')??n.volume):fx?effectText(fx,this.t.mode==='target'?s.tempo:1):n.kc!=null?'KC '+n.kc+'   KF '+n.kf+'   TL '+n.tl:'Drawn note'
          tip.textContent='FM '+(b.ch+1)+' · '+name(pitch(n))+' · '+this.a.label(n.slot)+'\n'+n.baseStart+' – '+n.baseEnd+' samples\n'+detail
          tip.style.left=Math.min(window.innerWidth-260,e.clientX+12)+'px';tip.style.top=Math.min(window.innerHeight-94,e.clientY+12)+'px'
        }

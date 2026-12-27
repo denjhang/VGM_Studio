@@ -13,6 +13,7 @@ namespace {
 struct Entry {
     Note note;
     json view;
+    bool routed = false;
     bool added = false;
     bool moved = false;
     bool hadNext = false;
@@ -103,6 +104,8 @@ void RenderLane(std::vector<Entry>& entries, Channel& channel, json& view, doubl
         Entry& e = entries[i];
         Note& n = e.note;
         Entry* next = i + 1 < entries.size() ? &entries[i + 1] : nullptr;
+        if (next && (e.routed || next->routed))
+            Require(n.endSample <= next->note.startSample, "Track transfer overlaps an existing note on FM" + std::to_string(ch + 1));
         if (next && n.endSample > next->note.startSample &&
             (next->moved || e.moved || next->added || e.added)) {
             std::string message = "FM" + std::to_string(ch + 1) + " @ " +
@@ -164,6 +167,7 @@ json Arrange(ConvertResult& result, const json& config) {
         IntRange(it.value().at("ticks"), 1, 255, "layer ticks");
     }
     std::map<std::string, std::string> layerParents;
+    std::vector<std::pair<int, Entry>> transfers;
     std::array<std::vector<Entry>, 9> lanes;
     std::array<int, 9> gain{};
     for (size_t i = 0; i < gains.size(); ++i)
@@ -225,7 +229,9 @@ json Arrange(ConvertResult& result, const json& config) {
             }
             // Sum all offsets before limiting the four-bit attenuation.
             const auto slot = e.view.at("slot").get<std::string>();
-            Rewrite(n, ch, trans, gain[ch] + trim[slot] + vol - from);
+            const int dest = !isLink && edit.contains("channel") ?
+                IntRange(edit.at("channel"),1,9,"channel") - 1 : ch;
+            Rewrite(n, ch, trans, gain[dest] + trim[slot] + vol - from);
             if (!isLink && layers.contains(slot) && n.startSample < n.endSample) {
                 const auto& layer = layers.at(slot);
                 const auto layerId = "layer-" + std::to_string(ch + 1) + "-" + std::to_string(index);
@@ -238,10 +244,24 @@ json Arrange(ConvertResult& result, const json& config) {
                                 {"midi",layer.at("midi")}, {"volume",level}});
                 layerParents.emplace(layerId, id);
             }
-            items.push_back(std::move(e));
+            if (dest == ch) {
+                items.push_back(std::move(e));
+            } else {
+                // Carry the entire register trace, including fine pitch and
+                // legato continuations. Keep source IDs stable for later edits.
+                for (auto& segment : n.segments) for (auto& r : segment.regs)
+                    if (r.reg == 0x10+ch || r.reg == 0x20+ch || r.reg == 0x30+ch)
+                        r.reg = static_cast<uint8_t>(r.reg-ch+dest);
+                e.routed = true;
+                e.view["sourceChannel"] = ch + 1;
+                e.view["sourceIndex"] = index;
+                e.view["index"] = "from-" + std::to_string(ch+1) + "-" + std::to_string(index);
+                transfers.emplace_back(dest, std::move(e));
+            }
         }
     }
     Require(consumed == changes.size(), "unknown note id");
+    for (auto& [dest, e] : transfers) lanes[dest].push_back(std::move(e));
     std::set<std::string> ids;
     for (const auto& add : adds) {
         const auto id = add.at("id").get<std::string>();

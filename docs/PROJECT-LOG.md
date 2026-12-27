@@ -166,3 +166,68 @@ The timeline and piano roll now have independent time and row zoom, horizontal a
 The v23 snare replacement left the high layer linked only to FM4. Trigger the same FM9 patch from all 40 FM6 snare attacks at A3, with a six-tick gate. Preserve the 90 existing FM4 links. The extra layer follows the source note during editing. Compare 56.2–61.75 s in v23 and v24.
 
 Fourteen of the 88 late fifths overlap these attacks. Move those 14 notes to FM8, adjust 17 plucked-key gates there and compensate for the two-step track gain difference. All 88 fifths retain their previous pitch, timing and effective level. FM1–FM7 are unchanged. Only FM8 and FM9 registers differ, with no rhythm-mode writes or clipping. The v24 project and VGM ship with VGM Studio v0.2.0.
+
+### Zoom Up v25 — restart from v20
+
+Use the saved v20 project as the explicit edit base. Its FM4 snare and FM9 high layer are the listening reference. Keep the original track gains and leave the lead and guitar levels alone. The v23 and v24 gain changes do not carry over.
+
+* FM4 retains its entire v20 register stream. Its high hat continues after 97.13 s.
+* FM6 uses the ordinary 06 → 04 hat at fixed A6 and the v20 SD2 patch and pitch sequence at A3. Keep the v20 FM6 volume macros, accents and kick.
+* FM8 gives up FM1 echoes when the brass needs the channel. Move all 12 earlier fifths from FM6 and all 88 later fifths from FM9. Omit 95 conflicting echo notes and shorten 23. Compensate for FM8's existing gain at the note level so the sounding attenuation is unchanged. Preserve the frequency writes of the long vibrato near 41 s.
+* Reserve FM9 for snare high frequencies throughout the song. Retain all 90 original FM4 links and add 40 FM6 links. The existing FM4 and FM9 balance is unchanged.
+
+Compare v20 and v25 near 56.2 s and 94.8 s. The complete render peaks at 0.921 of full scale. This project uses the updated compiler's imported-note channel routing. The v0.2.0 binary predates that feature.
+
+### Zoom Up v26 — Brass fifths in the first interlude
+
+Use v25 as the base. For the ten marked trumpet attacks from 33.16 to 55.98 s, FM5 plays the root, FM7 its lower octave, FM8 the upper fifth (+7 semitones) and FM6 the fifth one octave below it (−5). Restore the original v20 FM6 part, including the vibrato around 41 s. Only FM8 adds a new voice. Leave the later brass and all 130 FM9 snare layers intact.
+
+Raise the FM5 lead guitar notes by two volume steps in the phrases starting at 35 and 43 s and by one at 50.44 s. Preserve the guitar harmony, patches and track gains. The full render peaks at 0.973 of full scale. The register writes before 33.16 s and from 56.01 s onward match v25.
+
+### Zoom Up v27 — Reuse the closing trumpet voicing and balance the guitar reprise
+
+The closing brass at 97.13 s uses ROM trumpet 07 on FM8 at a perfect fifth above the lower root (root + 7 − 12 semitones). Match its onset, gate and attenuation on the 51 earlier ordinary brass notes. Keep each new harmony note at a fixed pitch while the lead handles bends. Omit 66 overlapping FM1 echoes on FM8 and shorten four. Preserve all 100 previous FM8 trumpet notes, including the ten four-part attacks from v26.
+
+Raise the 37 FM5 guitar notes from 68.65 to 82.19 s by two steps, including the sustained vibrato at 76.59 s. The median 400 ms loudness of the melody channels from 72.85 to 76.58 s rises from −23.8 to −20.3 LUFS. Only FM5 volume and FM8 writes change. All writes from 82.2 s onward match v26. The full render peaks at 0.973 of full scale.
+
+### Zoom Up v28–v30 — Closing run and sustained guitar
+
+The author's v28 edit uses ROM 11 Harpsichord for the 20 short FM2 notes near 1:51. Its short, bright attack fits the rapid transition. The v29 label correction on both chips produces a byte-identical target VGM.
+
+At 1:16.59 the original YM2151 guitar decays as the vibrato continues. In v30, stagger the level changes on FM5 (15 → 14 → 13), FM6 (10 → 9 → 8 → 7) and FM7 (11 → 10 → 9). The combined guitar level around 1:21.54 drops by about 6 dB relative to v29. Only the attenuation nibbles change during this hold. Keep all key edges, pitch writes, patches, other notes and mix gains intact.
+
+Volume curves use the existing legato blocks of an imported note. Each point is a pair of sample offset from the note start and absolute note volume (0–15). The first point starts at zero. Place later steps on block boundaries. The inspector shows the compiled levels and accepts edits to each step. Changing the note's overall volume shifts the curve within the chip limits.
+
+### Live YM2413 comparison
+
+FamiStudio's `AudioPlayer.AudioBufferFillCallback` consumes a bounded queue of emulated frames. Furnace's `DivEngine::nextBuf` advances the tracker and acquires samples from chip dispatches. In the browser, the AudioWorklet advances one shared YM2413 per playing version and Web Audio mixes its nine outputs. A worker builds checkpoints outside the render callback. The native libvgm player parses each VGM and sends timed writes, keeping the sample clock and parser shared with the export path.
+
+Checkpoints retain the operator states, shared patch, register cursor and resampler phase. The five most recent jobs can share checkpoints through their first differing write. For songs up to three minutes, checkpoints are 250 ms apart. Longer songs use a one-second interval. Preload the preceding version after indexing the working version. When comparing an older version, preload the working version instead.
+
+On the local Windows build, Zoom Up v30 used 513,960 bytes of live events versus a 177,955,576-byte native target stream. All nine output channels matched the cached stereo stems at every one of the 4,943,206 sample positions. A cold seek to 76 s in a Node test took 1.46 s including trace retrieval. Switching from v30 to v29 at the same point took 32 ms with shared checkpoints. These figures exclude project metadata, UI redraw and device latency. Native PCM playback remains available for unsupported timelines and devices.
+
+### Volume automation and default playback
+
+The arrangement marks automated notes in amber. On B, the active channel's Volume FX lane shares the piano roll clock with Pitch FX. Use the Note inspector's Volume FX shortcut to frame the first automated note. Zoom Up v30 has one guitar envelope each on FM5, FM6 and FM7 near 1:16.6. These displays use existing project levels without altering the mix or creating a song version.
+
+Play the intro once, then loop indefinitely from the embedded VGM loop point. Zoom Up returns to sample 660,021 of 4,943,206. Arsys Logo has no loop point and repeats in full. A selected range takes priority. The YM2413 worklet captures state while crossing the loop point, including when it falls inside a render quantum. The Event Editor uses the same rule for main playback and keeps clip lists finite.
+
+### Full libvgm WebAssembly player
+
+The Event Editor worker uses libvgm's VGMPlayer and streams 32,768-frame stereo blocks. Native libvgm still indexes device events and renders exports. Build with SNDEMU__ALL and REALLY_NEED_CXX14 to include the YM2414 ymfm core. The compiled module exposes 48 devices and 65 core entries. The upstream ES5505/ES5506 declaration has no core. The registry counts do not imply note extraction or a VGM command mapping for every device.
+
+On Windows, both Zoom Up files (YM2151 source and YM2413 v30) and three Grand Piano channel probes (OPL3, OPM, OPN) matched native 16-bit stereo output sample for sample. The compressed v30 import yielded 151 worker blocks. Before distributing this bundle, review the individual upstream core licenses, including the GPL-covered Nuked OPLL implementation, and include the applicable notices and corresponding sources.
+
+### v0.3.0 - Ensoniq and session restore
+
+The former ES5505/ES5506 placeholder now connects libvgm to Furnace's vgsound_emu fork. Clock bit 31 selects OTTO or OTIS independently of the output count. The libvgm CMake hook generates the adapted sources in the build tree. The ES5505 path ticks each active voice, and the ES5506 path ticks one whole frame. Both respect ACT changes, banked sample memory, stereo mixing and voice mute. Furnace's ES5506 exporter is enabled for one or two instances. The host now includes this system in Compose.
+
+Both native and WebAssembly device tests exercise a nonzero ROM bank, 32-bit byte-latched ES5506 writes, 16-bit ES5505 writes, a rate change, channel isolation, mute, loop and reset. Single and dual ES5506 logs exported by Furnace each rendered 88,200 frames. WebAssembly matched native libvgm exactly in both tests. The ES5505 test uses device calls. A real-world ES5505 log is still needed for an independent end-to-end comparison.
+
+The main editor stores only the song ID and optional comparison version in local browser storage. A missing comparison falls back to the working version. A missing song opens the first bundled song.
+
+### Zoom Up v31 and v32
+
+In v31, restore the v26 FM8 part inside v30. Remove the 51 lower fifths that v27 added to ordinary Saw Brass. Restore 66 displaced echoes and four shortened echoes. All 100 remaining FM8 fifths start exactly on the original FM5 Brass Fifth attacks. Comparing v30 and v31 through logtrace shows changes only in YM2413 registers 17, 27 and 37 (hex).
+
+In v32, use the FM1 Muted Electric Guitar patch on both FM1 and the FM2 guitar slot. Keep the 11 to 10 patch sequence and add a one-shot volume macro with levels 15, 14, 12, 10, 8, 6, 4, 2, 0 at 60 Hz. Preserve the intro mallet, bells, Harpsichord runs, FM8 echoes, melody and drum balance. Only registers 30 and 31 (hex) differ from v31.

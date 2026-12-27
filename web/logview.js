@@ -36,16 +36,24 @@ export async function openLog({file,toast}) {
     $('.lv-msg').classList.toggle('lv-error',err)
   }
   $('.lv-name').textContent=file.name
-  let ctx,buffer,playing,raf,observer,generation=0
+  let ctx,buffer,playing,raf,observer,worker,generation=0
+  let available=0,failed=false,engine='',wake,next
+  function notify(){
+    wake?.()
+    next=new Promise(resolve=>wake=resolve)
+  }
+  notify()
   const nodes=[]
   function stop() {
     generation++
+    notify()
     if(raf)cancelAnimationFrame(raf)
+    raf=null
     for(const node of nodes.splice(0)){node.onended=null;node.stop();node.disconnect()}
     playing=false
     if($('[data-play]'))$('[data-play]').textContent='▶ Play'
   }
-  dlg.onclose=()=>{stop();ctx?.close();observer?.disconnect();dlg.remove()}
+  dlg.onclose=()=>{stop();worker?.terminate();ctx?.close();observer?.disconnect();dlg.remove()}
   $('[data-close]').onclick=()=>dlg.close()
   dlg.showModal()
   let data
@@ -67,7 +75,7 @@ export async function openLog({file,toast}) {
   body.innerHTML=`
     <div class="lv-tools">
       <button class="lv-cta" data-play>▶ Play</button><button data-home>Start</button>
-      <button data-region>Play selection</button><label><input type="checkbox" data-loop checked> Loop selection</label>
+      <button data-region>Play selection</button><label><input type="checkbox" data-loop checked> Loop</label>
       <code class="lv-now"></code><span class="lv-grow"></span>
       <button data-origin ${loop<0?'disabled':''}>Original loop</button><button data-zoom>Zoom to selection</button><button data-full>Full song</button>
     </div>
@@ -98,12 +106,39 @@ export async function openLog({file,toast}) {
     line.hidden=cursor<start||cursor>end
     line.style.left=(left+(chart.clientWidth-left)*(cursor-start)/(end-start))+'px'
   }
-  const sourceReady=request('play',query).then(r=>r.arrayBuffer()).then(async bytes=>{
-    if(!dlg.open)return
-    const decoder=new OfflineAudioContext(2,1,RATE)
-    buffer=await decoder.decodeAudioData(bytes)
+  async function loadAudio(){
+    try{
+      buffer=new AudioBuffer({numberOfChannels:2,length:total,sampleRate:RATE})
+      worker=new Worker('/libvgm-worker.js',{type:'module'})
+      await new Promise((resolve,reject)=>{
+        worker.onerror=worker.onmessageerror=reject
+        worker.onmessage=({data})=>{
+          if(!dlg.open)return
+          const {at,left,right,error}=data
+          if(error||at!==available||at+left.length>total)return reject(Error(error||'Invalid PCM chunk'))
+          buffer.copyToChannel(left,0,at)
+          buffer.copyToChannel(right,1,at)
+          available+=left.length
+          engine='WASM'
+          notify()
+          if(at===0)draw()
+          if(available===total)resolve()
+        }
+        worker.postMessage({id,total})
+      })
+    }catch{
+      worker?.terminate()
+      if(!dlg.open)return
+      const bytes=await (await request('play',query)).arrayBuffer()
+      if(!dlg.open)return
+      buffer=await new OfflineAudioContext(2,1,RATE).decodeAudioData(bytes)
+      available=total
+      engine='Native'
+      notify()
+    }
     if(dlg.open)draw()
-  }).catch(e=>{state('Audio load failed · '+e.message,true)})
+  }
+  loadAudio().catch(e=>{failed=true;notify();if(dlg.open)state('Audio load failed · '+e.message,true)})
   function draw() {
     const w=chart.clientWidth, height=chart.clientHeight
     if(w<=left)return
@@ -121,7 +156,7 @@ export async function openLog({file,toast}) {
       c.fillStyle='#252b32';c.fillRect(p,20,1,height)
       c.fillStyle='#a8b0be';c.fillText(clock(start+(end-start)*j/ticks),Math.min(w-73,p+3),16)
     }
-    c.fillStyle='#aeb6c3';c.fillText(buffer?'PCM · L + R':'Rendering…',12,52)
+    c.fillStyle='#aeb6c3';c.fillText(engine?engine+' · L + R':'Rendering…',12,52)
     if(buffer) {
       const a=buffer.getChannelData(0),b=buffer.getChannelData(1)
       c.fillStyle='#8292a4'
@@ -218,34 +253,72 @@ export async function openLog({file,toast}) {
     try {
       ctx??=new AudioContext({sampleRate:RATE})
       await ctx.resume()
-      await sourceReady
-      if(!buffer||!dlg.open||generation!==stamp)return
       const seq=mode==='list'?clips:mode==='region'?[region]:[[cursor>=total?0:cursor,total]]
-      const looping=mode==='region' && $('[data-loop]').checked
-      const initial=ctx.currentTime+.03
-      let length=0
-      for(const [a,b] of seq){
-        const node=ctx.createBufferSource()
-        node.buffer=buffer;node.connect(ctx.destination)
-        if(looping){node.loop=true;node.loopStart=a/RATE;node.loopEnd=b/RATE;node.start(initial,a/RATE)}
-        else node.start(initial+length/RATE,a/RATE,(b-a)/RATE)
-        nodes.push(node);length+=b-a
-      }
-      playing=true;$('[data-play]').textContent='Ⅱ Pause'
+      if(!seq.length||generation!==stamp)return
+      const looping=mode!=='list' && $('[data-loop]').checked
+      const repeat=mode==='region'?seq[0][0]:loop>0&&loop<total?loop:0
+      let initial,scheduled=0
+      const length=sum(seq)
+      playing=mode;$('[data-play]').textContent='Ⅱ Pause'
       function progress() {
         let at=Math.max(0,Math.floor((ctx.currentTime-initial)*RATE))
-        if(looping)at%=length
+        if(looping&&at>=length){
+          setCursor(repeat+(at-length)%(seq[0][1]-repeat))
+          raf=requestAnimationFrame(progress)
+          return
+        }
+        at=Math.min(at,scheduled)
         if(at>=length){setCursor(seq.at(-1)[1]);stop();table();return}
         for(const [a,b] of seq){if(at<b-a){setCursor(a+at);break}at-=b-a}
         raf=requestAnimationFrame(progress)
       }
-      progress()
+      // Web Audio snapshots buffer contents at start(). Play completed chunks
+      // immediately and give the final node the entire loop, including its intro.
+      for(const [a,b] of seq){
+        let from=a
+        while(from<b){
+          while(!failed&&generation===stamp&&available<Math.min(b,from+16384))await next
+          if(generation!==stamp)return
+          if(failed){stop();return}
+          // Keep only a short queue of copied chunks for long logs.
+          if(initial!=null&&available<total&&initial+scheduled/RATE>ctx.currentTime+2){
+            await next
+            continue
+          }
+          const end=Math.min(b,available),final=end===b
+          const node=ctx.createBufferSource()
+          if(final&&available===total)node.buffer=buffer
+          else{
+            const begin=final&&looping?repeat:from
+            const part=ctx.createBuffer(2,end-begin,RATE)
+            for(let i=0;i<2;i++)part.copyToChannel(buffer.getChannelData(i).subarray(begin,end),i)
+            node.buffer=part
+          }
+          node.connect(ctx.destination)
+          const when=Math.max(ctx.currentTime+.03,(initial||0)+scheduled/RATE)
+          initial=when-scheduled/RATE
+          if(final&&looping){
+            const base=node.buffer===buffer?0:repeat
+            node.loop=true;node.loopStart=(repeat-base)/RATE;node.loopEnd=(b-base)/RATE
+            node.start(when,(from-base)/RATE)
+          }else node.start(when,node.buffer===buffer?from/RATE:0,(end-from)/RATE)
+          nodes.push(node)
+          node.onended=()=>{
+            node.disconnect()
+            const i=nodes.indexOf(node)
+            if(i>=0)nodes.splice(i,1)
+          }
+          scheduled+=end-from
+          if(!raf)progress()
+          from=end
+        }
+      }
     } catch(e){stop();state(e.message,true)}
   }
   $('[data-play]').onclick=()=>playing?stop():play('main')
   $('[data-region]').onclick=()=>play('region')
   $('[data-listen]').onclick=()=>play('list')
-  $('[data-loop]').onchange=()=>{if(playing)play('region')}
+  $('[data-loop]').onchange=()=>{if(playing)play(playing)}
   dlg.onkeydown=e=>{
     e.stopPropagation()
     if(e.code==='Space' && !['INPUT','BUTTON','SELECT'].includes(e.target.tagName)){e.preventDefault();$('[data-play]').click()}

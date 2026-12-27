@@ -39,6 +39,28 @@ function player(ratio=1){
                           url:(mode,mask)=>mode+'/'+mask})
 }
 
+test('default playback keeps the intro and repeats the embedded loop until stopped',async()=>{
+  const t=player()
+  t.reset()
+  Object.assign(t,{total:88200,loopPoint:22050})
+  assert.equal(t.loop,true)
+  await t.play()
+  assert.ok(starts.every(([,offset])=>offset===0))
+  assert.ok([...t.banks].every(bank=>bank.nodes.every(({src})=>src.loop&&src.loopStart===.5&&src.loopEnd===2)))
+  for(const seconds of [2,3.5,17]){
+    clock.currentTime=t.when+seconds
+    assert.equal(t.position,22050)
+  }
+  t.pause()
+  t.range=[44100,66150];t.offset=0;t.bounds()
+  assert.deepEqual([t.a,t.b,t.offset],[44100,66150,44100])
+  t.range=null
+  for(const p of [-1,0,88200,undefined]){
+    t.loopPoint=p;t.bounds()
+    assert.deepEqual([t.a,t.b],[0,88200])
+  }
+})
+
 test('mute, solo and A/B preserve all sources, clock, loop and decoded cache',async()=>{
   const t=player()
   t.range=[0,88200]
@@ -85,6 +107,87 @@ test('tempo changes align A and B by project sample and overlap the fading bank'
   t.setMode('target')
   assert.equal(starts.at(-1)[1],1)
   assert.equal(urls.length,2)
+  t.pause()
+})
+
+test('play during version load uses the latest seek and only the new target',async()=>{
+  const t=player()
+  t.sourceKey='same song'
+  await t.prepare().wait(0)
+  const pending=t.beginSwitch()
+  t.set({offset:33075})
+  t.toggle()
+  assert.equal(t.requested,true)
+  assert.equal(starts.length,0)
+  t.set({offset:44100})
+  t.url=mode=>mode+'/v20'
+  t.prepare()
+  await t.finishSwitch(pending,true)
+  assert.equal(t.position,44100)
+  assert.equal(starts.length,17)
+  assert.ok(starts.every(([,at])=>at===1))
+  assert.deepEqual(urls,['source/undefined','target/undefined','target/v20'])
+  const second=t.beginSwitch()
+  assert.equal(t.requested,true)
+  t.pause()
+  await t.finishSwitch(second,true)
+  assert.equal(t.requested,false)
+  assert.equal(t.src,null)
+})
+
+test('live version handoff keeps A running, follows its clock and fades only the old target',async()=>{
+  const t=player()
+  t.loop=false
+  const nodes=[]
+  const live={ready:()=>true,node(ac,when,from){
+    const node={when,from,connect(){},disconnect(){},port:{postMessage(){},close(){}}}
+    nodes.push(node)
+    return node
+  }}
+  const cache={live,wait:async()=>({source:Array(8).fill({length:441000})}),available:()=>441000}
+  t.prepare=()=>t.cache=cache
+  await t.play()
+  const first=t.src
+  assert.equal(first,nodes[0])
+  assert.equal(starts.length,8)
+  const pending=t.beginSwitch()
+  assert.equal(t.src,first)
+  clock.currentTime=t.when+1
+  t.setMask(1)
+  await t.finishSwitch(pending,true)
+  assert.equal(nodes.length,2)
+  assert.equal(t.src,nodes[1])
+  assert.equal(t.position,66150)
+  assert.equal(nodes[1].from,66150+2205)
+  assert.equal(t.active.nodes[0].gain.gain.value,0)
+  assert.equal(starts.length,8)
+  t.pause()
+})
+
+test('a later seek plays from a cached window while the full stream is still at the intro',async test=>{
+  const feeds=[]
+  test.mock.method(globalThis,'fetch',async url=>{
+    const lanes=url.startsWith('source')?8:9
+    if(url.includes('&at=')){
+      assert.ok(url.endsWith('&at=132300'))
+      const chunk=packet(lanes,44100,220500)
+      new Int16Array(chunk.buffer,8)[0]=16384
+      return new Response(chunk)
+    }
+    return new Response(new ReadableStream({start(controller){
+      controller.enqueue(packet(lanes,44100,220500))
+      feeds.push(()=>{controller.enqueue(packet(lanes,176400));controller.close()})
+    }}))
+  })
+  const t=player()
+  t.loop=false;t.total=220500;t.offset=132300
+  await t.play()
+  assert.equal(t.src.buffer.getChannelData(0)[0],.5)
+  assert.equal(starts.length,17)
+  for(const feed of feeds)feed()
+  await t.cache.wait(200000)
+  assert.equal(starts.length,34)
+  assert.ok(starts.slice(17).every(([when,at])=>when===t.when+1&&at===4))
   t.pause()
 })
 

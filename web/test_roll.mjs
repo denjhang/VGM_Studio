@@ -1,6 +1,65 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {Roll,noteBar,slotAt,mapChannel,channelCount,mixMask,zoomWindow,selectChannels,splitUnisons} from './roll.js'
+import {Roll,noteBar,slotAt,mapChannel,channelCount,mixMask,zoomWindow,followWindow,selectChannels,splitUnisons} from './roll.js'
+
+test('smooth follow keeps the playhead at 75%, page follow leaves context',()=>{
+  const view=(mode,p,from=0,loop)=>followWindow(mode,p,from,800,5000,loop)
+  assert.equal(view('smooth',599),0)
+  assert.equal(view('smooth',620),20)
+  assert.equal(view('smooth',625,20),25)
+  assert.equal(view('page',599),0)
+  assert.equal(view('page',600),500)
+  assert.equal(view('page',900,500),500)
+  for(const mode of ['smooth','page']){
+    assert.equal(view(mode,4999),4200)
+    assert.equal(view(mode,0,4200),0)
+    assert.equal(view(mode,900,400,[400,1200]),400)
+    assert.equal(view(mode,1050,0,[500,1100]),300)
+    assert.equal(followWindow(mode,990,0,1000,1000),0)
+  }
+  assert.equal(view('off',2500,10),10)
+})
+
+test('manual browsing holds only its own pane and dragging notes freezes both',()=>{
+  const paints=[]
+  const r=Object.assign(Object.create(Roll.prototype),{
+    t:{total:8000,position:700,src:{}},s:{view:{}},mapFrom:0,mapSpan:800,from:0,span:800,
+    mapMode:'smooth',rollMode:'page',paint(...args){paints.push(args)},fit(){}
+  })
+  r.hold(false,true);r.follow(true)
+  assert.deepEqual([r.mapFrom,r.from],[100,0])
+  assert.deepEqual(paints.pop(),[true,false])
+  r.hold(false,false);r.follow(true)
+  assert.equal(r.from,0)
+  r.resumeFollow();r.drag={};r.follow(true)
+  assert.equal(r.from,0)
+  r.drag=null;r.follow(true)
+  assert.equal(r.from,600)
+  assert.deepEqual(paints.pop(),[false,true])
+  r.mapMode=r.rollMode='off';r.t.position=0;r.follow()
+  assert.deepEqual([r.mapFrom,r.from],[0,0])
+})
+
+test('playback from the guitar reprise scrolls the arrangement while the roll turns once',()=>{
+  const rate=44100,start=75*rate,span=6*rate
+  let pages=0
+  const r=Object.assign(Object.create(Roll.prototype),{
+    t:{total:112*rate,src:{}},s:{view:{}},mapFrom:24*rate,mapSpan:63*rate,
+    from:start,span,mapMode:'smooth',rollMode:'page',paint(){},fit(){pages++}
+  })
+  for(let frame=0;frame<420;frame++){
+    const p=start+frame*735
+    r.follow(true,p)
+    assert.equal((p-r.mapFrom)/r.mapSpan,.75)
+    assert.equal(r.from,frame<270?start:start+span*.625)
+  }
+  assert.equal(pages,1)
+  r.follow(true,0,true)
+  assert.equal(r.mapFrom,0)
+  assert.equal(r.from,start+span*.625)
+  r.follow(true,0)
+  assert.equal(r.from,0)
+})
 
 test('Ctrl-selection keeps one active track and separates overlapping unisons',()=>{
   let group=selectChannels([4],4,5,true)
@@ -83,6 +142,29 @@ test('track labels follow instrument changes, including backward seeks',()=>{
 })
 
 const vibrato={type:'vibrato',start:4410,end:48510,rateHz:6,depthCents:35}
+
+test('a guitar fade displays editable volume steps below pitch FX',()=>{
+  const n={index:2,effects:[vibrato],volumeCurve:[[0,15],[108341,14],[181764,13]]}
+  const roll=Object.assign(Object.create(Roll.prototype),{
+    keys:{clientHeight:300},t:{mode:'target'},boxes:[],
+    s:{ch:0,selected:new Set(),view:{channels:[{notes:[n]}]}}
+  })
+  const {height,volume}=roll.fxLayout
+  assert.ok(volume>=30&&height>volume)
+  const labels=[],nodes=[]
+  const g={save(){},restore(){},beginPath(){},rect(){},clip(){}}
+  roll.paintVolume({g,w:600,h:300,text:(x,y,label)=>labels.push(label),
+    rect:(x,y,w,h)=>{if(w===5&&h===5)nodes.push([x,y])}},
+    [{n,x:100,len:300,scale:.001}],300-volume)
+  assert.ok(labels.includes('Volume FX'))
+  assert.deepEqual(labels.slice(-3),['15','14','13'])
+  assert.ok(nodes[0][1]<nodes[1][1]&&nodes[1][1]<nodes[2][1])
+  assert.equal(roll.boxes[0].n,n)
+  assert.equal(roll.boxes[0].y,300-volume)
+  roll.t.mode='source'
+  assert.equal(roll.fxLayout.volume,0)
+  assert.ok(roll.fxHeight>0)
+})
 
 function draw(effects,{x=0,scale=1/147,mini=false,len=400}={}){
   const bars=[],points=[]

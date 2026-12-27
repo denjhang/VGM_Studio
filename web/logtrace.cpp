@@ -45,9 +45,11 @@ public:
         for(unsigned i=0;i<_devices.size();i++) {
             auto& d=_devices[i];
             std::string name=_devNames.at(i);
+            const auto clock=GetChipClock(d.vgmChipType,d.chipID);
+            if(d.vgmChipType==0x25) name=(clock&0x80000000)?"ES5506":"ES5505";
             for(char& c:name) if(c=='"'||c=='\\'||(unsigned char)c<32)c=' ';
             std::fprintf(out,"%s{\"name\":\"%s\",\"instance\":%u,\"clock\":%u,\"chip\":%u}",
-                 i?",":"",name.c_str(),unsigned(d.chipID), GetChipClock(d.vgmChipType,d.chipID),unsigned(d.vgmChipType));
+                 i?",":"",name.c_str(),unsigned(d.chipID),clock&0x3fffffffu,unsigned(d.vgmChipType));
             if(!d.base.defInf.dataPtr) continue;
             indices.emplace(d.base.defInf.dataPtr,i);
             if(d.write8) d.write8=intercept<UINT8,UINT8,&CHIP_DEVICE::write8>;

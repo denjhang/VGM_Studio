@@ -95,6 +95,8 @@ footer{font-size:11px;padding:0 17px;color:#99a3b1;gap:11px}footer button{font-s
 
 #studio{grid-template-columns:minmax(0,1fr)}
 .transport,footer{min-width:0}
+#previewEngine{font:11px var(--mono);white-space:nowrap}
+#previewEngine.live{color:var(--lime)}
 #songs{min-width:136px;flex:1 1 210px;max-width:345px}
 @media(max-width:1240px){.transport{gap:8px;padding:0 9px}.controls{padding-left:5px}.volume input{width:54px}}
 .ipart.mixLevels label{display:grid;grid-template-columns:92px 1fr 3ch}
@@ -107,7 +109,20 @@ footer{font-size:11px;padding:0 17px;color:#99a3b1;gap:11px}footer button{font-s
 #pianoTitle.multi button{font:600 12px var(--mono);padding:3px 6px;color:var(--ch);border:1px solid var(--ch)}
 #pianoTitle.multi button[aria-pressed=true]{background:var(--ch);color:#13161b}
 .zoomTools{display:flex;gap:4px;flex:none}
+.laneTitle .followMode{width:88px;padding:3px 1px 3px 19px;background:#15191f url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14' viewBox='0 0 14 14'%3E%3Cpath fill='%23bafd79' d='M1 3v8l6-4zM8 2h1v10H8zM10 4v6l4-3z'/%3E%3C/svg%3E") 3px center no-repeat}
+.arrangement{container-type:inline-size}
+.laneTitle>span,.laneTitle #pianoTitle:not(.multi){white-space:nowrap}
+.laneTitle #pianoTitle:not(.multi){overflow:hidden;text-overflow:ellipsis;min-width:0}
+.piano .laneTitle #snap{flex:none}
+@container (max-width:850px){.piano .laneTitle #pianoTitle:not(.multi){display:none}.piano .laneTitle{gap:4px;padding-inline:6px}}
+@container (max-width:690px){.piano .laneTitle>span:not([data-icon]){display:none}.piano .laneTitle #quant{font-size:0;gap:0}}
+@container (max-width:600px){.arrangement .laneTitle,.piano .laneTitle{flex-wrap:wrap;height:auto;gap:4px;padding:4px 6px}.laneTitle #noteCount{display:none}}
 .zoomTools .mini{align-items:center}
+.noteEnvelope{margin:8px 0}
+.noteEnvelope svg{display:block;width:100%;height:44px;background:#11151b;border-radius:3px;margin-top:5px}
+.noteEnvelope .row{flex-wrap:wrap;gap:4px}
+.noteEnvelope .row label{display:grid;flex:1;min-width:45px;font:10px var(--mono);gap:2px}
+.ipart .noteEnvelope input[type=number]{width:100%;padding:3px 4px}
 .zoomTools .mini span{color:#acb4bf;font:16px/1 sans-serif;padding:0 4px}
 .zoomTools .mini button{padding:4px}
 @container (max-width:760px){.piano .laneTitle #pianoTitle{display:none}.laneTitle #noteCount{overflow:hidden;white-space:nowrap;text-overflow:ellipsis}}

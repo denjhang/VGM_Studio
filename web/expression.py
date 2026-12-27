@@ -195,6 +195,13 @@ def _note(parts, group):
                 end=last["end"], baseEnd=last["baseEnd"])
     if len(parts) > 1:
         note["parts"] = [n["index"] for n in parts]
+        if "volume" in head:
+            levels = [[0, head["volume"]]]
+            for part in parts[1:]:
+                if part["volume"] != levels[-1][1] and part["baseStart"] < last["baseEnd"]:
+                    levels.append([part["baseStart"] - head["baseStart"], part["volume"]])
+            if len(levels) > 1:
+                note["volumeCurve"] = levels
     if "fineCents" in group:
         note["fineCents"] = group["fineCents"]
     if "curve" in group and group["length"]:
@@ -216,11 +223,14 @@ def musical_view(view, groups):
         i = 0
         while i < len(source):
             head = source[i]
-            group = groups[ch].get(head["index"]) if ch < len(groups) else None
+            origin = head.get("sourceChannel", ch+1)-1
+            index = head.get("sourceIndex", head["index"])
+            group = groups[origin].get(index) if origin < len(groups) else None
             if group:
                 parts = source[i:i+group["count"]]
                 if len(parts) == group["count"] and all(
-                    b["index"] == head["index"]+j and a["baseEnd"] == b["baseStart"] and
+                    b.get("sourceChannel", ch+1)-1 == origin and
+                    b.get("sourceIndex", b["index"]) == index+j and a["baseEnd"] == b["baseStart"] and
                     b["transpose"] == head["transpose"] and b["slot"] == head["slot"]
                     for j, (a, b) in enumerate(zip(parts, parts[1:]), 1)
                 ):

@@ -4,11 +4,31 @@ import struct
 import subprocess
 import tempfile
 import threading
+from functools import lru_cache
 
 import project as p
 
 LIMIT = 1024**3
 LOCKS = {mode: threading.Lock() for mode in ("source", "target")}
+
+
+@lru_cache(maxsize=8)
+def _events(path, stamp, engine, build):
+    with tempfile.TemporaryDirectory(dir=p.CACHE) as tmp:
+        output = p.Path(tmp)/"events.bin"
+        try:
+            p.run(engine, path.relative_to(p.ROOT), output.relative_to(p.ROOT))
+        except (ValueError, subprocess.TimeoutExpired):
+            return b""  # Other chips and rhythm mode retain the native path.
+        return output.read_bytes()
+
+
+def live_trace(sid, h, version):
+    engine = p.BIN/"live_trace.exe"
+    if not engine.is_file():
+        return b""
+    path = p.version_file(sid, h, version)
+    return _events(path, path.stat().st_mtime_ns, engine, engine.stat().st_mtime_ns)
 
 
 def trim(directory):
@@ -58,14 +78,48 @@ def packets(path, lanes):
             child.wait()
 
 
-def stream(sid, h, mode, version):
+def location(sid, h, mode, version):
     p.check(mode in LOCKS, "Invalid chip")
     path = p.SONGS[sid] if mode == "source" else p.version_file(sid, h, version)
     directory = p.CACHE/"stems"
     directory.mkdir(exist_ok=True, parents=True)
     stamp = (p.BIN/"studio.exe").stat().st_mtime_ns
     key = p.digest(path.read_bytes()+f"pcm1-{mode}-{stamp}".encode())
-    cache = directory/(key+".pcm")
+    return path, directory/(key+".pcm")
+
+
+def window(sid, h, mode, version, at):
+    """Read a short packet at the playhead without waiting behind a full stream."""
+    _, cache = location(sid, h, mode, version)
+    lanes = 8 if mode == "source" else 9
+    try:
+        f = cache.open("rb")
+    except FileNotFoundError:
+        return b""
+    with f:
+        total, = struct.unpack("<I", f.read(4))
+        if at >= total:
+            return b""
+        end = min(at + 8*p.RATE, total)
+        blocks = [bytearray() for _ in range(lanes)]
+        pos = 0
+        while pos < end:
+            count, = struct.unpack("<I", f.read(4))
+            p.check(0 < count <= total-pos, "Invalid cached audio packet")
+            base = f.tell()
+            lo, hi = max(at-pos, 0), min(end-pos, count)
+            if hi > lo:
+                for i, block in enumerate(blocks):
+                    f.seek(base + (i*count+lo)*4)
+                    block.extend(f.read((hi-lo)*4))
+            f.seek(base + lanes*count*4)
+            pos += count
+        return struct.pack("<II", total, end-at) + b"".join(blocks)
+
+
+def stream(sid, h, mode, version):
+    path, cache = location(sid, h, mode, version)
+    directory = cache.parent
     with LOCKS[mode]:
         if cache.exists():
             cache.touch()

@@ -12,7 +12,7 @@ SOURCE = "fa31d58c487fe41c1b4ca4cd343af93192b750d165530c630a0677bebb8ee1f8"
 LEAD = ("Glass Lead", "Saw Brass", "Brass Fifth", "Electric Guitar", "Electric Guitar - Fast Release")
 LABELS = {
     1: ("Plucked Keys", "Bell Hit"),
-    2: ("Soft Mallet", "Muted Guitar", "Shamisen", "Bell Hit"),
+    2: ("Soft Mallet", "Muted Guitar", "Harpsichord", "Bell Hit"),
     3: ("Electric Bass", "Slap Bass", "Slap Bass - Pop", "Synth Bass"),
     4: ("Kick", "Hi-Hat", "Snare"),
     5: (*LEAD, "Electric Bass"),
@@ -100,7 +100,7 @@ def first_pass(view):
         put(ch, 2, 3, -2, title="Bell Hit")
     put(2, 1, "Saxophone - Synth Attack", -3, title="Soft Mallet")
     put(2, 2, 10, title="Muted Guitar")
-    put(2, 3, 2, title="Shamisen")
+    put(2, 3, 11, title="Harpsichord")
     put(2, 4, 3, 8, title="Bell Hit")
     put(3, 1, "Electric Guitar - Upright Bass to Synth", -1, title="Electric Bass")
     put(3, 2, "Slap Bass")

@@ -19,6 +19,35 @@ class ProjectTests(unittest.TestCase):
         self.enterContext(patch.dict(p.SONGS))
         self.enterContext(patch.dict(p.LOCK))
 
+    def test_edit_from_older_version_leaves_later_versions_available(self):
+        p.action("01", {"revision":0,"ops":[dict(op="gain",channel=1,steps=3)]})
+        p.action("01", {"revision":1,"baseVersion":1,"ops":[dict(op="gain",channel=2,steps=2)]})
+        h = p.history("01")
+        self.assertEqual(p.current(h)["channelGain"][:2], [0,2])
+        self.assertEqual(h["items"][-1]["baseVersion"], 1)
+        self.assertEqual(p.select_version("01",h,2)[1]["channelGain"][:2], [3,0])
+
+    def test_transfer_imported_note_keeps_source_and_remains_editable(self):
+        state = p.initial()
+        base = p.view_for(p.build("01",state))
+        n = base["channels"][0]["notes"][0]
+        key = "1:"+str(n["index"])
+        moved = p.apply("01",state,[dict(op="note",key=key,set={"channel":9})])
+        view = p.view_for(p.build("01",moved))
+        note = view["channels"][8]["notes"][0]
+        self.assertEqual((note["sourceChannel"],note["sourceIndex"],note["start"]), (1,n["index"],n["start"]))
+        changed = p.apply("01",moved,[dict(op="note",key="9:"+note["index"],set={"volume":9})])
+        self.assertEqual(changed["notes"][key]["volume"],9)
+        self.assertEqual(p.view_for(p.build("01",changed))["channels"][8]["notes"][0]["volume"],9)
+
+    def test_read_history_is_shared_only_until_a_write(self):
+        p.action("01", {"revision":0,"ops":[dict(op="gain", channel=1, steps=1)]})
+        first = p.read_history("01")
+        self.assertIs(first,p.read_history("01"))
+        p.action("01", {"revision":1,"mode":"undo"})
+        self.assertEqual(p.current(first)["channelGain"][0],1)
+        self.assertEqual(p.current(p.read_history("01"))["channelGain"][0],0)
+
     def test_version_selection_and_branching(self):
         edit = {"op":"gain", "channel":1, "steps":-2}
         p.action("01", {"revision":0, "version":1, "ops":[edit]})

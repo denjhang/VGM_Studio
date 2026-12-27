@@ -92,6 +92,29 @@ class ExpressionTests(unittest.TestCase):
         self.assertAlmostEqual(tail["effects"][0]["depthCents"],35.16,delta=.01)
         self.assertEqual(len(p.view_for(p.build("01",p.initial()))["channels"][0]["notes"]), 33)
 
+    def test_volume_curve_follows_one_vibrato_without_splitting_it(self):
+        def tail(state):
+            view = p.view_for(p.build("01", state))
+            return expression.musical_view(view, p.analysis("01")[1])["channels"][0]["notes"][-1]
+
+        def edit(state, **changes):
+            return p.apply("01", state, [dict(op="note", key="1:13", set=changes)])
+
+        base = p.initial()
+        original = tail(base)
+        blocks = p.view_for(p.build("01", base))["channels"][0]["notes"]
+        at = blocks[original["parts"][3]]["baseStart"] - original["baseStart"]
+        points = [[0, 13], [at, 10]]
+        state = edit(base, volumeCurve=points)
+        self.assertEqual(tail(state)["volumeCurve"], points)
+        for field in ("parts", "curve", "effects", "pitch", "baseStart", "baseEnd"):
+            self.assertEqual(tail(state)[field], original[field])
+        self.assertEqual(tail(edit(state, volume=12))["volumeCurve"], [[0, 12], [at, 9]])
+        self.assertNotIn("volumeCurve", tail(edit(state, volumeCurve=[[0, 13]])))
+        for bad in ([], [[1, 10]], [[0, 16]], [[0, 12], [1, 10]], [[0, 12], [0, 10]]):
+            with self.assertRaises(ValueError):
+                edit(base, volumeCurve=bad)
+
     def test_edit_whole_note_and_restore(self):
         with TemporaryDirectory() as tmp, patch.object(p,"SAVE",Path(tmp)):
             def tail():

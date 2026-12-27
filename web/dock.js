@@ -80,7 +80,7 @@ export function arrangeDocks(roll){
    if(value===null)ws.style.removeProperty('--upper')
    else ws.style.setProperty('--upper',clamp(value,220,Math.max(220,ws.clientHeight-186))+'px')
  },()=> 'rows')
- split($('#roll'),'fxSplit','Pitch FX height',false,()=>-roll.fxHeight,value=>{
+ split($('#roll'),'fxSplit','FX lane height',false,()=>-roll.fxHeight,value=>{
    roll.fxSize=value===null?null:-value
    roll.paint()
  },()=> 'fx')

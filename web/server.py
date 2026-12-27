@@ -6,12 +6,14 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlsplit
 
 from project import (ROOT, SONGS, CACHE, HOST, import_music, Conflict, action, build,
-                     bundle, check, cli, current, gzip, history, integer, json, metadata,
+                     bundle, check, cli, current, gzip, read_history, integer, json, metadata,
                      pack, read_gz, render, run, snapshot, source_zip, status, tempfile,
                      Path, subprocess, validate_voice, version_file)
 
 STATIC = {"index.html", "style.css", "app.js", "instrument.css", "instrument.js",
-          "opll.js", "opll.wasm", "emu2413-LICENSE.txt",
+          "opll.js", "opll.wasm", "emu2413-LICENSE.txt", "live_opll.wasm",
+          "live-core.js", "live.js", "live-worker.js", "live-worklet.js",
+          "libvgm.js", "libvgm.wasm", "libvgm-worker.js", "libvgm-core.js", "session.js",
           "roll.js", "audio.js", "composer.js", "composer.css", "logview.js", "logview.css",
           "toolbox.js", "toolbox.css", "catalog.js", "dock.js"}
 selection = {}
@@ -115,7 +117,7 @@ class Handler(BaseHTTPRequestHandler):
         check(sid in SONGS, "Unknown song")
         if api == "action" and body:
             return self.send(action(sid, json.loads(body)))
-        h = history(sid)
+        h = read_history(sid)
         version = int(query["version"]) if "version" in query else None
         if "revision" in query and int(query["revision"]) != h["revision"]:
             raise Conflict("Project revision changed")
@@ -125,8 +127,16 @@ class Handler(BaseHTTPRequestHandler):
             return self.send(status(sid, h))
         if api == "song":
             return self.send(snapshot(sid, h, version))
+        if api == "live":
+            import stems
+            data = stems.live_trace(sid, h, version)
+            return self.send(data, "application/octet-stream", code=200 if data else 204)
         if api == "stems":
             import stems
+            if "at" in query:
+                at = integer(int(query["at"]), 0, 2**31-1)
+                data = stems.window(sid, h, query["mode"], version, at)
+                return self.send(data, "application/octet-stream", code=200 if data else 204)
             with closing(stems.stream(sid, h, query["mode"], version)) as blocks:
                 first = next(blocks)
                 self.send_response(200)

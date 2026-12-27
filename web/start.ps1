@@ -35,10 +35,10 @@ function Update-StudioTools {
         if ($LASTEXITCODE -ne 0) { throw "CMake configuration failed. Check dependencies above." }
     }
     # Ask Ninja about the entire dependency graph, including shared headers.
-    $plan = & $ninja.Source -C cli/build -n studio vgm2json
+    $plan = & $ninja.Source -C cli/build -n studio vgm2json live_trace logtrace
     if ($LASTEXITCODE -eq 0 -and $plan -contains 'ninja: no work to do.') { return }
     Write-Host 'Building the VGM Studio engine...'
-    & $cmake.Source --build cli/build --target studio vgm2json --parallel 4
+    & $cmake.Source --build cli/build --target studio vgm2json live_trace logtrace --parallel 4
     if ($LASTEXITCODE -ne 0) { throw "Engine build failed. Check the build log above." }
 }
 
