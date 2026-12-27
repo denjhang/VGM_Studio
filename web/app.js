@@ -50,7 +50,6 @@ const codec={
  onDecode:file=>request('decode',file),
  onEncode:async voice=>download(await request('encode',{voice},true),instrumentFilename(voice)),
  onAudition:(voice,midi=69,hz=60)=>{
-   if(t.src||t.busy)t.pause()
    return pressVoice(voice,midi,hz,signal=>request('audition',{voice,midi},true,signal),toast)
  }
 }
@@ -111,7 +110,7 @@ function label(slot,side=t.mode){
 }
 function status(text){
  $('#status').textContent=text||'Ready'
- document.body.classList.toggle('busy',S.busy||!!t?.busy)
+ document.body.classList.toggle('busy',(S.busy&&!t?.switching)||!!t?.busy)
 }
 function controls(){
  if(!t)return
@@ -130,7 +129,7 @@ function controls(){
  const w=S.view.warnings||[]
  const version='v'+S.version+(S.comparison?' · Read-only · Current v'+S.workingVersion:' · Current')
  $('#version').disabled=S.busy
- status(t.requested&&!t.src?'Starting playback · '+stamp(t.offset/sec):S.busy?'Loading project…':t.src?'Playing · '+(t.mode==='target'?'YM2413 · '+version:'YM2151'):version+' '+(w.length&&!S.archive?String(w[0]).slice(0,64):S.label))
+ status(t.requested&&!t.src?'Starting playback · '+stamp(t.offset/sec):S.busy&&!t.switching?'Loading project…':t.src?'Playing · '+(t.mode==='target'?'YM2413 · '+version:'YM2151'):version+' '+(w.length&&!S.archive?String(w[0]).slice(0,64):S.label))
 }
 t=new Transport(controls,toast)
 t.url=mode=>'/api/'+api('stems','&mode='+mode)
@@ -277,7 +276,8 @@ function inspect(){
  if(S.comparison)el.querySelectorAll('input,select,#lower,#raise,#del').forEach(el=>el.disabled=true)
  el.querySelectorAll('[data-slot]').forEach(b=>b.onclick=()=>{S.slot=b.dataset.slot;S.selected.clear();inspect();roll.paintPiano()})
  if(v&&!S.archive){
-   $('#preset').onchange=e=>commit([{op:'voice',slot:S.slot,target:{opllPreset:+e.target.value,macros:{3:{val:[]}}}}],'Switch preset and disable WAVE macro')
+   if(presetsPending.has(S.slot))$('#preset').value=String(presetsPending.get(S.slot))
+   $('#preset').onchange=e=>choosePreset(S.slot,+e.target.value)
    $('#instrument').onclick=editInstrument
    $('#test').onclick=()=>audition(n?pitch(n):60)
  }
@@ -313,6 +313,28 @@ function inspect(){
  if($('#autoMix'))$('#autoMix').onclick=()=>commit([{op:'candidate'}],'Apply reference mix')
 }
 const editor=()=>$('.workspace .ie-dialog[open]')
+// Repeated changes to one selector need only the last pending value.
+const presetsPending=new Map()
+let applyingPresets=false
+async function choosePreset(slot,opllPreset){
+ if(S.comparison)return
+ presetsPending.set(slot,opllPreset)
+ if(applyingPresets)return
+ const song=S.id
+ applyingPresets=true
+ try{
+   while(presetsPending.size&&S.id===song&&!S.comparison){
+     const edits=Array.from(presetsPending,([slot,opllPreset])=>({
+       op:'voice',slot,target:{opllPreset,macros:{3:{val:[]}}}
+     }))
+     presetsPending.clear()
+     await commit(edits,'Switch preset and disable WAVE macro')
+   }
+ }finally{
+   applyingPresets=false
+   presetsPending.clear()
+ }
+}
 function followVoice(){
  const panel=editor()
  if(!panel||panel.dataset.slot===S.slot||panel.isDirty())return
@@ -380,7 +402,9 @@ function readGrid(){
 }
 async function load(id,reset=true,version=null){
  const serial=S.serial=(S.serial||0)+1
- S.busy=true;status('Reading '+id+'…')
+ S.busy=true
+ if(reset)status('Reading '+id+'…')
+ else controls()
  try{
    const data=await request('song?id='+encodeURIComponent(id)+(version===null?'':'&version='+version+(reset?'':'&revision='+S.revision)))
    if(serial!==S.serial)return
@@ -436,7 +460,10 @@ $('#version').onchange=async e=>{
  }catch(e){
    $('#version').value=String(S.version)
    toast(e)
-   if(e.status===409)await load(id,false)
+   if(e.status===409){
+     await load(id,false)
+     loaded=S.id===id&&!S.busy
+   }
  }finally{
    $('#version').blur()
    t.finishSwitch(pending,loaded)
@@ -453,18 +480,25 @@ async function commit(ops,label,mode='commit',propagate=false){
    if(propagate)throw Error('Project is still loading')
    return toast('Previous operation in progress. Try again shortly.')
  }
- const active=!!t.src,song=S.id
- t.pause()
+ const song=S.id,pending=t.beginSwitch()
+ let loaded=false
  S.busy=true;controls()
  try{
    await request(api('action'),{revision:S.revision,version:S.version,ops,label,mode:mode||'commit'})
-   if(S.id===song){t.mode='target';await load(song,false)}
-   if(active)t.play()
+   if(S.id===song){
+     await load(song,false)
+     loaded=S.id===song&&!S.busy
+   }
  }catch(e){
    S.busy=false;controls();roll.paint();inspect()
-   if(!document.querySelector('dialog[open]')&&e.status===409)await load(song,false)
+   if(!document.querySelector('dialog[open]')&&e.status===409){
+     await load(song,false)
+     loaded=S.id===song&&!S.busy
+   }
    if(propagate)throw e
    toast(e)
+ }finally{
+   t.finishSwitch(pending,loaded)
  }
 }
 function dialog(title,content){
@@ -484,7 +518,7 @@ $('#songs').onclick=async()=>{
  filter();$('#filter').oninput=filter;$('#filter').focus()
  $('#choices').onclick=e=>{
    const b=e.target.closest('[data-id]')
-   if(b){close();load(b.dataset.id).catch(toast)}
+   if(b){close();if(b.dataset.id!==S.id)load(b.dataset.id).catch(toast)}
  }
  $('#openVgm').onclick=()=>{
    const picker=document.createElement('input')
@@ -492,8 +526,7 @@ $('#songs').onclick=async()=>{
    picker.onchange=async()=>{
      const file=picker.files[0]
      if(!file)return
-     t.pause()
-     const logs=async()=>{close();try{await (await import('./logview.js')).openLog({file,toast})}catch(e){toast(e)}}
+     const logs=async()=>{t.pause();close();try{await (await import('./logview.js')).openLog({file,toast})}catch(e){toast(e)}}
      const archive=file.name.toLowerCase().endsWith('.zip')
      const open=async()=>{
        try{
@@ -645,12 +678,13 @@ function showCompose(on){
  $('#compose').classList.toggle('active',on);$('#arrange').classList.toggle('active',!on)
 }
 $('#compose').onclick=async()=>{
+ if($('#studio').hidden)return
  try{
   if(!composer)composer=await (await import('./composer.js')).init({request,toast,dialog,close,icon,codec,esc,download,listen,silence,openInstrument})
   showCompose(true);composeDocks();composer.paint()
  }catch(e){toast(e)}
 }
-$('#arrange').onclick=()=>{composer?.stop();showCompose(false)}
+$('#arrange').onclick=()=>{if($('#studio').hidden){composer?.stop();showCompose(false)}}
 $('#tools').onclick=async()=>{
  t.pause();composer?.stop()
  try{await (await import('./toolbox.js')).openTools({toast})}catch(e){toast(e)}
@@ -663,11 +697,19 @@ document.addEventListener('keydown',e=>{
 setInterval(async()=>{
  if(!S.view||S.busy||$('#studio').hidden||document.hidden)return
  try{
+   const serial=S.serial,revision=S.revision
    const state=await request('status?id='+S.id,selection())
-   if(!S.busy&&state.id===S.id&&S.revision!==state.revision&&!document.querySelector('dialog[open]')){
-     t.pause();await load(S.id,false);toast(S.proposal?'New AI proposal. Open AI Collaboration to audition':'Project updated')
+   if(!S.busy&&serial===S.serial&&state.id===S.id&&revision!==state.revision&&!document.querySelector('dialog[open]')){
+     const pending=t.beginSwitch()
+     try{await load(state.id,false)}
+     finally{t.finishSwitch(pending,S.id===state.id&&S.revision!==revision)}
+     if(S.proposal)toast('New AI proposal. Open AI Collaboration to audition')
    }
  }catch{}
 },2400)
 animate()
-restoreSong(load).catch(e=>{status('Load failed');toast(e)})
+restoreSong(load,async()=>{
+ const [first]=await request('songs')
+ if(!first)throw Error('No songs found. Open a VGM or project from the song menu.')
+ return first.id
+}).catch(e=>{status('Load failed');toast(e)})

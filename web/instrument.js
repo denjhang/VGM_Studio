@@ -369,7 +369,7 @@ export function openInstrument({slot,source,target,onApply,onAudition,onDecode,o
     draft=from.pop()
     render()
   }
-  async function run(task,label='Working…') {
+  async function run(task,label='') {
     if(busy || invalid) return
     busy=true
     dialog.inert=true
@@ -523,13 +523,13 @@ export function openInstrument({slot,source,target,onApply,onAudition,onDecode,o
       const f=file.files[0]
       if(!f) return
       file.value=''
-      run(async()=>loadVoice(await onDecode(f)),'Reading .fui…')
+      run(async()=>loadVoice(await onDecode(f)))
     }
     const actions={
       library:async()=>{
         const box=$('.ie-library'), button=$('[data-do=library]')
         if(!box.hidden){box.hidden=true;button.setAttribute('aria-expanded','false');return}
-        await run(async()=>{bank??=await onLibrary()},'Reading library…')
+        await run(async()=>{bank??=await onLibrary()})
         if(!bank||invalid||!box.isConnected)return
         box.innerHTML='<input type="search" aria-label="Search instruments" placeholder="Name, alias or patch sequence"><select aria-label="Library instruments"></select><button>Load</button>'
         const input=box.querySelector('input'), list=box.querySelector('select'), load=box.querySelector('button')
@@ -546,7 +546,7 @@ export function openInstrument({slot,source,target,onApply,onAudition,onDecode,o
           input.placeholder=libraryMatches(bank,v.type).length+' instruments · Search name or patch sequence'
         }
         input.oninput()
-        load.onclick=()=>run(async()=>loadVoice(await onLibrary(list.value)),'Loading instrument…')
+        load.onclick=()=>run(async()=>loadVoice(await onLibrary(list.value)))
         box.hidden=false
         button.setAttribute('aria-expanded','true')
         input.focus()
@@ -561,7 +561,7 @@ export function openInstrument({slot,source,target,onApply,onAudition,onDecode,o
         if(onApply)await onApply(patch)
         else await onEncode(voice())
         dialog.close()
-      },'Updating working version…')
+      })
     }
     for(const el of all('[data-do]')) el.onclick=actions[el.dataset.do]
     if(!onApply)$('[data-do=apply]').textContent='Save .fui and close'

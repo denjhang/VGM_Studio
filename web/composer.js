@@ -1,7 +1,7 @@
 import {$,colors,name,clamp} from './roll.js'
 import {catalog} from './catalog.js'
 import {instrumentName} from './instrument.js'
-import {pressVoice} from './audio.js'
+import {CompositionPlayer,pressVoice} from './audio.js'
 
 export async function init({request,toast,dialog,close,icon,codec,esc,download,listen,silence,openInstrument}){
  const call=(key,data,binary)=>request('compose/'+key,data,binary)
@@ -32,7 +32,7 @@ export async function init({request,toast,dialog,close,icon,codec,esc,download,l
  const grid=$('#cgrid canvas')
  function save(){
      const project=structuredClone(p)
-   dirty=true;pending++;$('#csaved').textContent='Saving…'
+   dirty=true;pending++
    saving=saving.then(async()=>{
      try{
        const d=await call('draft',{project,revision:rev})
@@ -45,25 +45,29 @@ export async function init({request,toast,dialog,close,icon,codec,esc,download,l
  setInterval(async()=>{
    if(root.hidden||pending||dirty||document.querySelector('dialog[open]'))return
    try{
-     const s=await call('draft?revision=1')
-     if(s.revision!==rev){
+     const before=rev,s=await call('draft?revision=1')
+     if(before===rev&&s.revision!==rev){
        const d=await call('draft')
-       if(!pending&&!dirty&&d.project){rev=d.revision;reset(d.project,false);toast('Loaded new composition revision')}
+       if(before===rev&&!pending&&!dirty&&d.project&&!document.querySelector('dialog[open]')){
+         rev=d.revision;reset(d.project,false)
+       }
      }
    }catch{}
  },3500)
  function modify(fn){
-   stop();stack.push(structuredClone(p));if(stack.length>50)stack.shift()
+   stack.push(structuredClone(p));if(stack.length>50)stack.shift()
    future=[];fn();save();paint()
+   if(player)renderPlayback()
  }
  function reset(obj,write=true){
-   stop();chosen=page=0;focus=null
-   if(write)modify(()=>p=obj)
-   else{stack=[];future=[];p=obj;paint()}
+   chosen=page=0;focus=null
+   if(write){stop();modify(()=>p=obj)}
+   else{stack=[];future=[];p=obj;paint();if(player)renderPlayback()}
  }
  function history(src,dest){
    if(!src.length)return
-   stop();dest.push(p);p=src.pop();focus=null;save();paint()
+   dest.push(p);p=src.pop();focus=null;save();paint()
+   if(player)renderPlayback()
  }
  function updateLength(length){
    if(length<1||length>256||!Number.isInteger(length)||p.notes.some(n=>n.step+n.duration>length)){
@@ -138,7 +142,6 @@ export async function init({request,toast,dialog,close,icon,codec,esc,download,l
    document.querySelectorAll('[data-sys]').forEach(b=>b.onclick=()=>switchSystem(+b.dataset.sys))
    document.querySelectorAll('[data-rm]').forEach(b=>b.onclick=()=>replaceSystem(+b.dataset.rm,0))
    $('#cins').onclick=async()=>{
-     stop()
      try{
        const target=v||await call('default',{system:c.id,channel:c.j})
        const index=chosen,revision=rev
@@ -288,30 +291,38 @@ export async function init({request,toast,dialog,close,icon,codec,esc,download,l
  }
  function stop(){
    token++
-   if(player){player.pause();URL.revokeObjectURL(player.src);player=null}
+   player?.stop();player=null
    silence();cancelAnimationFrame(paintId);$('#cgrid .head').hidden=true
    $('#cplay').innerHTML=icon('play')+' Play'
  }
  function advance(){
-   if(!player)return
-   const step=player.currentTime*p.bpm*p.stepsPerBeat/60
+   if(!player?.voice)return
+   const step=player.currentTime*player.stepsPerSecond
    const i=16*Math.floor(step/16)
    if(i!==page&&i<p.length){page=i;paint()}
    const head=$('#cgrid .head');head.hidden=false;head.style.left=56+(grid.clientWidth-56)*(step-page)/16+'px'
    paintId=requestAnimationFrame(advance)
  }
- $('#cplay').onclick=async()=>{
-   if(player)return stop()
+ async function renderPlayback(){
    const id=++token
    try{
-     $('#cplay').textContent='Rendering…'
-     const info=await build(),data=await call('out?ext=wav&key='+info.key,null,true)
+     const starting=!player.voice
+     await player.replace(async()=>{
+       const info=await build()
+       if(id===token)return call('out?ext=wav&key='+info.key,null,true)
+     },p.loop,p.bpm*p.stepsPerBeat/60)
+     if(id===token&&starting)advance()
+   }catch(e){
      if(id!==token)return
-     player=new Audio(URL.createObjectURL(new Blob([data],{type:'audio/wav'})))
-     player.loop=p.loop;player.volume=.68;player.onended=stop
-     await player.play();if(id!==token)return
-     $('#cplay').innerHTML=icon('stop')+' Stop';advance()
-   }catch(e){stop();toast(e)}
+     if(!player.voice)stop()
+     toast(e)
+   }
+ }
+ $('#cplay').onclick=()=>{
+   if(player)return stop()
+   player=new CompositionPlayer(p.loop,stop)
+   $('#cplay').innerHTML=icon('stop')+' Stop'
+   renderPlayback()
  }
  function exportMusic(){
    dialog('Export composition','<div class="list">'+[['vgmc','Reopenable step project'],['fur','Furnace Project'],['vgm','VGM Log'],['wav','WAV Audio']].map(([ext,text])=>`<button data-ext="${ext}">${text}<small>.${ext}</small></button>`).join('')+'</div><p>Muted channels are excluded from renders. The step project retains the original edits.</p>')

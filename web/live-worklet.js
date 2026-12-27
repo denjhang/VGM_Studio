@@ -21,7 +21,10 @@ export class LiveOPLL extends AudioWorkletProcessor {
   process(inputs,outputs){
     if(this.closed)return false
     const chip=this.chip,n=outputs[0][0].length
-    let dest=Math.max(0,this.startFrame-currentFrame)
+    // A busy audio thread may construct a replacement one quantum late.
+    // Catch up from its snapshot before emitting samples on the shared clock.
+    let dest=this.started?0:this.startFrame-currentFrame
+    if(dest<n)this.started=true
     while(dest<n){
       if(chip.pos>=this.end){
         if(!this.loop){
@@ -29,6 +32,7 @@ export class LiveOPLL extends AudioWorkletProcessor {
           return false
         }
         chip.restore(this.loop)
+        if(dest<0)dest=-(-dest%(this.end-this.loop.pos))
       }
       if(chip.pos===this.capture){
         this.loop.pos=chip.pos
@@ -36,7 +40,12 @@ export class LiveOPLL extends AudioWorkletProcessor {
         this.loop.bytes.set(chip.state)
         this.capture=undefined
       }
-      const count=Math.min(n-dest,(this.capture??this.end)-chip.pos,1024)
+      const count=Math.min(dest<0?-dest:n-dest,(this.capture??this.end)-chip.pos,1024)
+      if(dest<0){
+        chip.render(count,true)
+        dest+=count
+        continue
+      }
       chip.render(count)
       for(let c=0;c<9;c++){
         const lane=outputs[c][0]

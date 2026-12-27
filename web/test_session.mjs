@@ -2,6 +2,18 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {rememberSong,restoreSong} from './session.js'
 
+test('a single-song package opens Zoom Up on first use and after a missing bookmark',async()=>{
+  let last
+  globalThis.localStorage={getItem:()=>last}
+  const load=async id=>{
+    if(id!=='02')throw Object.assign(Error('Missing song'),{status:400})
+    return id
+  }
+  assert.equal(await restoreSong(load,async()=>'02'),'02')
+  last=JSON.stringify({id:'01',version:4})
+  assert.equal(await restoreSong(load,async()=>'02'),'02')
+})
+
 test('reload follows the working song and pins an explicit comparison',async()=>{
   let last
   globalThis.localStorage={setItem:(k,v)=>last=v,getItem:()=>last}

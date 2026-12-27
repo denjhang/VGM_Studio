@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {Transport} from './audio.js'
+import {Transport,CompositionPlayer,pressVoice} from './audio.js'
 import {envelope,voiceEdits,instrumentName,namedVoice,libraryMatches,instrumentFilename} from './instrument.js'
 import {readFileSync} from 'node:fs'
 
@@ -161,6 +161,184 @@ test('live version handoff keeps A running, follows its clock and fades only the
   assert.equal(nodes[1].from,66150+2205)
   assert.equal(t.active.nodes[0].gain.gain.value,0)
   assert.equal(starts.length,8)
+  t.pause()
+})
+
+test('audition and a preset edit cross the selection loop without restarting either clock',async()=>{
+  const t=player()
+  t.range=[11025,44100]
+  await t.play()
+  const old=t.active,epoch=t.epoch,when=t.when
+  const release=pressVoice({},60,60,async()=>new ArrayBuffer(1),assert.fail,false)
+  release(false)
+  const pending=t.beginSwitch()
+  t.url=mode=>mode+'/edited'
+  t.prepare()
+  assert.equal(t.active,old)
+  clock.currentTime=when+.48
+  await t.finishSwitch(pending,true)
+  assert.equal(t.epoch,epoch)
+  assert.equal(t.when,when)
+  assert.equal(t.position,43218)
+  assert.equal(starts.filter(([at])=>at===clock.currentTime+.05).length,9)
+  assert.equal(starts.at(-1)[1],.28)
+  assert.equal(old.fading,true)
+  assert.equal(old.nodes[0].src.stopTime,undefined)
+  assert.deepEqual(old.bus.gain.events.at(-1),[0,clock.currentTime+.05,.004])
+  assert.deepEqual(t.active.bus.gain.events.at(-1),[1,clock.currentTime+.05,.004])
+  t.pause()
+})
+
+test('a preset change on A keeps the source audible and the new target silent',async()=>{
+  const t=player()
+  await t.play()
+  t.setMode('source')
+  const source=[...t.banks].find(b=>b.mode==='source')
+  const pending=t.beginSwitch()
+  t.url=mode=>mode+'/edited'
+  await t.finishSwitch(pending,true)
+  const target=[...t.banks].find(b=>!b.fading&&b.mode==='target')
+  assert.equal(t.active,source)
+  assert.equal(source.bus.gain.events.at(-1)[0],1)
+  assert.equal(target.bus.gain.value,0)
+  assert.equal(target.bus.gain.events.length,0)
+  t.setMode('target')
+  assert.equal(target.bus.gain.events.at(-1)[0],1)
+  t.pause()
+})
+
+test('failed and superseded edits leave playback intact, and Stop wins over a late render',async()=>{
+  const t=player(1.25)
+  await t.play()
+  const first=t.src
+  await t.finishSwitch(t.beginSwitch(),false)
+  assert.equal(t.src,first)
+  const outdated=t.beginSwitch()
+  const latest=t.beginSwitch()
+  await t.finishSwitch(outdated,true)
+  assert.equal(t.switching,latest)
+  assert.equal(t.src,first)
+  clock.currentTime=t.when+.2
+  t.url=mode=>mode+'/latest'
+  await t.finishSwitch(latest,true)
+  assert.equal(starts.at(-1)[1],Math.round(22050/1.25+(.2+.05)*44100)/44100)
+  let finish
+  const pending=t.beginSwitch()
+  t.cache.wait=()=>new Promise(resolve=>finish=resolve)
+  const handoff=t.finishSwitch(pending,true)
+  t.pause()
+  finish()
+  await handoff
+  assert.equal(t.requested,false)
+  assert.equal(t.banks.size,0)
+})
+
+test('changing tempo keeps live synthesis and scales the worklet seek and loop in VGM frames',async()=>{
+  const t=player()
+  const calls=[]
+  const live={ready:()=>true,node(ac,when,from,loop,end){
+    calls.push({when,from,loop,end})
+    return {connect(){},disconnect(){},port:{postMessage(){},close(){}}}
+  }}
+  const tracks={source:Array(8).fill({length:t.total})}
+  const cache={live,tracks,wait:async()=>tracks,available:()=>t.total}
+  t.prepare=()=>t.cache=cache
+  t.range=[11025,176400]
+  await t.play()
+  const before=t.active,epoch=t.epoch
+  const pending=t.beginSwitch()
+  t.ratio=1.5
+  clock.currentTime=t.when+.45
+  await t.finishSwitch(pending,true)
+  assert.equal(t.epoch,epoch)
+  assert.equal(before.fading,true)
+  assert.deepEqual(calls.at(-1),{when:clock.currentTime+.05,from:29400,loop:7350,end:117600})
+  clock.currentTime=t.when+.5
+  assert.equal(t.position,77175)
+  await t.set({offset:132300})
+  assert.equal(calls.at(-1).from,88200)
+  assert.equal(t.position,132300)
+  t.pause()
+})
+
+test('a seek during an edit keeps the old clock until the latest selection is ready',async()=>{
+  const t=player()
+  t.total=88200
+  await t.play()
+  const active=t.active,epoch=t.epoch
+  const pending=t.beginSwitch()
+  t.set({offset:42000})
+  const swap=t.finishSwitch(pending,true)
+  t.set({offset:13230,range:[13230,22050],loop:true})
+  assert.equal(t.active,active)
+  assert.equal(t.src.stopTime,undefined)
+  await swap
+  assert.equal(t.epoch,epoch)
+  assert.equal(t.position,13230)
+  assert.equal(t.src.loopStart,.3)
+  assert.equal(t.src.loopEnd,.5)
+  assert.equal(active.fading,true)
+  clock.currentTime=t.when+.25
+  assert.equal(t.position,15435)
+  await t.set({range:null,loop:false})
+  assert.equal(t.src.loop,false)
+  assert.equal(t.epoch,epoch)
+  t.pause()
+})
+
+test('composer swaps a rendered instrument on the running loop and discards stale renders',async()=>{
+  const p=new CompositionPlayer(true,assert.fail)
+  const render=async()=>new ArrayBuffer(1)
+  await p.replace(render)
+  const old=p.voice
+  let resolve
+  const stale=p.replace(()=>new Promise(done=>resolve=done))
+  clock.currentTime=p.start+11
+  assert.ok(Math.abs(p.currentTime-1)<1e-8)
+  assert.equal(old.stopTime,undefined)
+  await p.replace(render)
+  assert.ok(Math.abs(starts.at(-1)[1]-1.025)<1e-8)
+  assert.ok(old.stopTime>starts.at(-1)[0])
+  const latest=p.voice
+  resolve(await render())
+  await stale
+  assert.equal(p.voice,latest)
+  const late=p.replace(render)
+  p.stop()
+  await late
+  assert.equal(p.voice,null)
+})
+
+test('an unfinished PCM render keeps scheduling the old target until the new bank is ready',async test=>{
+  const feeds=new Map()
+  test.mock.method(globalThis,'fetch',async url=>new Response(new ReadableStream({
+    start(controller){
+      const lanes=url.startsWith('source')?8:9
+      if(!url.endsWith('replacement'))controller.enqueue(packet(lanes,44100,88200))
+      feeds.set(url,()=>{
+        controller.enqueue(url.endsWith('replacement')?packet(lanes,88200,88200):packet(lanes,44100))
+        controller.close()
+      })
+    }
+  })))
+  const t=player()
+  t.total=88200
+  t.sourceKey='same'
+  await t.play()
+  const old=t.active,pending=t.beginSwitch()
+  t.url=mode=>mode+'/replacement'
+  const handoff=t.finishSwitch(pending,true)
+  assert.equal(old.cache.controller.signal.aborted,false)
+  feeds.get('source/undefined')()
+  feeds.get('target/undefined')()
+  await old.cache.next
+  assert.equal(old.complete,true)
+  assert.equal(old.fading,undefined)
+  assert.equal(t.active,old)
+  feeds.get('target/replacement')()
+  await handoff
+  assert.equal(old.fading,true)
+  assert.notEqual(t.active,old)
   t.pause()
 })
 

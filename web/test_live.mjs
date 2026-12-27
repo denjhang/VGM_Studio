@@ -29,6 +29,28 @@ test('the intro plays once and the worklet captures the first pass at the exact 
   }
 })
 
+test('a late replacement catches up across the loop instead of replaying old samples',async()=>{
+  globalThis.AudioWorkletProcessor=class{port={postMessage(){}}}
+  globalThis.registerProcessor=()=>{}
+  const {LiveOPLL}=await import('./live-worklet.js')
+  const chip=new Chip(module,words)
+  chip.render(6000,true)
+  const opts={module,words,start:chip.snapshot(),loopStart:6050,end:6260,startFrame:0}
+  const running=new LiveOPLL({processorOptions:opts})
+  const incoming=new LiveOPLL({processorOptions:opts})
+  const lanes=()=>Array.from({length:9},()=>[new Float32Array(128)])
+  const expected=lanes(),actual=lanes()
+  for(let frame=0;frame<=768;frame+=128){
+    globalThis.currentFrame=frame
+    running.process([],expected)
+    if(frame>=640){
+      incoming.process([],actual)
+      assert.deepEqual(actual,expected)
+      assert.ok(actual[0][0].some(Boolean))
+    }
+  }
+})
+
 test('restored WASM checkpoints reproduce all nine lanes across sample rate boundaries',()=>{
   const linear=new Chip(module,words),fast=new Chip(module,words)
   for(const n of [0,100,883,2550,38017,2550,20007,22050]){

@@ -2,15 +2,19 @@
 
 VGM Studio turns a chip register log into an editable music project. Open a YM2151 track, follow its notes in the piano roll, and compare the original with a YM2413 arrangement at the same point in the song.
 
-[Windows preview](https://github.com/denjhang/VGM_Studio/releases/latest) · [Zoom Up v32 VGM](https://github.com/denjhang/VGM_Studio/releases/download/v0.3.0/Zoom-Up-v32.vgm) · [Editable project](https://github.com/denjhang/VGM_Studio/releases/download/v0.3.0/Zoom-Up-v32.vgms.zip) · [YM2413 arranging guide](docs/YM2413-ARRANGING.md)
+[Windows preview](https://github.com/denjhang/VGM_Studio/releases/latest) · [Zoom Up v37 VGM](https://github.com/denjhang/VGM_Studio/releases/download/v0.4.0/Zoom-Up-v37.vgm) · [Editable project](https://github.com/denjhang/VGM_Studio/releases/download/v0.4.0/Zoom-Up-v37.vgms.zip) · [YM2413 arranging guide](docs/YM2413-ARRANGING.md)
 
-![Zoom Up v32 with FM5, FM6 and FM7 in one piano roll, vibrato and stepped volume decay](docs/images/vgm-studio-zoom-up-v32.jpg)
+![Zoom Up v37 with FM5, FM6 and FM7 in one piano roll, vibrato and stepped volume decay](docs/images/vgm-studio-zoom-up-v37.jpg)
+
+**New in v0.4.0** — Press Space, open an instrument and audition a patch while the song plays. Apply the edit to hear the new voice at the current playhead. The previous audio continues while the replacement is prepared. The YM2413 worklet also follows tempo changes.
 
 ## Explore Zoom Up
 
 Open **02 Zoom Up** in the Windows package and select **B · YM2413**. Click FM5 near 00:30 in the arrangement, then **Ctrl + click FM6 and FM7** in the track list. Follow the three colors through the octave, the lower fifth and the change to electric guitar. Click a note or a colored number above the roll to edit its channel. The other parts stay visible. Click a single track in the list to return to one channel.
 
-In **v32**, FM1 and FM2 share the muted electric guitar with a fast volume envelope. Compare **v30** and **v31** near 00:30 to hear how FM8 returns to echo duty on ordinary brass. The fifth returns only when the original YM2151 uses the Brass Fifth patch. At 01:16.59, select FM5 to see the sustained guitar's vibrato and slow fade together.
+The Windows preview includes **02 Zoom Up** with its version history. The working version is **v37**. Its arrangement and exported VGM match v32. [01 Arsys Logo is available in v0.1.0](https://github.com/denjhang/VGM_Studio/releases/tag/v0.1.0).
+
+Compare **v30** and **v31** near 00:30 to hear how FM8 returns to echo duty on ordinary brass. The fifth returns only when the original YM2151 uses the Brass Fifth patch. At 01:16.59, select FM5 to see the sustained guitar's vibrato and slow fade together.
 
 The editor reopens the last song in this browser. It follows new saves to the working version and remembers a specific older version when you are comparing takes.
 
@@ -52,7 +56,7 @@ The Windows package opens the finished arrangement. To restore the separate exam
 
 **Playback.** A reuses the original eight YM2151 channel streams across edits. **B · WASM** runs libvgm's YM2413 core and resampler in an AudioWorklet at 44.1 kHz. One chip drives nine independent mixer outputs. A worker prepares seek checkpoints and can reuse the unchanged prefix of an earlier version. During compatible version switches, the old target continues playing until the new target can join the same sample clock. First-time seeks late in a song may still wait for chip state.
 
-**B · PCM** uses native libvgm streams for tempo changes, rhythm mode, audio archives and unsupported browsers or builds. Both playback paths use Web Audio gains for mute, solo and equal-tempo A/B comparisons. Exports use native libvgm.
+**B · PCM** uses native libvgm streams for rhythm mode, audio archives and unsupported browsers or builds. Both playback paths use Web Audio gains for mute, solo and equal-tempo A/B comparisons. Exports use native libvgm.
 
 **Looping** is on by default. The intro plays once, then playback returns to the VGM loop point. Files without a valid loop point repeat from the beginning. Drag a range across the arrangement to repeat just that passage. Clear it to restore the song loop, or press **L** to toggle looping.
 
