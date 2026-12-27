@@ -261,3 +261,9 @@ Both sides of Convert now use live chip synthesis. Renames preserve the current 
 The [editable snapshot](../out/04-Woo/Woo-v3.vgms.zip) and [YM2413 VGM](../out/04-Woo/Woo-v3.vgm) capture the approved first pass over v2. All 23 slots have source labels and target voices. FM1–3 share the 14 → 05 pulse sound. FM5 plays the 07 → 09 brass lead, with quieter echoes on FM7 and FM8. FM4 alternates between bass and percussion. Hollow Bass and Metallic Crash share patch 00 at different times.
 
 The export preserves all 1,298 key-on timestamps on their original channels, a duration of 921,974 samples and a loop start at sample 13. Rhythm mode stays off and FM9 remains free. The mono mix measured −18.34 dBFS RMS against −18.43 dBFS for the original stereo downmix. The [arranging notes](YM2413-ARRANGING.md#what-changed-on-woo) cover the drum variations and ending.
+
+### 05 CLUSTER v7
+
+The [editable snapshot](../out/05-CLUSTER/CLUSTER-v7.vgms.zip) and [YM2413 VGM](../out/05-CLUSTER/CLUSTER-v7.vgm) keep the v3 lead and echo on FM5 and FM6. The [seven FUI voices](../out/05-CLUSTER/YM2413/) include a 4:1 custom lead with a decaying modulator, two bass articulations and the stronger kick from v6. All 790 attacks keep their original channel and sample position. The loop starts at sample 15,684.
+
+The hi-hat uses the Paradise C noise recipe on FM2. Keep the G3 base, Wave 06 → 04 → 04 and ARP 0, 58, 59 together. The shorter volume envelope 13, 13, 8, 4, 0, 0 brings the first 100 ms of each hit to −34.18 dBFS RMS across 113 hits, compared with −34.06 dBFS on the source. The time to 90% of the hit energy fell from 64 ms to 33 ms. The original takes 22 ms. The patch change still costs one tick, so compare the transient as well as the average level when reusing this sound.
