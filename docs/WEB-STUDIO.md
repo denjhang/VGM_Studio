@@ -63,7 +63,7 @@
 | 内容 | 位置与形式 |
 |---|---|
 | 原始文件 | 曲库源 VGM 始终只读。用户新导入文件保存在 `out/studio/u…/` |
-| 编辑 | `out/studio/<曲号>/edits.json.gz`，含源文件摘要、修订号、最近 64 个编辑状态与待审提案。状态只存编辑覆盖，不复制整曲寄存器 |
+| History | `out/studio/<id>/edits.sqlite3` stores one compressed JSON baseline, changed paths per version, the undo cursor and any pending proposal. The old 64-version limit has been removed. A legacy `edits.json.gz` is replaced only after all versions replay successfully. Portable projects still contain `project.json`. |
 | 原创 | `out/studio/composition.json.gz` 自动保存最近草稿。多作品请分别导出 `.vgmc` 保留 |
 | 自动调音 | `out/studio/<曲号>/candidate.json.gz` 和 `candidate.vgm`，不是源曲 |
 | 可重建缓存 | `.work/studio/` 下按源文件、配置、引擎版本分开。导入保存紧凑 JSON.GZ，调用 C++ 时临时解压。试听与通用事件缓存可能占用较多磁盘 |

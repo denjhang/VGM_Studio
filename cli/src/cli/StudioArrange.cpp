@@ -297,7 +297,21 @@ json Arrange(ConvertResult& result, const json& config) {
         }
     }
     std::string error;
-    if (!ScheduleUserPatches(doc, patches, error)) throw std::runtime_error(error);
+    CustomPatchPriority priority;
+    if (config.contains("customPriority")) {
+        const auto& order = config.at("customPriority");
+        Require(order.is_array() && order.size() == 9, "Expected nine priority channels.");
+        std::set<int> used;
+        for (int i = 0; i < 9; ++i) {
+            const int ch = IntRange(order[i], 1, 9, "priority channel") - 1;
+            Require(used.insert(ch).second, "Duplicate priority channel.");
+            priority.channels[i] = ch;
+        }
+        view["customPriority"] = order;
+    }
+    if (!ScheduleUserPatches(doc, patches, error, config.contains("customPriority") ? &priority : nullptr))
+        throw std::runtime_error(error);
+    if (!priority.warning.empty()) warnings.push_back(priority.warning);
     view["timeBase"] = {{"sampleRate", base.sampleRate}, {"loopSample", base.loopSample},
                         {"totalSamples",base.totalSamples}, {"vgmRate", base.vgmRate}};
     return view;

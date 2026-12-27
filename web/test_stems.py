@@ -69,6 +69,49 @@ class StemTests(unittest.TestCase):
             self.assertTrue(any(mono))
             self.assertTrue(mono[0::2] == pcm[0::4] and mono[1::2] == pcm[1::4])
 
+    @unittest.skipUnless(shutil.which("node") and (p.BIN/"live_trace.exe").is_file(), "Live preview tools required")
+    def test_opm_stereo_and_keyboard_traces(self):
+        import server
+        with tempfile.TemporaryDirectory(dir=p.ROOT/".work") as temp, patch.object(p, "CACHE", Path(temp)):
+            directory = Path(temp)
+            data = stems.live_trace("03", {}, None, "source")
+            self.assertEqual(data[:4], b"OPM1")
+            (directory/"source").write_bytes(data)
+            (directory/"reference").write_bytes(p.render("03", {}, "source", 510)[44:])
+            pair = p.view_for(p.build("03", p.initial()))["voices"]["ch5ins1"]
+            for side, magic in (("source", b"OPM1"), ("target", b"OPL1")):
+                with patch.object(server, "CACHE", directory):
+                    data, mime = server.instrument("audition-trace", p.pack(dict(voice=pair[side], midi=60)))
+                self.assertEqual(data[:4], magic)
+                self.assertEqual(mime, "application/octet-stream")
+                (directory/("key-"+side)).write_bytes(data)
+            script = """
+                import fs from 'node:fs'
+                import assert from 'node:assert/strict'
+                import {Chip} from './web/live-core.js'
+                const read=name=>fs.readFileSync(process.argv[1]+'/'+name)
+                const ref=read('reference')
+                for(const name of ['source','key-source','key-target']){
+                  const data=read(name)
+                  const core=name==='key-target'?'opll':'opm'
+                  const mod=new WebAssembly.Module(fs.readFileSync('web/live_'+core+'.wasm'))
+                  const words=new Uint32Array(data.buffer,data.byteOffset,data.length/4)
+                  const chip=new Chip(mod,words)
+                  let peak=0
+                  for(let at=0;at<chip.end;at+=128){
+                    const n=Math.min(128,chip.end-at)
+                    chip.render(n)
+                    for(let i=0;i<n;i++){
+                      peak=Math.max(peak,Math.abs(chip.out[i]))
+                      if(name==='source')for(let side=0;side<2;side++)
+                        assert.ok(Math.abs(chip.out[side*1024+i]*32768-ref.readInt16LE((at+i)*4+side*2))<=1)
+                    }
+                  }
+                  assert.ok(peak>0)
+                }
+            """
+            p.run(shutil.which("node"), "--input-type=module", "-e", script, directory)
+
     def test_cancel_discards_partial_render(self):
         stream = stems.stream("01", {}, "source", None)
         next(stream)

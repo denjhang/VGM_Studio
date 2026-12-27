@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {Transport,CompositionPlayer,pressVoice} from './audio.js'
-import {envelope,voiceEdits,instrumentName,namedVoice,libraryMatches,instrumentFilename} from './instrument.js'
+import {Transport,CompositionPlayer,pressVoice,instrumentSpans} from './audio.js'
+import {envelope,voiceEdits,instrumentName,namedVoice,importedVoice,libraryMatches,instrumentFilename} from './instrument.js'
 import {readFileSync} from 'node:fs'
 
 let clock
@@ -22,21 +22,22 @@ globalThis.AudioContext=class{
   }
   async decodeAudioData(){return {duration:10}}
 }
-function packet(lanes,size,total){
-  const header=total?[total,size]:[size]
-  const data=new Uint8Array((header.length+lanes*size)*4)
-  new Uint32Array(data.buffer).set(header)
-  return data
+function engine(){
+  return {
+    ready:()=>true,install:async()=>{},
+    node(ac,when,from,loop,end){
+      starts.push([when,from/44100])
+      return {loop:loop!=null,loopStart:loop/44100,loopEnd:end/44100,
+        connect(){},disconnect(){this.stopTime=0},port:{postMessage(){},close(){}}}
+    }
+  }
 }
-globalThis.fetch=async url=>{
-  urls.push(url)
-  return new Response(packet(url.startsWith('source')?8:9,88200,88200))
-}
+globalThis.fetch=async url=>assert.fail('Unexpected media download '+url)
 function player(ratio=1){
   urls.length=starts.length=0
   const t=new Transport(()=>{},err=>{throw err})
   return Object.assign(t,{total:441000,offset:22050,ratio,loop:true,loopPoint:0,
-                          url:(mode,mask)=>mode+'/'+mask})
+                          openChip:async(mode,url)=>{urls.push(url);return engine()},url:mode=>mode+'/live'})
 }
 
 test('default playback keeps the intro and repeats the embedded loop until stopped',async()=>{
@@ -46,7 +47,7 @@ test('default playback keeps the intro and repeats the embedded loop until stopp
   assert.equal(t.loop,true)
   await t.play()
   assert.ok(starts.every(([,offset])=>offset===0))
-  assert.ok([...t.banks].every(bank=>bank.nodes.every(({src})=>src.loop&&src.loopStart===.5&&src.loopEnd===2)))
+  assert.ok([...t.banks].every(({live})=>live.loop&&live.loopStart===.5&&live.loopEnd===2))
   for(const seconds of [2,3.5,17]){
     clock.currentTime=t.when+seconds
     assert.equal(t.position,22050)
@@ -61,12 +62,12 @@ test('default playback keeps the intro and repeats the embedded loop until stopp
   }
 })
 
-test('mute, solo and A/B preserve all sources, clock, loop and decoded cache',async()=>{
+test('mute, solo and A/B preserve all sources, clock, loop and register cache',async()=>{
   const t=player()
   t.range=[0,88200]
   await t.play()
   assert.equal(new Set(urls).size,2)
-  assert.equal(starts.length,17)
+  assert.equal(starts.length,2)
   assert.ok(starts.every(([when,offset])=>when===t.when&&offset===.5))
   const src=t.src, epoch=t.epoch
   clock.currentTime=t.when+2.25
@@ -77,17 +78,40 @@ test('mute, solo and A/B preserve all sources, clock, loop and decoded cache',as
     assert.equal(t.src,src)
     assert.equal(t.position,33075)
   }
-  for(const {nodes,bus,mode} of t.banks){
+  for(const {nodes,bus,mode,live} of t.banks){
     assert.equal(nodes[0].gain.gain.events.at(-1)[0],0)
     assert.equal(nodes[1].gain.gain.events.at(-1)[0],1)
     assert.deepEqual(bus.gain.events.at(-1),[+(mode==='target'),clock.currentTime,.004])
-    assert.ok(nodes.every(({src})=>src.loop&&src.loopEnd===2&&src.stopTime===undefined))
+    assert.ok(live.loop&&live.loopEnd===2&&live.stopTime===undefined)
   }
-  assert.equal(starts.length,17)
+  assert.equal(starts.length,2)
   t.pause()
   assert.equal(src.stopTime,0)
   await t.play()
   assert.equal(urls.length,2)
+  t.pause()
+})
+
+test('instrument solo follows slot changes on both clocks and restores the previous mix',async()=>{
+  const notes=[{slot:'hat',start:10,baseStart:20},{slot:'hat',start:20,baseStart:40},
+    {slot:'tom',start:30,baseStart:60},{slot:'hat',start:45,baseStart:90},
+    {slot:'tom',start:50,baseStart:100,added:true}]
+  const view={channels:[{notes}]}
+  assert.deepEqual(instrumentSpans(notes,'hat','target'),[10,30,45,50])
+  assert.deepEqual(instrumentSpans(notes,'hat','source'),[20,60,90])
+  const t=player()
+  t.setMask(1)
+  await t.play()
+  const messages=[]
+  for(const bank of t.banks)bank.live.port.postMessage=m=>messages.push(m)
+  t.soloInstrument(view,0,'hat')
+  assert.deepEqual(messages.map(m=>m.isolation.spans),[[20,60,90],[10,30,45,50]])
+  t.soloInstrument(view,0,'tom')
+  assert.deepEqual(messages.at(-1).isolation.spans,[30,45,50])
+  t.soloInstrument(null)
+  assert.equal(messages.at(-1).isolation,null)
+  for(const b of t.banks)assert.equal(b.nodes[0].gain.gain.events.at(-1)[0],0)
+  assert.equal(starts.length,2)
   t.pause()
 })
 
@@ -96,16 +120,14 @@ test('tempo changes align A and B by project sample and overlap the fading bank'
   await t.play()
   clock.currentTime=t.when+.5
   const before=t.position,old=t.src
-  t.setMode('source')
+  await t.setMode('source')
   assert.equal(before,66150)
-  assert.equal(t.position,before)
-  assert.equal(starts.at(-1)[1],1.5)
-  assert.ok(old.stopTime>t.when)
-  old.onended()
-  assert.equal(t.banks.size,1)
-  clock.currentTime+=.5
-  t.setMode('target')
-  assert.equal(starts.at(-1)[1],1)
+  assert.equal(t.position,before+4410)
+  assert.equal(starts.at(-1)[1],1.6)
+  assert.ok([...t.banks].some(b=>b.live===old&&b.fading))
+  clock.currentTime=t.when+.45
+  await t.setMode('target')
+  assert.equal(starts.at(-1)[1],1.05)
   assert.equal(urls.length,2)
   t.pause()
 })
@@ -124,9 +146,9 @@ test('play during version load uses the latest seek and only the new target',asy
   t.prepare()
   await t.finishSwitch(pending,true)
   assert.equal(t.position,44100)
-  assert.equal(starts.length,17)
+  assert.equal(starts.length,2)
   assert.ok(starts.every(([,at])=>at===1))
-  assert.deepEqual(urls,['source/undefined','target/undefined','target/v20'])
+  assert.deepEqual(urls,['source/live','target/live','target/v20'])
   const second=t.beginSwitch()
   assert.equal(t.requested,true)
   t.pause()
@@ -144,12 +166,12 @@ test('live version handoff keeps A running, follows its clock and fades only the
     nodes.push(node)
     return node
   }}
-  const cache={live,wait:async()=>({source:Array(8).fill({length:441000})}),available:()=>441000}
+  const cache={live,opm:engine(),wait:async()=>{},ready:()=>true}
   t.prepare=()=>t.cache=cache
   await t.play()
   const first=t.src
   assert.equal(first,nodes[0])
-  assert.equal(starts.length,8)
+  assert.equal(starts.length,1)
   const pending=t.beginSwitch()
   assert.equal(t.src,first)
   clock.currentTime=t.when+1
@@ -160,7 +182,7 @@ test('live version handoff keeps A running, follows its clock and fades only the
   assert.equal(t.position,66150)
   assert.equal(nodes[1].from,66150+2205)
   assert.equal(t.active.nodes[0].gain.gain.value,0)
-  assert.equal(starts.length,8)
+  assert.equal(starts.length,1)
   t.pause()
 })
 
@@ -180,10 +202,10 @@ test('audition and a preset edit cross the selection loop without restarting eit
   assert.equal(t.epoch,epoch)
   assert.equal(t.when,when)
   assert.equal(t.position,43218)
-  assert.equal(starts.filter(([at])=>at===clock.currentTime+.05).length,9)
+  assert.equal(starts.filter(([at])=>at===clock.currentTime+.05).length,1)
   assert.equal(starts.at(-1)[1],.28)
   assert.equal(old.fading,true)
-  assert.equal(old.nodes[0].src.stopTime,undefined)
+  assert.equal(old.live.stopTime,undefined)
   assert.deepEqual(old.bus.gain.events.at(-1),[0,clock.currentTime+.05,.004])
   assert.deepEqual(t.active.bus.gain.events.at(-1),[1,clock.currentTime+.05,.004])
   t.pause()
@@ -205,6 +227,51 @@ test('a preset change on A keeps the source audible and the new target silent',a
   t.setMode('target')
   assert.equal(target.bus.gain.events.at(-1)[0],1)
   t.pause()
+})
+
+test('a newer patch gesture survives an older commit, seek and target handoff',async()=>{
+  const t=player(1.5),messages=[]
+  const voice=val=>({opllPreset:14,op:[{},{tl:0}],macros:[{}, {val:[]},{},{val,type:0,speed:1}]})
+  const view=v=>({tickRate:60,voices:{tom:{target:v}},channels:[{notes:[
+    {slot:'tom',start:80,end:1500},{slot:'hat',start:1600,end:1900}]}]})
+  t.view=view(voice([8,3]))
+  t.openChip=async()=>({...engine(),node(...args){
+    const node=engine().node(...args)
+    node.port.postMessage=data=>{if(data?.wave)messages.push(data)}
+    return node
+  }})
+  await t.play()
+  const first=voice([8,4]),latest=voice([6,4])
+  t.previewVoice(t.view,'tom',voice([8,1]))
+  t.previewVoice(t.view,'tom',first)
+  await Promise.resolve()
+  const pending=t.beginSwitch()
+  t.previewVoice(t.view,'tom',latest)
+  t.view=view(first)
+  t.confirmVoice('tom',first)
+  await t.finishSwitch(pending,true)
+  await t.set({offset:44000})
+  assert.deepEqual(messages.map(m=>m.wave.val),[[8,4],[6,4],[6,4],[6,4]])
+  assert.equal(messages.at(-1).framesPerTick,490)
+  assert.deepEqual(messages.at(-1).spans,[[80,1500]])
+  t.confirmVoice('tom',latest)
+  assert.equal(t.voiceDraft,null)
+  t.pause()
+})
+
+test('fixed-note preview uses the actual clamped pitch when leaving an over-range ARP',()=>{
+  const t=player(),messages=[]
+  const voice=offset=>({opllPreset:2,op:[{},{tl:0}],macros:[{}, {val:[offset]}, {}, {val:[13,13]}]})
+  const preview=(a,b)=>{
+    t.voiceDraft={slot:'hat',voice:voice(b)}
+    t.sendVoice({speed:1,live:{port:{postMessage:m=>messages.push(m)}}},
+      {voices:{hat:{fixedMidi:112,target:voice(a)}},channels:[]})
+    return messages.at(-1).pitchRatio
+  }
+  assert.equal(preview(0,12),511/434)
+  assert.equal(preview(12,24),1)
+  assert.equal(preview(24,0),434/511)
+  assert.equal(preview(0,-12),.5)
 })
 
 test('failed and superseded edits leave playback intact, and Stop wins over a late render',async()=>{
@@ -240,8 +307,7 @@ test('changing tempo keeps live synthesis and scales the worklet seek and loop i
     calls.push({when,from,loop,end})
     return {connect(){},disconnect(){},port:{postMessage(){},close(){}}}
   }}
-  const tracks={source:Array(8).fill({length:t.total})}
-  const cache={live,tracks,wait:async()=>tracks,available:()=>t.total}
+  const cache={live,opm:engine(),wait:async()=>{},ready:()=>true}
   t.prepare=()=>t.cache=cache
   t.range=[11025,176400]
   await t.play()
@@ -309,63 +375,41 @@ test('composer swaps a rendered instrument on the running loop and discards stal
   assert.equal(p.voice,null)
 })
 
-test('an unfinished PCM render keeps scheduling the old target until the new bank is ready',async test=>{
-  const feeds=new Map()
-  test.mock.method(globalThis,'fetch',async url=>new Response(new ReadableStream({
-    start(controller){
-      const lanes=url.startsWith('source')?8:9
-      if(!url.endsWith('replacement'))controller.enqueue(packet(lanes,44100,88200))
-      feeds.set(url,()=>{
-        controller.enqueue(url.endsWith('replacement')?packet(lanes,88200,88200):packet(lanes,44100))
-        controller.close()
-      })
+test('a missing WASM core, failed worklet install or node failure never requests PCM',async()=>{
+  for(const stage of ['source','target','install','node']){
+    const t=player(),errors=[]
+    t.fail=e=>errors.push(e.message)
+    const open=t.openChip
+    const fail=()=>{throw Error(stage)}
+    t.openChip=async(mode,url)=>{
+      if(mode===stage)fail()
+      const chip=await open(mode,url)
+      if(mode==='target'&&['install','node'].includes(stage))chip[stage]=fail
+      return chip
     }
-  })))
-  const t=player()
-  t.total=88200
-  t.sourceKey='same'
-  await t.play()
-  const old=t.active,pending=t.beginSwitch()
-  t.url=mode=>mode+'/replacement'
-  const handoff=t.finishSwitch(pending,true)
-  assert.equal(old.cache.controller.signal.aborted,false)
-  feeds.get('source/undefined')()
-  feeds.get('target/undefined')()
-  await old.cache.next
-  assert.equal(old.complete,true)
-  assert.equal(old.fading,undefined)
-  assert.equal(t.active,old)
-  feeds.get('target/replacement')()
-  await handoff
-  assert.equal(old.fading,true)
-  assert.notEqual(t.active,old)
-  t.pause()
+    await t.play()
+    assert.deepEqual(errors,[stage])
+    assert.equal(t.requested,false)
+    assert.equal(t.banks.size,0)
+    assert.equal(t.cache.error.message,stage)
+    t.openChip=open
+    await t.play()
+    assert.equal(t.banks.size,2)
+    t.pause()
+  }
 })
 
-test('a later seek plays from a cached window while the full stream is still at the intro',async test=>{
-  const feeds=[]
-  test.mock.method(globalThis,'fetch',async url=>{
-    const lanes=url.startsWith('source')?8:9
-    if(url.includes('&at=')){
-      assert.ok(url.endsWith('&at=132300'))
-      const chunk=packet(lanes,44100,220500)
-      new Int16Array(chunk.buffer,8)[0]=16384
-      return new Response(chunk)
-    }
-    return new Response(new ReadableStream({start(controller){
-      controller.enqueue(packet(lanes,44100,220500))
-      feeds.push(()=>{controller.enqueue(packet(lanes,176400));controller.close()})
-    }}))
-  })
-  const t=player()
-  t.loop=false;t.total=220500;t.offset=132300
+test('a failed live replacement keeps the existing chip and reports the failure',async()=>{
+  const t=player(),errors=[]
+  t.fail=e=>errors.push(e.message)
   await t.play()
-  assert.equal(t.src.buffer.getChannelData(0)[0],.5)
-  assert.equal(starts.length,17)
-  for(const feed of feeds)feed()
-  await t.cache.wait(200000)
-  assert.equal(starts.length,34)
-  assert.ok(starts.slice(17).every(([when,at])=>when===t.when+1&&at===4))
+  const current=t.active
+  t.url=mode=>mode+'/broken'
+  t.openChip=async mode=>{if(mode==='target')throw Error('broken trace');return engine()}
+  await t.finishSwitch(t.beginSwitch(),true)
+  assert.deepEqual(errors,['broken trace'])
+  assert.equal(t.active,current)
+  assert.equal(starts.length,2)
   t.pause()
 })
 
@@ -380,36 +424,19 @@ test('stop during preparation never starts a stale transport',async()=>{
   assert.equal(starts.length,0)
 })
 
-test('prerender starts both chips before play and schedules the tail on the same sample',async t=>{
-  const feeds=[]
-  t.mock.method(globalThis,'fetch',async url=>new Response(new ReadableStream({
-    start(controller){
-      const lanes=url.startsWith('source')?8:9
-      const head=packet(lanes,44100,132300)
-      controller.enqueue(head.subarray(0,3))
-      controller.enqueue(head.subarray(3))
-      feeds.push(()=>{controller.enqueue(packet(lanes,88200));controller.close()})
-    }
-  })))
-  const a=player()
-  a.total=132300
-  a.loopPoint=44100
-  const prepared=a.prepare()
-  assert.equal(feeds.length,2)
-  await a.play()
-  assert.equal(a.cache,prepared)
-  assert.equal(starts.length,17)
-  a.setMask(510)
-  a.setMode('source')
-  for(const send of feeds)send()
-  await prepared.wait(120000)
-  assert.equal(starts.length,34)
-  assert.ok(starts.slice(17).every(([when,offset])=>when===a.when+.5&&offset===1))
-  for(const bank of a.banks)assert.equal(bank.nodes[1].gain.gain.events.at(-1)[0],0)
-  a.src.onended()
-  clock.currentTime=a.when+3
-  assert.equal(a.position,66150)
-  a.pause()
+test('both chips prewarm before Play and a processor fault stops the transport',async()=>{
+  const t=player(),errors=[]
+  t.fail=e=>errors.push(e.message)
+  const prepared=t.prepare()
+  assert.equal(urls.length,2)
+  await t.play()
+  assert.equal(t.cache,prepared)
+  assert.equal(starts.length,2)
+  assert.deepEqual([...t.banks].map(bank=>bank.nodes.length),[8,9])
+  t.src.onprocessorerror({message:'processor fault'})
+  assert.match(errors[0],/YM2413.*processor fault/)
+  assert.equal(t.requested,false)
+  assert.equal(starts.length,2)
 })
 
 test('instrument labels hide slot keys and preserve Furnace directives on rename',()=>{
@@ -422,6 +449,20 @@ test('instrument labels hide slot keys and preserve Furnace directives on rename
   assert.equal(instrumentName(voice.name),'Snare Drum 2 · HF')
   assert.equal(namedVoice(voice,'Snare Layer').name,'Snare Layer-link:ch5ins3-noteoff_self-note:C-4-vol:14')
   assert.equal(instrumentName('Custom 303'),'Custom 303')
+})
+
+test('FUI imports use the filename without changing the patch or embedded directives',()=>{
+  for(const name of ['', 'Bass', 'Acoustic Bass']){
+    const original={name,opllPreset:14,macros:[{val:[15,0]}]}
+    const renamed=importedVoice(original,'White Noise.FUI')
+    assert.deepEqual(renamed,{...original,name:'White Noise'})
+    assert.equal(original.name,name)
+  }
+  const drum={name:'Bass-note:F8-noteoff:6-vol:12'}
+  assert.equal(importedVoice(drum,'YM2413/Noise - Attack.v2.fui').name,
+    'Noise - Attack.v2-note:F8-noteoff:6-vol:12')
+  assert.equal(importedVoice(drum,'C:\\Bank\\White Noise-vol:9.fui').name,
+    'White Noise-note:F8-noteoff:6-vol:12')
 })
 
 test('library resolves aliases and exact patch sequences, including the Arsys custom patch',()=>{
@@ -438,15 +479,50 @@ test('library resolves aliases and exact patch sequences, including the Arsys cu
   assert.equal(instrumentFilename({name:'Brass',type:33,opllPreset:0}),'Brass.fui')
 })
 
-test('shared FM edits preserve local volume and independent time slots',()=>{
+test('renames send labels only and reuse both chips across revisions',async()=>{
+  const target={name:'Noise-note:F8',opllPreset:14}
+  const view={voices:{hit:{target}}}
+  const rename={...target,name:'White Noise-note:F8'}
+  assert.deepEqual(voiceEdits(view,'hit',{target:rename}),
+    [{op:'rename',slot:'hit',side:'target',name:rename.name}])
+  assert.equal(voiceEdits(view,'hit',{target:{...rename,opllPreset:7}})[0].op,'voice')
+  assert.equal(voiceEdits(view,'hit',{target:{...rename,name:'Noise-note:C4'}})[0].op,'voice')
+  const t=player()
+  t.audioKey='unchanged'
+  await t.play()
+  const live=t.src,cache=t.cache
+  t.url=mode=>mode+'/renamed'
+  assert.equal(t.prepare(),cache)
+  assert.equal(t.src,live)
+  assert.equal(urls.length,2)
+  assert.equal(starts.length,2)
+  t.pause()
+})
+
+test('priority moves one FM lane and saves separately from its voice',async()=>{
+  const {movePriority,instrumentWriter}=await import('./instrument.js')
+  const original={customPriority:[4,7,8,1,2,3,5,6,9]}
+  const channels=movePriority(original.customPriority,8,0)
+  assert.deepEqual(channels,[8,4,7,1,2,3,5,6,9])
+  const changes=[]
+  const writer=instrumentWriter(original,change=>changes.push(voiceEdits({},'ch8ins3',change)),assert.fail)
+  await writer.push({customPriority:channels})
+  await writer.push(original)
+  assert.deepEqual(changes,[[{op:'customPriority',channels}],[{op:'customPriority',channels:original.customPriority}]])
+})
+
+test('custom FM edits stay local even when another lane bridges two independent slots',()=>{
   const patch={opllPreset:0,fb:7,macros:[{},{},{},{val:[]}],op:[{tl:38},{tl:4}]}
   const voices=Object.fromEntries(['a','b','c','d'].map(k=>[k,{target:structuredClone(patch)}]))
   voices.b.target.op[1].tl=8
+  voices.c.target.macros[3].val=[6,6,6,0]
   const channels=['a','b','c','d'].map((slot,i)=>({notes:[{slot,start:i*5,end:i*5+(i===2?5:6)}]}))
   const changes=voiceEdits({voices,channels},'a',{target:{...patch,fb:5}})
-  assert.deepEqual(changes.map(c=>c.slot),['a','b','c'])
-  assert.equal(changes[1].target.fb,5)
-  assert.equal(changes[1].target.op[1].tl,undefined)
+  assert.deepEqual(changes.map(c=>c.slot),['a'])
+  assert.equal(changes[0].customPriority,'channel')
+  assert.equal(changes[0].target.fb,5)
+  assert.equal(voices.b.target.fb,7)
+  assert.equal(voices.c.target.fb,7)
   assert.equal(voiceEdits({voices,channels},'a',{target:{...patch,alg:1}}).length,1)
 })
 

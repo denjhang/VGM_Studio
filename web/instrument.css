@@ -223,6 +223,8 @@ dialog.ie-dialog{font-size:12px;--ie-line:#36414d}
 .fm-env path{vector-effect:non-scaling-stroke;stroke-width:1px}
 .fm-env svg,.fm-wave{width:100%;height:100%;display:block}.fm-wave{height:39px;background:#101419}
 .fm-patch{margin:4px 0 0;color:var(--ie-muted)}
+.fm-patch .fm-priority{margin-left:auto;display:flex;align-items:center;gap:5px;color:#edf0f5}
+.fm-patch .fm-priority select{width:45px;min-width:0;font:inherit}
 .ie-dialog .fm-group input:disabled{opacity:.78}
 @container(max-width:545px){
   .fm-param.vert{width:17px}.ie-dialog .fm-group input[type=number]{width:17px}
@@ -235,3 +237,12 @@ dialog.ie-dialog{font-size:12px;--ie-line:#36414d}
 .fm-total{grid-area:1/3;align-items:center}
 .fm-rates{grid-area:1/1}
 .fm-other{grid-area:1/2}
+.ie-dialog .ie-headrow:has(.ie-picker){flex-wrap:wrap}
+.ie-dialog .ie-picker{display:flex;align-items:center;gap:5px;flex:1 1 265px;min-width:0}
+.ie-dialog .ie-picker :is(select,.ie-name){flex:1 1 0;width:0;min-width:0;font:12px var(--mono)}
+.ie-dialog .ie-picker [hidden]{display:none}
+.ie-dialog .ie-picker [data-do=solo][aria-pressed=true]{color:#171910;background:#f4cb67;border-color:#ffe497}
+@container(max-width:700px){
+  .ie-dialog .ie-headrow:has(.ie-picker) .ie-chip{width:auto;flex:1 0 auto}
+  .ie-dialog .ie-picker{order:1;flex-basis:100%}
+}

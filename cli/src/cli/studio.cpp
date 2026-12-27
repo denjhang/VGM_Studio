@@ -1,5 +1,6 @@
 // Local Studio control bridge. No network, no changes to the source files.
 #include "StudioVoice.h"
+#include "StudioPlay.h"
 #include "Opm2Opll.h"
 #include "InstrumentLibrary.h"
 #include "PreviewVgm.h"
@@ -18,7 +19,6 @@ using namespace vgmstudio;
 namespace fs = std::filesystem;
 
 json Arrange(ConvertResult& result, const json& config);
-std::vector<int16_t> Audition(const FuiVoice& v, int midi);
 
 static std::vector<uint8_t> Bytes(const std::string& path) {
     std::ifstream file(fs::u8path(path), std::ios::binary);
@@ -56,6 +56,8 @@ static void Project(const std::string& src, const json& config, const fs::path& 
         for (auto& [slot, row] : config.at("voices").items()) {
             if (row.contains("source")) options.sourceOverrides[slot] = ReadVoice(row.at("source"), kFuiInsOpm);
             if (row.contains("target")) options.targetOverrides[slot] = ReadVoice(row.at("target"), kFuiInsOpll);
+            if (!row.value("holdArp", config.value("holdArp", true)))
+                options.legacyArpSlots.insert(slot);
         }
     }
     auto result = ConvertOpmToOpll(original, options);
@@ -67,6 +69,8 @@ static void Project(const std::string& src, const json& config, const fs::path& 
         json& item = view["voices"][slot];
         item["origin"] = row.origin;
         item["target"] = VoiceToJson(row.target);
+        const auto tags = ParseInstrumentTags(row.target.name);
+        if (tags.hasNote) item["fixedMidi"] = tags.noteMidi;
         if (row.source.type == kFuiInsOpm) {
             item["source"] = VoiceToJson(row.source);
             item["sourceKey"] = OpmTimbreKey(row.source);
@@ -117,6 +121,10 @@ int main(int argc, char** argv) {
             auto j = VoiceToJson(v);
             j["originalFuiBase64"] = Base64Encode(data.data(), data.size());
             SaveJson(fs::u8path(a[3]), j);
+        } else if (a.size() == 6 && a[1] == "audition-trace") {
+            int midi = std::stoi(a[4]), tickRate = std::stoi(a[5]);
+            Require(midi >= 0 && midi < 128 && tickRate > 0 && tickRate <= 1000, "invalid note or tick rate");
+            Write(fs::u8path(a[3]), AuditionTrace(ReadVoice(json::parse(Bytes(a[2]))), midi, tickRate));
         } else if (a.size() == 4 && a[1] == "stream") {
 #ifdef _WIN32
             _setmode(_fileno(stdout), _O_BINARY);

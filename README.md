@@ -2,17 +2,28 @@
 
 VGM Studio turns a chip register log into an editable music project. Open a YM2151 track, follow its notes in the piano roll, and compare the original with a YM2413 arrangement at the same point in the song.
 
-[Windows preview](https://github.com/denjhang/VGM_Studio/releases/latest) · [Zoom Up v37 VGM](https://github.com/denjhang/VGM_Studio/releases/download/v0.4.0/Zoom-Up-v37.vgm) · [Editable project](https://github.com/denjhang/VGM_Studio/releases/download/v0.4.0/Zoom-Up-v37.vgms.zip) · [YM2413 arranging guide](docs/YM2413-ARRANGING.md)
+[Windows x64](https://github.com/denjhang/VGM_Studio/releases/download/v0.5.0/VGM-Studio-v0.5.0-windows-x64.zip) | [Paradise v173 VGM](https://github.com/denjhang/VGM_Studio/releases/download/v0.5.0/Paradise-v173.vgm) | [Editable project](https://github.com/denjhang/VGM_Studio/releases/download/v0.5.0/Paradise-v173.vgms.zip) | [Noise listening kit](https://github.com/denjhang/VGM_Studio/releases/download/v0.5.0/YM2413-Noise.zip)
 
-![Zoom Up v37 with FM5, FM6 and FM7 in one piano roll, vibrato and stepped volume decay](docs/images/vgm-studio-zoom-up-v37.jpg)
+![Paradise v173 in VGM Studio with the White Noise SD volume macro on FM6](docs/images/vgm-studio-paradise-v173.jpg)
 
-**New in v0.4.0** — Press Space, open an instrument and audition a patch while the song plays. Apply the edit to hear the new voice at the current playhead. The previous audio continues while the replacement is prepared. The YM2413 worklet also follows tempo changes.
+## Play Paradise
 
-## Explore Zoom Up
+1. Install Python 3.11 or later on Windows x64. Extract the Windows ZIP to a writable folder, double-click **VGM Studio.cmd** and keep the console open.
+2. Press **Space** to play *Paradise* from *Spindizzy II* for the Sharp X68000. Press **A** for the YM2151 source or **B** for the YM2413 arrangement. The editor runs at [127.0.0.1:8732](http://127.0.0.1:8732/).
+3. Double-click **FM6**, choose **White Noise SD** and click **Solo** in the instrument editor. Compare **v154**, **v155** and **v173**. A short Oboe attack switches to Flute while the key stays down. The final volume sequence is `13 13 12 11 10 0` at 60 Hz. [Hear the experiments and see how the envelope affects the sound](experiments/ym2413-noise/README.md).
+4. On **FM4**, compare Pluck, Sustain and Chime. Each has its own custom FM settings. The lead takes priority over the echoes on FM7 and FM8 when they need the shared patch at the same time.
 
-Open **02 Zoom Up** in the Windows package and select **B · YM2413**. Click FM5 near 00:30 in the arrangement, then **Ctrl + click FM6 and FM7** in the track list. Follow the three colors through the octave, the lower fifth and the change to electric guitar. Click a note or a colored number above the roll to edit its channel. The other parts stay visible. Click a single track in the list to return to one channel.
+The Windows preview includes the 143 surviving versions of Paradise through **v173**. The portable project contains one editable snapshot. To restore it, click the song title, choose **Open VGM / Project**, select the intact `.vgms.zip` and choose **Restore snapshot**. This creates a local edit you can undo.
 
-The Windows preview includes **02 Zoom Up** with its version history. The working version is **v37**. Its arrangement and exported VGM match v32. [01 Arsys Logo is available in v0.1.0](https://github.com/denjhang/VGM_Studio/releases/tag/v0.1.0).
+Press Space and open **Edit instrument** while the song plays. The YM2413 worklet previews FM controls as you drag. Releasing a slider saves the gesture as one edit. Preset changes, valid macros and imported patches save automatically. Undo and Reset stay available in the editor. The original YM2151 recording remains the A/B reference.
+
+## Earlier examples
+
+![Zoom Up v37 with three channels in the piano roll](docs/images/vgm-studio-zoom-up-v37.jpg)
+
+Open **02 Zoom Up** in the [v0.4.0 Windows package](https://github.com/denjhang/VGM_Studio/releases/tag/v0.4.0) and select **B · YM2413**. Click FM5 near 00:30 in the arrangement, then **Ctrl + click FM6 and FM7** in the track list. Follow the three colors through the octave, the lower fifth and the change to electric guitar. Click a note or a colored number above the roll to edit its channel. The other parts stay visible. Click a single track in the list to return to one channel.
+
+Zoom Up ships with its history through **v37**. Its arrangement and exported VGM match v32. [01 Arsys Logo is available in v0.1.0](https://github.com/denjhang/VGM_Studio/releases/tag/v0.1.0).
 
 Compare **v30** and **v31** near 00:30 to hear how FM8 returns to echo duty on ordinary brass. The fifth returns only when the original YM2151 uses the Brass Fifth patch. At 01:16.59, select FM5 to see the sustained guitar's vibrato and slow fade together.
 
@@ -31,18 +42,6 @@ At 00:58, select FM6 and FM9 together. The short snare on FM6 triggers a second 
 
 **Mixing.** Instrument gain follows a patch slot across tracks. Track gain affects every slot played on that channel. Note volume stays editable separately. The compiler combines these values when writing YM2413 attenuation. The original YM2151 log stays intact.
 
-## Try the first track
-
-![VGM Studio showing Arsys Logo, the FM channel arrangement, piano roll, vibrato lane and YM2413 brass patch](docs/images/vgm-studio-arsys-logo.jpg)
-
-1. Install **Python 3.11 or later** on Windows x64. Make sure `python` or `py` is available in a terminal.
-2. Download the **Windows x64** ZIP from [Releases](https://github.com/denjhang/VGM_Studio/releases/latest), extract it to a writable folder and double-click **VGM Studio.cmd**. Keep the console open. The editor runs at [127.0.0.1:8732](http://127.0.0.1:8732/).
-3. Press **Space** to play *Arsys Logo* from *Spindizzy II* on the Sharp X68000. Press **A** for the original YM2151 or **B** for the YM2413 conversion. Use **M** and **S** on a track to mute or solo it.
-4. Double-click FM1. In the YM2413 panel, inspect **00 Custom**. The lead, echo and coda share a mellow brass patch. FM4 uses **07 Trumpet** for the octave layer.
-5. Select the long note near the end of FM1. Its vibrato appears as a wave in the roll and a pitch curve in **Pitch FX**. Drag the note and its expression moves with it.
-
-The Windows package opens the finished arrangement. To restore the separate example archive, click the song title, choose **Open VGM / Project**, select the intact `.vgms.zip` file and choose **Restore snapshot**. Restoring creates a local edit that you can undo. Version numbers belong to the local edit history.
-
 ## What you can edit
 
 | Workspace | Workflow |
@@ -54,9 +53,11 @@ The Windows package opens the finished arrangement. To restore the separate exam
 
 **Timing.** The original register stream uses a 44,100 Hz sample timeline. Tempo detection proposes a grid. Moving the grid leaves the source untouched. Quantization is an explicit edit. Vibrato, bends and slides are inferred from the register history and can require review.
 
-**Playback.** A reuses the original eight YM2151 channel streams across edits. **B · WASM** runs libvgm's YM2413 core and resampler in an AudioWorklet at 44.1 kHz. One chip drives nine independent mixer outputs. A worker prepares seek checkpoints and can reuse the unchanged prefix of an earlier version. During compatible version switches, the old target continues playing until the new target can join the same sample clock. First-time seeks late in a song may still wait for chip state.
+**Instrument selection.** In the Convert editor, the name menu lists the instruments used on the current channel in order of first use. Choose **Rename** to edit the name, then press Enter to save or Escape to cancel. **Solo** isolates just the selected instrument on that channel. It follows the selection and preserves the original channel mix when turned off or when the editor closes.
 
-**B · PCM** uses native libvgm streams for rhythm mode, audio archives and unsupported browsers or builds. Both playback paths use Web Audio gains for mute, solo and equal-tempo A/B comparisons. Exports use native libvgm.
+**Convert playback.** A (YM2151, eight stereo channels) and B (YM2413, nine melodic channels) run libvgm chip cores in WebAssembly AudioWorklets at 44.1 kHz. The server sends timed register writes. Workers prepare seek checkpoints, and both chips run on the same sample clock at equal tempos. Mute, solo and A/B switching change mixer gains without resetting the chips. Edits can replace the target while the source continues playing.
+
+The transport requires WebAssembly, Web Workers and AudioWorklet. A missing core or unsupported register stream produces an explicit error. Playback never switches to pre-rendered PCM. First-time seeks late in a song may wait for a checkpoint. Exports still use native libvgm.
 
 **Looping** is on by default. The intro plays once, then playback returns to the VGM loop point. Files without a valid loop point repeat from the beginning. Drag a range across the arrangement to repeat just that passage. Clear it to restore the song loop, or press **L** to toggle looping.
 
@@ -64,7 +65,9 @@ The Windows package opens the finished arrangement. To restore the separate exam
 
 **Event Editor** streams stereo preview blocks from a separate libvgm WebAssembly worker. The bundle registers all 49 libvgm device IDs, with 66 core entries including a shared ES5505/ES5506 adapter. Device registration and support for a particular VGM command stream are separate. Native rendering remains available as a fallback and for WAV export.
 
-**Instruments.** The FM editor follows Furnace's operator layout and envelope display. It reads and writes FUI files. The YM2413 has one writable patch shared by all nine melodic channels. Voices can use the same custom patch together or load different patches at different times. The compiler reports incompatible simultaneous writes with the sample position and channel numbers.
+**Instruments.** The FM editor follows Furnace's operator layout and envelope display. It reads and writes FUI files. Each instrument keeps its own FM parameters. The YM2413 can load one custom patch at a time across all nine melodic channels.
+
+**Custom patch priority.** Under **00 Custom**, set **FM Priority** from 1 (highest) to 9 (lowest). Moving a channel shifts the others and saves the order in the project. Hover over the control to see the full order. During overlaps, the highest-priority channel currently keyed on with preset 00 supplies the shared patch. When it releases or switches to ROM, the next active custom channel takes over. Pitch and channel volume stay independent. The same rule applies to live playback and VGM export.
 
 **Versions.** Use the numbered selector next to A/B to compare saved arrangements. A check mark identifies the working version. Older versions open read-only. Drag a panel divider to resize it or double-click to reset it.
 
@@ -78,7 +81,7 @@ The editable state is JSON. VGM Studio keeps the captured register stream separa
 | `project.json` | Inside the snapshot. Contains the `vgm-studio/project-1` schema identifier, source and mapping hashes, tempo, channel gains, optional per-slot instrument gains, voice overrides and note edits. |
 | `source.vgm`, `target.vgm` | Original input and playable output inside the snapshot. |
 | `basis.json` or `basis.fur` | Instrument mapping used for conversion. Restore checks the local mapping against the snapshot. |
-| `out/studio/<id>/edits.json.gz` | Compressed local working state and undo history. |
+| `out/studio/<id>/edits.sqlite3` | Local version history. One compressed JSON baseline followed by compressed changes. Legacy histories migrate on the next edit after a full replay check. |
 | `*.song.json.gz` | Rebuildable source analysis. It is separate from the editable project. |
 
 The release includes the JSON from the example as a separate download for scripts. The JSON alone does not contain the source audio commands. Use the ZIP for a complete project.
@@ -93,6 +96,8 @@ python web/control.py summary
 python web/control.py notes --channel 1
 python web/control.py voices --slot ch1ins1
 ```
+
+To set custom patch priority, send `{"op":"customPriority","channels":[4,7,8,1,2,3,5,6,9]}`. List each of the nine channels once, highest priority first.
 
 The selection reports the active `channel` and all visible `channels`. Use `{"op":"instrumentGain","slot":"ch5ins5","steps":2}` for one instrument. Both gain operations take absolute integer offsets from −15 to +15. Set an offset to zero to clear it.
 
@@ -131,7 +136,7 @@ bash cli/tools/build_wav2vgm.sh
 
 Build the Furnace host in PowerShell. Substitute your MinGW64 binary directory if needed. Keep it on PATH for source builds.
 
-The CLI build includes `live_trace`. To rebuild the bundled live YM2413 core, put Clang and wasm-ld on PATH and run `python web/build_live.py` against the same libvgm checkout. On MSYS2 the UCRT64 toolchain provides both tools. Run `node --test web/test_live.mjs web/test_audio.mjs` to check chip state, looping and transport handoffs.
+The CLI build includes `live_trace`. To rebuild the bundled live YM2151 and YM2413 cores, put Clang and wasm-ld on PATH and run `python web/build_live.py` against the same libvgm checkout. On MSYS2 the UCRT64 toolchain provides both tools. Run `node --test web/test_live.mjs web/test_audio.mjs` to check chip state, looping and transport handoffs.
 
 Rebuild the Event Editor player with `powershell -File web/build_libvgm.ps1 -MsysRoot D:\msys64` using MSYS2 UCRT64 Emscripten, CMake, Ninja and Node.js. The first build prepares the Emscripten zlib port and system libraries. Run `node --test web/test_libvgm.mjs` to check the compiled registry and stereo output.
 

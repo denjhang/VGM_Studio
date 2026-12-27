@@ -2,6 +2,14 @@
 
 This is the workflow used for *Zoom Up* from *Spindizzy II*. It records the decisions made during listening sessions and the checks that made them reproducible. Patch numbers, pitches and gains below belong to this arrangement. Treat them as starting points for the next song.
 
+## The approved Zoom Up reference
+
+**Use v37, which reproduces v32.** The project state and exported VGM match byte for byte. The final bass edit was reverted. For percussion use v20 as the listening reference and v25 as the routing reference. The later lead balance is local to specific phrases. Earlier v23 and v24 mixes are retained only for comparison.
+
+Before porting the next song, preserve the current working version and identify each source patch independently of the old target labels. Compare the original and target stems at the same timestamps. Check the pitched peak against the written note, the attack and release, and the relative loudness of the part in the mix. A group of delayed unison parts can be an echo. Keep the original offsets and check the loop tail before adding harmony.
+
+For the first pass, use existing FUI sequences and ROM presets. Leave the custom slot free. Preserve the source timing, including off-grid hits and arpeggiation. Record the version used as a base, intentional changes, uncertain classifications and audio checks in the project log.
+
 ## Start with the part each channel plays
 
 1. Keep the source VGM intact. Mark attacks, releases, held pitch changes, bends and vibrato. Keep continuous pitch movement attached to the note that produced it.
@@ -14,12 +22,12 @@ This is the workflow used for *Zoom Up* from *Spindizzy II*. It records the deci
 
 Keep the hit time and accent. Choose the target kit's pitch, patch order, attenuation envelope and gate together. An imported FM sweep can turn a noise transient into a whistle. Begin with a fixed note for hats. Add pitch steps only when the kit needs them for its texture. A controlled snare or kick envelope can still use pitch changes.
 
-| Listening correction | Decision in v24 | Check |
+| Listening correction | Decision retained in v37 | Check |
 | --- | --- | --- |
 | Snare wires sounded pitched | Keep the v20 Grass Maze SD2 body on FM4 and the short SD2-HF layer on FM9. | Compare the roll at 6.52–7.30 s against v21 and v22. Match the gate and noise tail. |
 | FM6 chirped before the chorus | Use the FM4 hat's 06 → 04 patch sequence at a fixed A6. The regular FM4 hat starts at A♯6. Retain the FM6 kick. | Solo FM6 at 56.2–61.75 s. Check one frequency setup per low hat and listen again with FM4. |
 | The second snare started with a five-octave drop | Reuse the short SD2 body at A3 on FM6. FM4 uses B3. Keep the SD2 pitch envelope and remove the previous 58-semitone jump. | Compare the paired hits near 57.7 s. End each gate after six 60 Hz ticks. |
-| The interlude lost the high snare layer | Route both snare sources to FM9. Replacing the body alone left FM6 without its linked attack in v23. | Check all 90 FM4 hits and all 40 FM6 hits for sample-aligned FM9 attacks. |
+| The interlude lost the high snare layer | Reserve FM9 for the high snare patch. Link both snare sources. Keep the v20 FM4 and FM9 balance, the FM6 accents and the kick. | Check all 90 FM4 hits and all 40 FM6 hits for sample-aligned FM9 attacks. Recheck the late hats after 01:35. |
 
 When a hit still sounds pitched, sweep nearby fixed notes while holding the patch sequence and gate constant. Compare transient level and the strength of any ringing tone. Then match the level in context. Do not transpose the whole drum channel just to fix one patch.
 
@@ -27,12 +35,20 @@ When a hit still sounds pitched, sweep nearby fixed notes while holding the patc
 
 Inspect the YM2151 carrier multipliers alongside a spectrum of a held note. Check whether the apparent interval follows the played pitch across several notes. A modulator ratio alone does not establish a harmony. In the Saw Brass patch, algorithm 5 and carrier multipliers 4, 4 and 2 suggested an octave layer. The listening test favored keeping both registers.
 
-| Part | FM5 | FM6 | FM7 | FM9 |
+| Part | FM5 | FM6 | FM7 | FM8 |
 | --- | --- | --- | --- | --- |
-| Ordinary brass | Lead | Quieter echo | Lead −12 semitones | Available between linked snare hits |
-| Fifth passage | Lead | Lead −5 semitones | Lead −12 semitones | Takes the fifth when FM6 plays drums |
+| Ordinary brass | Lead | Quieter echo | Lead −12 semitones | Original FM1 echo |
+| Four-part fifth passage | Lead | Lead −5 semitones | Lead −12 semitones | Lead +7 semitones |
+| Later fifth with FM6 occupied | Lead | Existing part | Lead −12 semitones | Lead −5 semitones |
 
-The fifth is seven semitones above the **lower** octave. Relative to the lead it is −12 + 7 = −5. Use plain ROM 07 Trumpet for these brass notes. Align the fifth's attacks and releases to the lead. Shorten a conflicting echo before sacrificing the fifth. In v24 FM6 plays 12 fifths, FM9 plays 74 and FM8 covers 14 when FM9 plays a snare. The same principle applies to guitar. Keep the melody clear and assign extra partials to a quieter double.
+The lower fifth is seven semitones above the **lower** octave. Relative to the lead it is −12 + 7 = −5. Use plain ROM 07 Trumpet without an added volume macro. Align fifth attacks to the original Brass Fifth patch. In v31 the 51 extra fifths on ordinary Saw Brass were removed. All 100 FM8 harmony attacks follow the source patch, including ten four-part voicings. FM8 may give up an echo to accommodate the interval. FM9 stays on snare duty. These track numbers apply to Zoom Up only.
+
+## Match articulation before raising the mix
+
+* Keep the main electric guitar distinct from the harmonic double. Balance its lead notes locally at 00:35, 00:43, 00:50 and 01:08–01:22. Preserve the brass and the drum blend.
+* At 01:16.59 the guitar decays while vibrato continues. Use note-level Volume FX for the long hold. FM5 goes 15 → 14 → 13, FM6 goes 10 → 9 → 8 → 7 and FM7 goes 11 → 10 → 9. Keep the original pitch changes and key edges.
+* For short muted guitar on FM1 and FM2, use 11 → 10 and a one-shot 60 Hz volume macro of 15, 14, 12, 10, 8, 6, 4, 2, 0. Preserve the separate FM2 mallet and the short 01:51 run on ROM 11 Harpsichord.
+* Compare the bass accents separately from held bass notes. Keep the approved Slap Bass Pop when changing Acid Bass. A brighter candidate can mask another part.
 
 Treat a layered drum as a pair of voices when planning the arrangement. A single FUI link on the high layer can miss an alternate drum source. The additional project operation `{"op":"fm9Layer","slot":"ch6ins8","midi":57,"volume":14,"ticks":6}` follows that imported slot through moves and deletions. The compiler rejects overlapping FM9 notes. Resolve the conflict in the arrangement, then compare the final register stream and full mix.
 
@@ -45,3 +61,10 @@ Treat a layered drum as a pair of voices when planning the arrangement. A single
 Keep these values separate in the project. For each sounding volume write, subtract the sum of the note edit, slot gain and track gain from attenuation, then clamp once to 0–15. Preserve the patch nibble and existing silence. Absolute offsets are chip steps. Their perceived effect depends on the patch and available headroom. Source VGM writes alone cannot uniquely recover the original fader settings.
 
 Compare adjacent ordinary and fifth phrases, then compare the grouped leads with the backing in the same time windows. Solo tracks to diagnose a problem and decide in the full mix. Check the rendered peak, note boundaries, register writes, loop and shared patch conflicts. Retain the previous numbered version for A/B comparison. The [project log](PROJECT-LOG.md) records the measured results.
+
+## What changed on Paradise
+
+* Compare the attack and tail separately. In the bright lead variant the second harmonic briefly dominates. Playing the entire note an octave higher loses the return to the fundamental. Give the transient its own patch sequence and check the sustained sound across pitches.
+* Group by operator settings and envelope behavior. A single shared OPLL patch can support multiple articulations through volume and program macros. Keep its eight register bytes identical across simultaneous echoes.
+* Check whether a noise-like sound actually uses the noise generator. On Paradise, FM6 alternates metallic hats, broadband noise and pitched fills. A dedicated snare layer would obscure the contrast. FM9 is available for other uses.
+* Check key-on edges in the output log. A fixed gate on a segmented pitch bend can retrigger the drum at each segment. Retain the source gate for pitched fills. Compare onset timestamps including any duplicates, then listen across the loop boundary.

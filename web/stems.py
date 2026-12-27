@@ -16,18 +16,19 @@ LOCKS = {mode: threading.Lock() for mode in ("source", "target")}
 def _events(path, stamp, engine, build):
     with tempfile.TemporaryDirectory(dir=p.CACHE) as tmp:
         output = p.Path(tmp)/"events.bin"
-        try:
-            p.run(engine, path.relative_to(p.ROOT), output.relative_to(p.ROOT))
-        except (ValueError, subprocess.TimeoutExpired):
-            return b""  # Other chips and rhythm mode retain the native path.
+        p.run(engine, path.relative_to(p.ROOT), output.relative_to(p.ROOT))
         return output.read_bytes()
 
 
-def live_trace(sid, h, version):
+def live_trace(sid, h, version, mode="target"):
+    p.check(mode in ("source", "target", "proposal"), "Bad chip selection")
     engine = p.BIN/"live_trace.exe"
-    if not engine.is_file():
-        return b""
-    path = p.version_file(sid, h, version)
+    p.check(engine.is_file(), "Build live_trace to enable real-time playback")
+    if mode == "proposal":
+        p.check("proposal" in h, "No pending proposal")
+        path = p.build(sid, h["proposal"]["state"]) / "target.vgm"
+    else:
+        path = p.SONGS[sid] if mode == "source" else p.version_file(sid, h, version)
     return _events(path, path.stat().st_mtime_ns, engine, engine.stat().st_mtime_ns)
 
 

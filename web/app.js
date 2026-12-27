@@ -1,8 +1,24 @@
 import {openInstrument,voiceEdits,instrumentName,instrumentFilename} from './instrument.js'
 import {rememberSong,restoreSong} from './session.js'
-import {Transport,listen,volume,silence,pressVoice} from './audio.js'
+import {Transport,listen,volume,silence,pressChip} from './audio.js'
 import {Roll,$,colors,pitch,name,stamp,clamp,slotAt,channelCount,mixMask,selectChannels} from './roll.js'
 import {arrangeDocks,composeDocks} from './dock.js'
+
+const logoPicker=$('#logo-picker')
+function selectLogo(key){
+ const buttons=[...logoPicker.querySelectorAll('[data-logo]')]
+ const selected=buttons.find(b=>b.dataset.logo===key)||buttons[0]
+ $('#brand-icon').src=selected.querySelector('img').src
+ for(const b of buttons)b.setAttribute('aria-pressed',String(b===selected))
+}
+try{selectLogo(localStorage.getItem('vgm-studio.logo'))}catch{selectLogo('b')}
+logoPicker.onclick=e=>{
+ const option=e.target.closest('[data-logo]')
+ if(!option)return
+ selectLogo(option.dataset.logo)
+ try{localStorage.setItem('vgm-studio.logo',option.dataset.logo)}catch{}
+ logoPicker.hidePopover()
+}
 
 const paths={
  tracks:'M3 5h7v3H3z M13 5h8M3 12h4m3-1h11v3H10z M3 17h12v3H3z M18 18h3',
@@ -50,7 +66,7 @@ const codec={
  onDecode:file=>request('decode',file),
  onEncode:async voice=>download(await request('encode',{voice},true),instrumentFilename(voice)),
  onAudition:(voice,midi=69,hz=60)=>{
-   return pressVoice(voice,midi,hz,signal=>request('audition',{voice,midi},true,signal),toast)
+   return pressChip(voice,midi,hz,signal=>request('audition-trace',{voice,midi,hz},true,signal),toast)
  }
 }
 let S={id:'01',ch:0,channels:[0],refBpm:120,selected:new Set(),busy:false},roll,t,composer
@@ -126,19 +142,19 @@ function controls(){
  $('#loop').title=(t.range?'Loop selection':t.loopPoint>0&&t.loopPoint<t.total?'Loop from '+stamp(t.loopPoint/sec):'Loop full song')+' (L)'
  $('#bpm').textContent=+(S.refBpm*sec).toFixed(2)
  $('#duration').textContent='/ '+stamp(t.total/sec)
- const w=S.view.warnings||[]
+ const w=(S.view.warnings||[]).filter(message=>!message.startsWith('YM2413 preset 00 is shared during overlaps.'))
  const version='v'+S.version+(S.comparison?' · Read-only · Current v'+S.workingVersion:' · Current')
  $('#version').disabled=S.busy
  status(t.requested&&!t.src?'Starting playback · '+stamp(t.offset/sec):S.busy&&!t.switching?'Loading project…':t.src?'Playing · '+(t.mode==='target'?'YM2413 · '+version:'YM2151'):version+' '+(w.length&&!S.archive?String(w[0]).slice(0,64):S.label))
 }
 t=new Transport(controls,toast)
-t.url=mode=>'/api/'+api('stems','&mode='+mode)
-t.liveUrl=()=>S.archive?null:'/api/'+api('live')
-t.onPreview=live=>{
+t.url=mode=>mode==='source'?'/api/live?id='+S.id+'&mode=source':'/api/'+api('live','&mode=target')
+t.onPreview=(live,error)=>{
  const el=$('#previewEngine')
- el.classList.toggle('live',live)
- el.textContent=live?'B · WASM':'B · PCM'
- el.title=live?'YM2413 · libvgm real-time synthesis in AudioWorklet':'YM2413 · Native libvgm audio stream'
+ el.classList.toggle('live',!!live)
+ el.textContent=error?'WASM error':live?'A+B \u00b7 WASM':'WASM \u2026'
+ el.title=error?.message||'YM2151 + YM2413 \u00b7 Real-time libvgm synthesis in AudioWorklet'
+ if(error)console.error('Real-time playback',error)
 }
 t.neighborUrl=()=>{
  const v=S.comparison?S.workingVersion:S.versions.find(v=>v.number<S.version)?.number
@@ -187,6 +203,7 @@ function drawTracks(){
    if(!r)return
    const i=+r.dataset.ch
    if(e.target.dataset.mix){
+     clearInstrumentSolo()
      if(e.target.dataset.mix==='M')S.mute^=1<<i
      else S.solo^=1<<i
      mix()
@@ -325,7 +342,7 @@ async function choosePreset(slot,opllPreset){
  try{
    while(presetsPending.size&&S.id===song&&!S.comparison){
      const edits=Array.from(presetsPending,([slot,opllPreset])=>({
-       op:'voice',slot,target:{opllPreset,macros:{3:{val:[]}}}
+       op:'voice',slot,customPriority:opllPreset===0?'channel':undefined,target:{opllPreset,macros:{3:{val:[]}}}
      }))
      presetsPending.clear()
      await commit(edits,'Switch preset and disable WAVE macro')
@@ -335,11 +352,17 @@ async function choosePreset(slot,opllPreset){
    presetsPending.clear()
  }
 }
-function followVoice(){
+async function followVoice(){
  const panel=editor()
- if(!panel||panel.dataset.slot===S.slot||panel.isDirty())return
- panel.close()
- if(env())editInstrument()
+ if(!panel||panel.dataset.slot===S.slot&&+panel.dataset.channel===S.ch)return
+ const settings=panel.settings()
+ if(!await panel.finish())return
+ if(env())editInstrument(settings)
+}
+function clearInstrumentSolo(){
+ if(!t.instrumentSolo)return
+ t.soloInstrument(null)
+ editor()?.querySelector('[data-do=solo]')?.setAttribute('aria-pressed','false')
 }
 function switchChip(mode){
  if(!S.view||S.busy)return
@@ -360,13 +383,40 @@ function switchChip(mode){
  drawTracks();inspect();roll.paint()
  editor()?.selectChip(mode)
 }
-function editInstrument(){
+async function editInstrument(settings={}){
  if(!env()||S.archive)return
- const slot=S.slot,song=S.id,rev=S.revision
- openInstrument({...codec,slot,...env(),initialSide:t.mode,onSide:switchChip,readOnly:S.comparison,tickRate:S.view.tickRate,onApply:async change=>{
+ const previous=editor()
+ if(previous&&previous.dataset.slot===S.slot)return
+ if(previous&&!await previous.finish())return
+ const slot=S.slot,song=S.id,ch=S.ch
+ let rev=S.revision
+ if(t.instrumentSolo)t.soloInstrument(S.view,ch,slot)
+ openInstrument({...codec,slot,...env(),initialSide:t.mode,onSide:switchChip,readOnly:S.comparison,tickRate:S.view.tickRate,
+ settings,channel:ch,customPriority:S.view.customPriority??[1,2,3,4,5,6,7,8,9],
+ getFixedMidi:()=>S.view.voices[slot]?.fixedMidi,
+ choices:side=>[...new Set([...S.view.channels[ch].notes.map(n=>n.slot),slot])]
+   .filter(k=>S.view.voices[k]?.[side]).map(k=>({slot:k,label:label(k,side)})),
+ onSelect:async(next,settings)=>{
+   const panel=editor()
+   if(!panel||!await panel.finish())return
+   if(song!==S.id||ch!==S.ch||!S.view.voices[next])return
+   S.slot=next;S.selected.clear()
+   inspect();roll.paintPiano()
+   await editInstrument(settings)
+ },
+ isSolo:()=>!!t.instrumentSolo,
+ onSolo:()=>t.soloInstrument(S.view,ch,t.instrumentSolo?null:slot),
+ onClose:()=>{if(!editor())clearInstrumentSolo()},
+ onPreview:voice=>{
+   if(S.id===song&&!S.comparison)t.previewVoice(S.view,slot,voice)
+ },onApply:async change=>{
    if(S.id!==song||S.revision!==rev)throw Error('The project changed. Reopen the instrument to avoid overwriting edits.')
    const edits=voiceEdits(S.view,slot,change)
-   await commit(edits,'Edit '+(instrumentName((change.target||change.source).name)||'instrument'),false,true)
+   const name=instrumentName((change.target||change.source)?.name||'')||'instrument'
+   if(edits.every(e=>e.op==='rename'))await renameInstruments(edits,name)
+   else await commit(edits,change.customPriority?'Preset 00 priority · '+change.customPriority.map(n=>'FM'+n).join(' > '):'Edit '+name,'commit',true)
+   t.confirmVoice(slot,change.target)
+   rev=S.revision
  }})
 }
 function audition(midi){
@@ -400,6 +450,30 @@ function readGrid(){
  $('#tempoMode').textContent=custom?'Manual':!timing.estimated?'Default':timing.confidence<.5?'Unconfirmed':'Auto'
  $('#tempo').title=`Reference ${+S.refBpm.toFixed(2)} BPM · Grid offset ${S.origin} samples · Adjust grid and playback tempo`
 }
+function updateVersions(){
+ const picker=$('#version')
+ picker.innerHTML=S.versions.map(v=>`<option value="${v.number}" title="${esc(v.label)}">v${v.number}${v.number===S.workingVersion?' ✓':''}</option>`).join('')
+ picker.value=String(S.version)
+ picker.classList.toggle('compare',S.comparison)
+ picker.title='v'+S.version+' · '+S.label+' ✓ Current version v'+S.workingVersion
+ $('#undo').disabled=!S.undo
+ $('#redo').disabled=!S.redo
+ $('#ai').classList.toggle('hot',!!S.proposal)
+}
+async function renameInstruments(ops,name){
+ // A rename has no register writes. Keep the running chips, seek index,
+ // selection and preview exactly where they are.
+ const id=S.id
+ const data=await request(api('action'),{revision:S.revision,version:S.version,ops,label:'Rename '+name})
+ if(id!==S.id)return
+ Object.assign(S,data)
+ for(const {slot,side,name} of ops){
+   const row=S.view.voices[slot]
+   row[side]={...row[side],name}
+ }
+ updateVersions()
+ drawTracks();inspect();controls()
+}
 async function load(id,reset=true,version=null){
  const serial=S.serial=(S.serial||0)+1
  S.busy=true
@@ -414,25 +488,25 @@ async function load(id,reset=true,version=null){
      $('#snap').value='auto'
    }
    Object.assign(S,data)
+   t.view=S.view
+   if(version!==null)t.voiceDraft=null
    if(version!==null)t.mode='target'
    const time=S.timing.timeBase
    t.total=time.totalSamples
    t.loopPoint=Math.max(0,time.loopSample)
    t.ratio=S.tempo
    t.sourceKey=id
+   t.audioKey=S.archive?null:S.uid
    t.setMask(mixMask(t.mode,S.mute,S.solo))
    t.prepare()
    readGrid()
    if(reset||!env())S.slot=mainSlot(S.ch)
+   if(t.instrumentSolo)t.soloInstrument(S.view,S.ch,S.slot)
    if(reset)roll.fit()
    $('#title').textContent=S.name.slice(3)
    $('#songId').textContent=id.startsWith('u')?'＋':id
    $('#album').textContent=id.startsWith('u')?'Local import · OPM':S.album+'  /  X68000'
-   const picker=$('#version')
-   picker.innerHTML=S.versions.map(v=>`<option value="${v.number}" title="${esc(v.label)}">v${v.number}${v.number===S.workingVersion?' ✓':''}</option>`).join('')
-   picker.value=String(S.version)
-   picker.classList.toggle('compare',S.comparison)
-   picker.title='v'+S.version+' · '+S.label+' ✓ Current version v'+S.workingVersion
+   updateVersions()
    $('#quant').disabled=$('#drawTool').disabled=S.comparison
    if(S.comparison)$('#selectTool').click()
    const ns=S.view.channels.slice(0,8).flatMap(c=>c.notes)
@@ -440,9 +514,6 @@ async function load(id,reset=true,version=null){
    $('#noteCount').textContent=ns.length.toLocaleString('en-US')+' notes'+(vib?' · '+vib+' vibratos':'')
    $('#noteCount').title=S.timing.evidence.noteBlocks+' source blocks · '+S.timing.keyOns+' original attacks · Linked channels excluded'
    $('#stats').textContent='JSON.GZ '+(S.compressedBytes/1024).toFixed(1)+' KB'
-   $('#undo').disabled=!S.undo
-   $('#redo').disabled=!S.redo
-   $('#ai').classList.toggle('hot',!!S.proposal)
    drawTracks();inspect();roll.paint()
    rememberSong(S)
  }finally{if(serial===S.serial){S.busy=false;controls()}}
@@ -450,7 +521,7 @@ async function load(id,reset=true,version=null){
 $('#version').onchange=async e=>{
  const id=S.id,version=+e.target.value
  if(S.busy||version===S.version)return
- if(editor()&&!editor().dismiss()){e.target.value=S.version;return}
+ if(editor()&&!await editor().finish()){e.target.value=S.version;return}
  const pending=t.beginSwitch()
  silence()
  let loaded=false
@@ -470,7 +541,7 @@ $('#version').onchange=async e=>{
  }
 }
 async function commit(ops,label,mode='commit',propagate=false){
- if(!propagate&&editor()&&!editor().dismiss()){roll.paint();return}
+ if(!propagate&&editor()&&!await editor().finish()){roll.paint();return}
  if(S.comparison){
    const error=Error('Read-only comparison. Select v'+S.workingVersion+' to edit')
    if(propagate)throw error
@@ -480,7 +551,7 @@ async function commit(ops,label,mode='commit',propagate=false){
    if(propagate)throw Error('Project is still loading')
    return toast('Previous operation in progress. Try again shortly.')
  }
- const song=S.id,pending=t.beginSwitch()
+ const song=S.id,uid=S.uid,pending=t.beginSwitch()
  let loaded=false
  S.busy=true;controls()
  try{
@@ -498,7 +569,7 @@ async function commit(ops,label,mode='commit',propagate=false){
    if(propagate)throw e
    toast(e)
  }finally{
-   t.finishSwitch(pending,loaded)
+   t.finishSwitch(pending,loaded&&S.uid!==uid)
  }
 }
 function dialog(title,content){
@@ -507,20 +578,61 @@ function dialog(title,content){
  if(!$('#popup').open)$('#popup').showModal()
 }
 function close(){$('#popup').close()}
-$('#songs').onclick=async()=>{
- if(editor()&&!editor().dismiss())return
- const songs=await request('songs')
- dialog('Local library · '+songs.length+' songs',`<div class="row"><input style="flex:1" id="filter" placeholder="Search by title or number"><button class="primary" id="openVgm">${icon('folder')} Open VGM / Project</button></div><div class="list" id="choices"></div>`)
- function filter(){
-   const q=$('#filter').value.toLowerCase()
-   $('#choices').innerHTML=songs.filter(x=>x.name.toLowerCase().includes(q)).map(x=>`<button class="${x.id===S.id?'active':''}" data-id="${x.id}"><span class="mono">${x.id.startsWith('u')?'＋':x.id}</span> ${esc(x.name.slice(3))}<small>${x.reference?'Hand-tuned '+x.reference:x.candidate?'Candidate':x.saved?'Edited':'Local import'}</small></button>`).join('')
- }
- filter();$('#filter').oninput=filter;$('#filter').focus()
- $('#choices').onclick=e=>{
-   const b=e.target.closest('[data-id]')
-   if(b){close();if(b.dataset.id!==S.id)load(b.dataset.id).catch(toast)}
- }
- $('#openVgm').onclick=()=>{
+const songPicker=$('#songPicker'),search=$('#filter'),choices=$('#choices')
+let songList=[],libraryRequest=0
+function positionLibrary(){
+ const rect=$('#songs').getBoundingClientRect()
+ songPicker.style.left=rect.left+'px'
+ songPicker.style.top=rect.bottom+4+'px'
+}
+function filterSongs(){
+ const q=search.value.trim().toLowerCase()
+ choices.innerHTML=songList.filter(x=>x.name.toLowerCase().includes(q)).map(x=>{
+   const current=x.id===S.id
+   const detail=current?'✓':x.reference?'Hand-tuned '+x.reference:x.saved?'Edited':x.candidate?'Candidate':''
+   return `<button class="${current?'active':''}" aria-current="${current}" data-id="${esc(x.id)}"><span class="mono">${x.id.startsWith('u')?'＋':esc(x.id)}</span><span class="song-name">${esc(x.name.slice(3))}</span><small>${esc(detail)}</small></button>`
+ }).join('')||'<p class="muted">No matching songs</p>'
+ choices.scrollTop=0
+ if(!q)choices.querySelector('.active')?.scrollIntoView({block:'nearest'})
+}
+songPicker.onbeforetoggle=e=>{
+ if(e.newState==='open')positionLibrary()
+}
+window.addEventListener('resize',()=>{if(songPicker.matches(':popover-open'))positionLibrary()})
+songPicker.ontoggle=async e=>{
+ const serial=++libraryRequest
+ if(e.newState!=='open')return
+ search.value=''
+ search.focus()
+ if(songList.length)filterSongs()
+ try{
+   const songs=await request('songs')
+   if(serial!==libraryRequest)return
+   songList=songs
+   filterSongs()
+ }catch(error){toast(error)}
+}
+search.oninput=filterSongs
+songPicker.onkeydown=e=>{
+ e.stopPropagation()
+ if(e.key==='Escape'){e.preventDefault();songPicker.hidePopover();$('#songs').focus();return}
+ const row=e.target.closest('[data-id]')
+ if(e.key==='Enter'&&e.target===search){e.preventDefault();choices.querySelector('button')?.click()}
+ if(!['ArrowUp','ArrowDown'].includes(e.key))return
+ e.preventDefault()
+ if(row)(e.key==='ArrowDown'?row.nextElementSibling:row.previousElementSibling)?.focus()
+ else (e.key==='ArrowDown'?choices.querySelector('button'):choices.querySelector('button:last-child'))?.focus()
+}
+choices.onclick=async e=>{
+ const b=e.target.closest('[data-id]')
+ if(!b)return
+ if(b.dataset.id!==S.id&&editor()&&!await editor().finish())return
+ songPicker.hidePopover()
+ if(b.dataset.id!==S.id)load(b.dataset.id).catch(toast)
+}
+$('#openVgm').onclick=async()=>{
+   if(editor()&&!await editor().finish())return
+   songPicker.hidePopover()
    const picker=document.createElement('input')
    picker.type='file';picker.accept='.vgm,.vgz,.vgmlog.gz,.zip'
    picker.onchange=async()=>{
@@ -539,7 +651,6 @@ $('#songs').onclick=async()=>{
      $('#importOPM').onclick=open;$('#importLog').onclick=logs
    }
    picker.click()
- }
 }
 $('#tempo').onclick=()=>{
  if(!S.view)return
@@ -604,7 +715,10 @@ $('#ai').onclick=()=>{
    close();toast('Copied')
  }
  if(S.proposal){
-   $('#hear').onclick=async()=>{t.pause();close();await listen(await request(api('audio','&mode=proposal'),null,true))}
+   $('#hear').onclick=()=>{
+     t.pause();close()
+     pressChip(null,0,60,signal=>request(api('live','&mode=proposal'),null,true,signal),toast)
+   }
    for(const m of ['accept','reject'])$('#'+m).onclick=()=>{silence();close();commit([],m,m)}
  }
 }
@@ -622,7 +736,7 @@ $('#stop').onclick=()=>{t.pause();silence();t.offset=0;roll.follow()}
 $('#home').onclick=()=>{t.set({offset:0});roll.follow()}
 $('#loop').onclick=()=>t.set({loop:!t.loop})
 $('#clearRange').onclick=()=>{t.set({loop:true,range:null});roll.paint()}
-$('#clearMix').onclick=()=>{S.solo=S.mute=0;mix()}
+$('#clearMix').onclick=()=>{clearInstrumentSolo();S.solo=S.mute=0;mix()}
 $('#vol').oninput=volume
 $('#undo').onclick=()=>commit([],null,'undo')
 $('#redo').onclick=()=>commit([],null,'redo')
@@ -690,6 +804,7 @@ $('#tools').onclick=async()=>{
  try{await (await import('./toolbox.js')).openTools({toast})}catch(e){toast(e)}
 }
 document.addEventListener('keydown',e=>{
+ if(logoPicker.matches(':popover-open')||e.target.closest('.brand,#songs')&&e.key===' ')return
  if($('#studio').hidden||document.querySelector('dialog[open]:not(.ie-dialog)')||/INPUT|TEXTAREA|SELECT/.test(e.target.tagName))return
  const k=e.key.toLowerCase(),selector=e.ctrlKey?({z:'#undo',y:'#redo'})[k]:({' ':'#play',home:'#home',l:'#loop',a:'[data-mode=source]',b:'[data-mode=target]',delete:'#del',arrowup:'#raise',arrowdown:'#lower'})[k]
  if(selector){e.preventDefault();$(selector)?.click()}

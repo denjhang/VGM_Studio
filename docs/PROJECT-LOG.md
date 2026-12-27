@@ -231,3 +231,27 @@ The main editor stores only the song ID and optional comparison version in local
 In v31, restore the v26 FM8 part inside v30. Remove the 51 lower fifths that v27 added to ordinary Saw Brass. Restore 66 displaced echoes and four shortened echoes. All 100 remaining FM8 fifths start exactly on the original FM5 Brass Fifth attacks. Comparing v30 and v31 through logtrace shows changes only in YM2413 registers 17, 27 and 37 (hex).
 
 In v32, use the FM1 Muted Electric Guitar patch on both FM1 and the FM2 guitar slot. Keep the 11 to 10 patch sequence and add a one-shot volume macro with levels 15, 14, 12, 10, 8, 6, 4, 2, 0 at 60 Hz. Preserve the intro mallet, bells, Harpsichord runs, FM8 echoes, melody and drum balance. Only registers 30 and 31 (hex) differ from v31.
+
+### Zoom Up v37 and the next conversion
+
+The last bass experiment was reverted. The v37 project state and exported VGM match v32. Use the [arranging notes](YM2413-ARRANGING.md) for the approved drum balance, brass voicings, local guitar levels and muted envelopes. Distinguish a recognizable source role from a similar target patch name before reusing any of those decisions.
+
+### Paradise v3 and v4
+
+The source has eight distinct FM timbres across 16 slots. The English names describe inferred roles. No exact YM2151 patch match was found in the saved library. Preserve v1 and v2, retain the original clock and avoid global quantization.
+
+* **v3** uses ROM patches and saved FUI sequences. FM1–3 play staggered chord plucks on 02. FM4 uses 02 and 14 with delayed copies on FM7 and FM8. FM5 adapts Light Square Pad (10 → 05) with a lower register and a short volume envelope.
+* **FM6** has 72 metallic hats (11 → 04), 116 broadband bursts (05 → 04 from Noise - Clarinet Attack) and six descending tom hits (14). The original YM2151 writes zero to register 0x0F at startup and never enables hardware noise. Strong feedback and high operator ratios produce the noise-like texture. Keep separate fixed pitches for hats and bursts, and preserve the bends on the two fills at 00:09.37 and 00:29.04. Forcing a six-tick gate on the fills created 48 extra key-on edges. Using the source gates removed them. FM9 stays idle.
+* **v4** changes only FM4, FM7 and FM8 plus the shared patch registers. The original algorithm 2 voices have feedback 6 and a 1× carrier. Their modulation and decay rates vary. The custom patch uses a 3× modulator, 1× carrier and feedback 6. Its bytes in register order are `03 01 1C 06 F7 E3 66 66`. Pluck has a faster software decay, Sustain uses the carrier envelope and Chime starts on ROM 06 for three ticks before returning to 00. Each exported Custom FUI stores one articulation. The two echoes retain their source offsets of about 230 and 333 ms.
+
+The native render measured FM6 at −33.6 dBFS RMS against −33.4 for the source. Sampled noise bursts averaged about 9.15 kHz in spectral centroid against 9.49 kHz. The bright lead attack remains a little brighter than the source. The v4 stereo render averaged to mono measured −18.3 dBFS RMS and peaked at 0.61 of full scale. These are engineering checks. Listening approval is pending.
+
+Both exports preserve all 994 source key-on timestamps by channel, 1,314,237 samples and the loop at sample 13,691. Neither enables rhythm mode. Other channel register streams match between v3 and v4. The song selector now opens a searchable dropdown beneath the current title. A new project link can also create FM9 from a previously unedited imported slot.
+
+### Paradise v173 and Studio v0.5.0
+
+The release includes the 143 available Paradise edits, with gaps in numbering from earlier undo branches and history limits. The current arrangement uses FM4 for the lead and FM7 and FM8 for echoes. The three custom articulations have independent parameters. Priority affects the chip's shared registers only during overlap.
+
+On FM6, v154 preserves the original SD for comparison. In v155 the new SD uses 06 followed by 04 with no retrigger, fixed G3 and ARP 0, 58, 59. The final v173 envelope is 13, 13, 12, 11, 10, 0. Preserve this hand-tuned envelope when reusing the release instrument. The [noise study](../experiments/ym2413-noise/README.md) includes the dry candidates, a fast VGM-only experiment and a modulator envelope isolation test.
+
+Both sides of Convert now use live chip synthesis. Renames preserve the current stream. The history database stores a compressed baseline and subsequent differences, with a complete replay check before replacing old saves.

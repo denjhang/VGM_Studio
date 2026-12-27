@@ -144,13 +144,15 @@ export async function init({request,toast,dialog,close,icon,codec,esc,download,l
    $('#cins').onclick=async()=>{
      try{
        const target=v||await call('default',{system:c.id,channel:c.j})
-       const index=chosen,revision=rev
+       const index=chosen,project=p
+       let previous=p.voices[index]
        openInstrument({...codec,slot:c.short,standalone:true,target,onAudition:(voice,midi,hz)=>{
          return pressVoice(voice,midi,hz,signal=>request('compose/audition',
            {voice,midi,system:c.id,channel:c.j},true,signal),toast,/YM2413|OPLL/i.test(byId(c.id).name))
        },onApply:async ({target})=>{
-         if(rev!==revision||ctx().id!==c.id||chosen!==index)throw Error('Return to the original channel and reopen the instrument')
-         if(target)modify(()=>p.voices[index]=target)
+         if(p!==project||p.voices[index]!==previous||channels()[index]?.id!==c.id)
+           throw Error('Composition changed. Reopen the instrument.')
+         if(target)modify(()=>{previous=p.voices[index]=structuredClone(target)})
        }})
      }catch(e){toast(e)}
    }

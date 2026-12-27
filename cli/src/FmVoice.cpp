@@ -539,7 +539,7 @@ OpcNote FreqToOpmNote(double freq, double clockRatio) {
 // OPLL 的 fnum/block。
 //   fnum = floor((freq << 19) / (clock / 72))     ← op/opl 通用式
 //   while (fnum > 511) { fnum >>= 1; blk++; }     ← ★ OPLL 只有 9 位 fnum
-//   if (blk > 7) blk = 7;
+//   Saturate at block 7, F-number 511 before quantizing.
 //
 // ★ 这里原来写的是 `> 1023`（OPL 的 10 位 fnum）。对 OPLL 是错的：
 //   寄存器 0x20 只放 fnum 的 bit8，所以 fnum 只能是 0..511。
@@ -550,17 +550,14 @@ OpcNote FreqToOpmNote(double freq, double clockRatio) {
 OpllFnum FreqToOpllFnum(double freq, uint32_t clock) {
     OpllFnum out;
     if (freq <= 0.0 || clock == 0) return out;
-    double f = std::floor((freq * 524288.0) / (static_cast<double>(clock) / 72.0));  // <<19
-    if (f < 0.0) f = 0.0;
-    int fnum = static_cast<int>(f);
+    // Bit 8 of F-number is valid even in block 7. Dropping it on
+    // overflow turns an upward arpeggio into a near-octave pitch drop.
+    const double steps = freq * 524288.0 / (static_cast<double>(clock) / 72.0);
+    int fnum = static_cast<int>(std::min(511.0 * 128.0, steps));
     int blk = 0;
     while (fnum > 511) {
         fnum >>= 1;
         blk++;
-    }
-    if (blk > 7) {
-        blk = 7;
-        if (fnum > 255) fnum = 255;  // blk=7 + fnum 上限，避免 (blk<<1)|bit8 溢出
     }
     out.fnumLow = static_cast<uint8_t>(fnum & 0xFF);
     out.fnumHigh = static_cast<uint8_t>(((blk & 7) << 1) | ((fnum >> 8) & 1));

@@ -19,6 +19,73 @@ class ProjectTests(unittest.TestCase):
         self.enterContext(patch.dict(p.SONGS))
         self.enterContext(patch.dict(p.LOCK))
 
+    def test_incremental_history_and_label_only_saves(self):
+        import sqlite3
+        import edit_history
+        from contextlib import closing
+        sid = "01"
+        first = p.history(sid)
+        p.save_gz(p.history_file(sid), first)
+        p.migrate_history(sid)
+        p.number_versions(sid, first)
+        self.assertEqual(p.history(sid), first)
+        before = p.snapshot(sid, first)
+        slot = "ch1ins1"
+        rename = dict(op="rename", slot=slot, side="target", name="Brass")
+        with patch.object(p, "cli", side_effect=AssertionError("rename must not compile")):
+            p.action(sid, dict(revision=0, ops=[rename]))
+            persisted = p.history(sid)
+            after = p.snapshot(sid, persisted)
+            self.assertEqual(before["uid"], after["uid"])
+            self.assertEqual(after["view"]["voices"][slot]["target"]["name"], "Brass")
+            self.assertEqual(p.snapshot(sid, persisted, 1)["view"], before["view"])
+        with closing(sqlite3.connect(p.history_file(sid))) as db:
+            rows = [edit_history.decode(r[0]) for r in db.execute("SELECT payload FROM edits ORDER BY version")]
+        self.assertIn("state", rows[0])
+        self.assertNotIn("state", rows[1])
+        self.assertEqual(rows[1]["delta"], [[["names"], {slot: {"target": "Brass"}}]])
+        archive = p.bundle(sid, persisted)
+        p.action(sid, dict(revision=1, mode="undo"))
+        self.assertEqual(p.current(p.history(sid)), p.initial())
+        p.action(sid, dict(revision=2, mode="redo"))
+        self.assertEqual(p.current(p.history(sid)), p.current(persisted))
+        p.import_music(archive, "Renamed", True)
+        self.assertEqual(p.current(p.history(sid)), p.current(persisted))
+
+    def test_note_list_growth_and_shrink_are_incremental(self):
+        import edit_history
+        old = {"added": [{"id": i} for i in range(50)]}
+        new = {"added": old["added"] + [{"id": 50}, {"id": 51}]}
+        for a, b in ((old, new), (new, old)):
+            delta = list(edit_history.changes(a, b))
+            self.assertEqual(len(delta), 2)
+            self.assertTrue(all(len(row[0]) == 2 for row in delta))
+            self.assertEqual(edit_history.restore(a, delta), b)
+        self.assertEqual(len(old["added"]), 50)
+        self.assertEqual(len(new["added"]), 52)
+
+    def test_delta_replay_preserves_proposal_and_long_histories(self):
+        sid = "01"
+        h = p.history(sid)
+        p.number_versions(sid, h)
+        for i in range(70):
+            s = p.initial()
+            s["channelGain"][i%9] = i%15
+            if i%2:
+                s["instrumentGain"] = {"ch1ins1": 1}
+            p.append_version(sid, h, dict(label=str(i),state=s))
+        h["cursor"] -= 2
+        h["proposal"] = dict(label="Preview", state=p.initial())
+        p.save_gz(p.history_file(sid), h)
+        p.migrate_history(sid)
+        self.assertEqual(p.history(sid), h)
+        self.assertEqual(len(h["items"]), 71)
+        p.action(sid, dict(revision=0, mode="accept"))
+        saved = p.history(sid)
+        self.assertEqual(saved, p.read_history(sid))
+        self.assertEqual(saved["items"][-1]["version"], 72)
+        self.assertEqual(p.current(saved), p.initial())
+
     def test_edit_from_older_version_leaves_later_versions_available(self):
         p.action("01", {"revision":0,"ops":[dict(op="gain",channel=1,steps=3)]})
         p.action("01", {"revision":1,"baseVersion":1,"ops":[dict(op="gain",channel=2,steps=2)]})
@@ -84,8 +151,8 @@ class ProjectTests(unittest.TestCase):
             self.assertFalse(pair["target"]["macros"][3]["val"])
 
     @staticmethod
-    def register_writes(state):
-        data = (p.build("01", state) / "target.vgm").read_bytes()
+    def register_writes(state, sid="01"):
+        data = (p.build(sid, state) / "target.vgm").read_bytes()
         at, i = 0, 52 + int.from_bytes(data[52:56], "little")
         while data[i] != 0x66:
             cmd = data[i]
@@ -163,6 +230,25 @@ class ProjectTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             p.apply(sid, state, [dict(layer,ticks=0)])
 
+    def test_first_fm9_patch_can_follow_an_imported_percussion_slot(self):
+        state = p.initial()
+        before = p.view_for(p.build("03", state))
+        self.assertNotIn("ch9ins1", before["voices"])
+        def attach(name):
+            return p.apply("03", state, [dict(op="voice", slot="ch9ins1",
+                target=dict(name=name, opllPreset=14))])
+        for name in ("No link", "Invalid-link:ch6ins99", "Recursive-link:ch9ins1"):
+            with self.assertRaises(ValueError):
+                attach(name)
+        linked = attach("Snare High-link:ch6ins2-vol:12-note:B3-noteoff:6")
+        after = p.view_for(p.build("03", linked))
+        hits = after["channels"][8]["notes"]
+        body = [n for n in before["channels"][5]["notes"] if n["slot"] == "ch6ins2"]
+        self.assertTrue(body)
+        self.assertEqual([n["start"] for n in hits], [n["start"] for n in body])
+        self.assertTrue(all(n["link"].startswith("6:") for n in hits))
+        self.assertNotIn("ch9ins1", state["voices"])
+
     def test_shared_custom_patch_and_conflict(self):
         import arsys
         s = p.apply("01", p.initial(), arsys.operations())
@@ -175,6 +261,44 @@ class ProjectTests(unittest.TestCase):
         s["voices"]["ch2ins1"]["target"]["fb"] = 3
         with self.assertRaisesRegex(ValueError, "preset 00 conflict.*FM1 and FM2"):
             p.build("01", s)
+
+    def test_independent_tl_uses_active_channel_priority_only_during_overlap(self):
+        import arsys
+        from itertools import groupby
+        s = p.apply("01", p.initial(), arsys.operations())
+        s = p.apply("01", s, arsys.custom_brass())
+        def change(ch, tl):
+            return dict(op="voice", slot=f"ch{ch}ins1", customPriority="channel",
+                        target={"op": {"0": {"tl": tl}}})
+        s = p.apply("01", s, [change(1, 35), change(2, 26)])
+        changed = p.apply("01", s, [change(2, 18)])
+        self.assertEqual(changed["voices"]["ch1ins1"], s["voices"]["ch1ins1"])
+        self.assertEqual(s["voices"]["ch2ins1"]["target"]["op"][0]["tl"], 26)
+        view = p.view_for(p.build("01", changed))
+        self.assertTrue(any("shared during overlaps" in w for w in view["warnings"]))
+        regs, seen = {}, set()
+        for at, group in groupby(self.register_writes(changed), lambda item: item[0]):
+            for _, r, v in group:
+                regs[r] = v
+            active = [i for i in (0, 1) if regs.get(0x20+i, 0) & 16 and regs.get(0x30+i, 0) < 16]
+            if not active:
+                continue
+            seen.add(tuple(active))
+            self.assertEqual(regs[2] & 63, (35, 18)[active[0]], at)
+        self.assertIn((0, 1), seen)
+        self.assertIn((1,), seen)
+        priority = [2, 1, 3, 4, 5, 6, 7, 8, 9]
+        swapped = p.apply("01", changed, [dict(op="customPriority", channels=priority)])
+        self.assertEqual(swapped["voices"], changed["voices"])
+        self.assertEqual(p.view_for(p.build("01", swapped))["customPriority"], priority)
+        regs = {}
+        for _, group in groupby(self.register_writes(swapped), lambda item: item[0]):
+            for _, r, v in group:
+                regs[r] = v
+            if all(regs.get(0x20+i, 0) & 16 and regs.get(0x30+i, 0) < 16 for i in (0, 1)):
+                self.assertEqual(regs[2] & 63, 18)
+        with self.assertRaisesRegex(ValueError, "Invalid priority"):
+            p.apply("01", changed, [dict(op="customPriority", channels=[1]*9)])
 
     def test_custom_patch_handoff_at_final_scaled_sample(self):
         import arsys
@@ -259,6 +383,94 @@ class ProjectTests(unittest.TestCase):
         self.assertEqual(p.note_table(p.view_for(p.build(sid, edited)))[key]["midi"], 68)
         with self.assertRaisesRegex(ValueError, "linked"):
             p.edit_note(state, {"9:0": {"link": "4:1"}}, "9:0", {"deleted": True}, 5000)
+
+    def test_phase_reset_does_not_skip_macros_on_the_next_attack(self):
+        # Two White Noise hits on FM6. The first volume envelope has already
+        # reached zero by the time the second note starts.
+        edit = dict(op="voice", slot="ch6ins2", target=dict(
+            name="White Noise", opllPreset=14, macros={
+                "0": {"val": [15, 15, 15, 0, 0, 0], "linger": True},
+                "3": {"val": [10, 11, 13, 11, 8, 11, 4]},
+                "14": {"val": [0, 1, 0, 0]}}))
+        state = p.apply("03", p.initial(), [edit])
+        view = p.view_for(p.build("03", state))
+        hits = [n for n in view["channels"][5]["notes"] if n["slot"] == "ch6ins2"]
+        writes = [(t,r,v) for t,r,v in self.register_writes(state, "03") if r in (0x25, 0x35)]
+        self.assertGreaterEqual(len(hits), 2)
+        for hit in hits[:2]:
+            start, end = hit["start"], hit["end"]
+            levels = {t-start:v for t,r,v in writes if r == 0x35 and start <= t < end}
+            self.assertEqual(levels[0] >> 4, 10)
+            self.assertLess(levels[0] & 15, 15)
+            self.assertEqual(levels[735] >> 4, 11)
+            self.assertEqual(levels[2205] & 15, 15)
+            gates = [(t-start, bool(v & 16)) for t,r,v in writes if r == 0x25 and start <= t <= end]
+            self.assertEqual(gates, [(0, True), (735, False), (735, True), (end-start, False)])
+
+    def test_fixed_hat_arp_saturates_without_folding_or_retriggering(self):
+        def hats(offset):
+            edit = dict(op="voice", slot="ch6ins1", target=dict(
+                name="Hat-note:E8-noteoff:self", opllPreset=2, macros={
+                    "0": {"val": [15, 13, 12, 10, 7, 1, 0]},
+                    "1": {"val": [offset]}, "3": {"val": [13, 13]}}))
+            state = p.apply("03", p.initial(), [edit])
+            view = p.view_for(p.build("03", state))
+            self.assertEqual(view["voices"]["ch6ins1"]["fixedMidi"], 112)
+            hits = [n for n in view["channels"][5]["notes"] if n["slot"] == "ch6ins1"]
+            self.assertTrue(hits)
+            low, pitches = 0, []
+            for t, r, v in self.register_writes(state, "03"):
+                if r == 0x15:
+                    low = v
+                if r == 0x25 and v & 16 and any(n["start"] <= t < n["end"] for n in hits):
+                    pitches.append((low | (v & 1) << 8) << ((v >> 1) & 7))
+            self.assertEqual(len(pitches), len(hits))
+            self.assertEqual(len(set(pitches)), 1)
+            return pitches[0]
+        self.assertLess(hats(0), hats(2))
+        self.assertEqual(hats(12), 511 << 7)
+        self.assertEqual(hats(24), 511 << 7)
+
+    def test_single_arp_follows_bass_pitch_writes(self):
+        def bass(offset):
+            edit = dict(op="voice", slot="ch5ins1", target=dict(
+                name="Bass", opllPreset=14, macros={"1": {"val": [offset]}}))
+            state = p.apply("03", p.initial(), [edit])
+            self.assertTrue(state["voices"]["ch5ins1"]["holdArp"])
+            low = 0
+            pitches = {}
+            for t, r, v in self.register_writes(state, "03"):
+                if t > 14000:
+                    break
+                if r == 0x14:
+                    low = v
+                if r == 0x24 and v & 16:
+                    pitches[t] = (low | (v & 1) << 8) << ((v >> 1) & 7)
+            return pitches
+        upper, lower = bass(-12), bass(-24)
+        self.assertGreater(len(upper), 3)
+        self.assertEqual(upper.keys(), lower.keys())
+        for t in upper:
+            self.assertAlmostEqual(upper[t], lower[t]*2, delta=1)
+
+    def test_editor_carrier_level_and_sustain_reach_the_register_stream(self):
+        slot = "ch1ins1"
+        original = p.view_for(p.build("01", p.initial()))["voices"][slot]["target"]
+        first = next(n for n in p.view_for(p.build("01", p.initial()))["channels"][0]["notes"]
+                     if n["slot"] == slot)["start"]
+        for macro in ([], [15]):
+            target = dict(opllPreset=7, alg=1, name="Trumpet-vol:12",
+                          op={"1": {"tl": 2}}, macros={str(i): {"val": []}
+                                                      for i in range(len(original["macros"]))})
+            target["macros"]["0"]["val"] = macro
+            state = p.apply("01", p.initial(), [
+                dict(op="voice", slot=slot, target=target),
+                dict(op="add", channel=9, slot=slot, start=100, end=4510, midi=67, volume=12)])
+            writes = list(self.register_writes(state))
+            for at, channel in [(first, 0), (100, 8)]:
+                regs = {reg: val for time, reg, val in writes if time == at}
+                self.assertEqual(regs[0x30 + channel], 0x75)
+                self.assertEqual(regs[0x20 + channel] & 0x30, 0x30)
 
     def test_instrument_and_track_gains_sum_before_clamping(self):
         slot = "ch1ins1"

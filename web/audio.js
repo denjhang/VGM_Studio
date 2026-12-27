@@ -1,5 +1,5 @@
-import {startOpll} from './opll.js'
-import {liveTarget,supported} from './live.js'
+import {startOpll,patch,fixedPitch} from './opll.js'
+import {liveChip,previewNode} from './live.js'
 
 let ctx,master,preview,short,held,serial=0
 function audio(){
@@ -111,6 +111,42 @@ export function silence(){
   if(short){release(short);short=null}
 }
 
+// Convert uses register writes exclusively, including advanced macro auditions.
+export function pressChip(voice,midi,hz,trace,fail){
+  silence()
+  const ac=audio()
+  const key=voice&&startOpll(ac,master,voice,midi,hz)
+  if(key){
+    held=key
+    const release=cancel=>cancel?key.stop():key.release()
+    release.update=v=>key.update(v)
+    return release
+  }
+  const controller=new AbortController()
+  const {signal}=controller
+  let node
+  function stop(){
+    if(signal.aborted)return
+    controller.abort()
+    if(node){
+      node.port.postMessage('close')
+      node.port.close()
+      node.disconnect()
+    }
+  }
+  held={stop}
+  trace(signal).then(async data=>{
+    if(signal.aborted)return
+    const next=await previewNode(ac,data)
+    if(signal.aborted){next.port.postMessage('close');next.port.close();return}
+    node=next
+    node.port.onmessage=({data})=>{if(data==='ended')stop()}
+    node.onprocessorerror=()=>{stop();fail(Error('Instrument worklet failed'))}
+    for(let i=0;i<node.numberOfOutputs;i++)node.connect(master,i)
+  }).catch(err=>{if(!signal.aborted){stop();fail(err)}})
+  return cancel=>{if(cancel)stop()}
+}
+
 // Take audio focus during the gesture. A late native render must never
 // interrupt a newer key, a new transport session, or a closed editor.
 export function pressVoice(voice,midi,hz,render,fail,local=true){
@@ -119,7 +155,9 @@ export function pressVoice(voice,midi,hz,render,fail,local=true){
   if(local)held=startOpll(ac,master,voice,midi,hz)
   if(held){
     const key=held
-    return cancel=>cancel?key.stop():key.release()
+    const release=cancel=>cancel?key.stop():key.release()
+    release.update=v=>key.update(v)
+    return release
   }
   const controller=new AbortController()
   render(controller.signal).then(data=>{
@@ -131,63 +169,16 @@ export function pressVoice(voice,midi,hz,render,fail,local=true){
   }
 }
 
-function decodeLane(lane,pos,data){
-  const left=lane.getChannelData(0),right=lane.getChannelData(1)
-  for(let i=0;i<data.length/2;i++){
-    left[pos+i]=data[2*i]/32768
-    right[pos+i]=data[2*i+1]/32768
+// Keep the tail of a sound until another instrument takes over the lane.
+export function instrumentSpans(notes,slot,mode){
+  const source=mode==='source'
+  const at=n=>source?n.baseStart:n.start
+  const entries=notes.filter(n=>!source||(!n.added&&!n.link)).sort((a,b)=>at(a)-at(b))
+  const spans=[]
+  for(const n of entries){
+    if((n.slot===slot)!==!!(spans.length&1))spans.push(at(n))
   }
-}
-
-// A fetch chunk may end in the middle of a frame, or span several lanes.
-async function readBank(url,signal,decoder,count,progress){
-  const response=await fetch(url,{signal})
-  if(!response.ok)throw Error((await response.json()).error)
-  const reader=response.body.getReader()
-  let pending=new Uint8Array()
-  async function read(size){
-    const bytes=new Uint8Array(size)
-    for(let pos=0;pos<size;){
-      if(!pending.length){
-        const {value,done}=await reader.read()
-        if(done)throw Error('Audio stream ended early')
-        pending=value
-      }
-      const n=Math.min(size-pos,pending.length)
-      bytes.set(pending.subarray(0,n),pos)
-      pending=pending.subarray(n);pos+=n
-    }
-    return bytes.buffer
-  }
-  const word=async()=>new DataView(await read(4)).getUint32(0,true)
-  const total=await word()
-  if(!total)throw Error('Empty audio stream')
-  const lanes=Array.from({length:count},()=>decoder.createBuffer(2,total,44100))
-  progress(lanes,0)
-  for(let pos=0;pos<total;){
-    const size=await word()
-    if(!size||pos+size>total)throw Error('Invalid audio packet')
-    for(const lane of lanes){
-      decodeLane(lane,pos,new Int16Array(await read(size*4)))
-    }
-    signal.throwIfAborted()
-    pos+=size
-    progress(lanes,pos)
-  }
-  reader.releaseLock()
-}
-
-// The normal stream continues in the background. A cached seek window can
-// start playback before the sequential transfer reaches a later phrase.
-async function readWindow(url,signal,lanes,at){
-  const response=await fetch(url+'&at='+at,{signal})
-  if(response.status!==200)return
-  const body=await response.arrayBuffer()
-  const [total,size]=new Uint32Array(body,0,2)
-  if(total!==lanes[0].length||!size||at+size>total||body.byteLength!==8+size*4*lanes.length)return
-  signal.throwIfAborted()
-  lanes.forEach((lane,i)=>decodeLane(lane,at,new Int16Array(body,8+i*size*4,size*2)))
-  return {at,end:at+size}
+  return spans
 }
 
 // Clock and seek position are in the common unscaled project timeline (samples).
@@ -205,6 +196,10 @@ export class Transport{
     this.loop=true
     this.range=null
     this.mask=0
+    this.instrumentSolo=null
+    this.voiceDraft=null
+    this.view=null
+    this.audioKey=null
     this.abort?.abort()
     this.source?.controller.abort()
     this.source=null
@@ -213,7 +208,7 @@ export class Transport{
   get position(){return this.positionAt(ctx?.currentTime)}
   positionAt(time){
     if(!this.src)return this.offset
-    let p=this.offset+Math.max(0,time-this.when)*44100*this.speed
+    let p=this.offset+Math.round(Math.max(0,time-this.when)*44100*this.speed)
     if(this.runningLoop&&this.b>this.a&&p>=this.b)p=this.a+(p-this.a)%(this.b-this.a)
     return Math.min(this.total,Math.round(p))
   }
@@ -225,33 +220,44 @@ export class Transport{
     this.offset=this.switching?.seekTo??(this.position||0)
     for(const bank of this.banks||[])this.dispose(bank)
     this.banks=new Set()
-    this.tracks=this.active=null
+    this.active=null
     this.src=null
     this.busy=false
     this.change?.()
   }
   dispose(bank){
     if(!this.banks.delete(bank))return
-    if(bank.cache&&bank.cache!==this.cache)bank.cache.controller?.abort()
-    if(bank.live){
-      bank.live.port.onmessage=bank.live.onprocessorerror=null
-      bank.live.port.postMessage('close')
-      bank.live.disconnect()
-      bank.live.port.close()
-    }
-    for(const {sources,gain} of bank.nodes){
-      for(const src of sources){src.onended=null;src.stop();src.disconnect()}
-      gain.disconnect()
-    }
+    bank.live.port.onmessage=bank.live.onprocessorerror=null
+    bank.live.port.postMessage('close')
+    bank.live.disconnect()
+    bank.live.port.close()
+    for(const {gain} of bank.nodes)gain.disconnect()
     bank.bus.disconnect()
   }
   setMask(mask){
     const changed=this.mask^mask
     this.mask=mask
+    if(this.instrumentSolo)return
     const now=ctx?.currentTime
     for(const bank of this.banks)bank.nodes.forEach(({gain},i)=>{
       if(changed&(1<<i))gain.gain.setTargetAtTime(mask&(1<<i)?0:1,now,.004)
     })
+  }
+  soloInstrument(view,channel,slot){
+    this.instrumentSolo=slot?{channel,slot,view}:null
+    for(const bank of this.banks){
+      if(bank.fading)continue
+      this.sendSolo(bank)
+      bank.nodes.forEach(({gain},i)=>{
+        gain.gain.setTargetAtTime(!slot&&(this.mask&(1<<i))?0:1,ctx.currentTime,.004)
+      })
+    }
+  }
+  sendSolo(bank){
+    const solo=this.instrumentSolo
+    const isolation=solo?{channel:solo.channel,
+      spans:instrumentSpans(solo.view.channels[solo.channel].notes,solo.slot,bank.mode)}:null
+    bank.live.port.postMessage({kind:'solo',isolation})
   }
   setMode(mode){
     if(this.mode===mode)return
@@ -266,15 +272,7 @@ export class Transport{
           bank.bus.gain.setTargetAtTime(+(bank.mode===mode),now,.004)
         }
       }else{
-        if(this.switching||this.cache?.live||!this.cache?.pcmReady(mode,this.position))return this.set({})
-        // At different tempos, align the incoming bank at the current project sample.
-        const old=this.active
-        this.offset=this.position
-        old.bus.gain.setTargetAtTime(0,now,.004)
-        old.fading=true
-        for(const {sources} of old.nodes)for(const src of sources)src.stop(now+.04)
-        setTimeout(()=>this.dispose(old),80)
-        this.startBanks(now,true)
+        return this.set({})
       }
     }
     this.change()
@@ -304,7 +302,7 @@ export class Transport{
   unlock(){audio()}
   beginSwitch(){
     const play=this.requested
-    // Keep the current chip or PCM stream playing until its replacement is ready.
+    // Keep the current chip playing until its replacement is ready.
     if(!this.src)this.pause()
     this.switching={ratio:this.ratio,...this.switching,play}
     this.cache?.wake?.()
@@ -321,10 +319,9 @@ export class Transport{
     if(this.loop&&this.range&&(at<this.range[0]||at>=this.range[1]))return this.range[0]
     return at
   }
-  replaceBanks(when,at,tracks,rebuild){
+  replaceBanks(when,at,rebuild){
     const outgoing=[...this.banks].filter(b=>!b.fading)
     const old=outgoing.find(b=>b.mode==='target')
-    this.tracks=tracks
     if(rebuild||(!old&&this.mode==='target')){
       const {offset,speed,when:start,a,b,runningLoop,src,active}=this
       this.offset=at
@@ -338,12 +335,12 @@ export class Transport{
       return
     }
     if(!old)return
-    const next=this.cache.live?this.liveBank(when,at,true):this.pcmBank('target',when,at,true)
+    const next=this.liveBank('target',when,at,true)
     this.retire(old,when)
     const source=outgoing.find(b=>b.mode==='source')
     if(source&&this.mode==='target')source.bus.gain.setTargetAtTime(0,when,.004)
     this.active=this.mode==='source'?source:next
-    this.src=this.active.live||this.active.nodes[0].src
+    this.src=this.active.live
   }
   async finishSwitch(pending,loaded){
     if(this.switching!==pending)return
@@ -356,27 +353,23 @@ export class Transport{
           const superseded=()=>this.switching!==pending||generation!==pending.generation
           const rebuild=pending.rebuild||pending.ratio!==this.ratio
           const dest=this.switchPosition(pending,ctx.currentTime+.05)
-          const tracks=await cache.wait(Math.min(this.total-1,dest),this.seek.signal,superseded,!rebuild)
+          await cache.wait(Math.min(this.total-1,dest),this.seek.signal,superseded,!rebuild)
           if(this.switching!==pending)return
           if(!pending.play||!this.src)break
           if(superseded())continue
           // Recompute after waiting. The clock may have crossed a loop boundary.
           const when=ctx.currentTime+.05,at=this.switchPosition(pending,when)
           if(at>=this.total)break
-          const live=cache.live
-          const ready=live?live.ready(this.targetFrame(at)):cache.pcmReady('target',at)
-          if(!ready||rebuild&&cache.pcmReady&&!cache.pcmReady('source',at))continue
-          try{
-            this.replaceBanks(when,at,tracks,rebuild)
-          }catch(error){
-            if(live&&cache.nativeStarted)continue
-            throw error
-          }
+          if(!cache.ready(at,!rebuild))continue
+          this.replaceBanks(when,at,rebuild)
           break
         }
       }catch(e){
         if(this.switching!==pending)return
-        if(e.name!=='AbortError')this.fail(e)
+        if(e.name!=='AbortError'){
+          this.cache?.fail(e)
+          this.fail(e)
+        }
       }
     }
     this.switching=null
@@ -395,117 +388,76 @@ export class Transport{
   targetFrame(position){
     return Math.min(Math.round(this.total/this.ratio)-1,Math.round(position/this.ratio))
   }
+  openChip(...args){return liveChip(...args)}
   prepare(){
-    const key=this.url('target')
-    if(this.cache?.key===key)return this.cache
-    // A partially rendered target still needs its own stream during a switch.
-    if(!Array.from(this.banks).some(b=>b.cache===this.cache&&!b.complete&&!b.fading))this.abort?.abort()
+    const url=this.url('target')
+    const key=this.audioKey??url
+    if(this.cache?.key===key&&!this.cache.error)return this.cache
+    this.abort?.abort()
     this.abort=new AbortController()
-    const signal=this.abort.signal
-    const decoder=ctx||new OfflineAudioContext(2,1,44100)
-    const cache=this.cache={key,tracks:{},until:{},windows:{},ratio:this.ratio,controller:this.abort}
-    const urls={source:this.url('source'),target:key}
+    const {signal}=this.abort
+    const cache=this.cache={key,ratio:this.ratio}
     const wake=cache.wake=()=>{
       cache.notify?.()
       cache.next=new Promise(resolve=>cache.notify=resolve)
     }
     wake()
     signal.addEventListener('abort',wake,{once:true})
-    cache.available=(mode,pos)=>{
-      const w=cache.windows[mode],end=cache.until[mode]||0
-      if(!w||pos<w.at||pos>=w.end)return end
-      if(this.loop&&w.end>=this.b/(mode==='target'?cache.ratio:1))return end
-      return Math.max(end,w.end)
+    const fail=error=>{
+      if(signal.aborted||cache.error)return
+      cache.error=error
+      this.onPreview?.(false,error)
+      wake()
     }
-    cache.pcmReady=(mode,position)=>{
-      const pos=Math.round(position/(mode==='target'?cache.ratio:1))
-      const end=cache.available(mode,pos)
-      return end>0&&(end===cache.tracks[mode][0].length||end>=pos+22050)
+    cache.fail=fail
+    this.onPreview?.(false)
+    // A stays indexed across target edits. Keep separate workers so rapid
+    // patch changes on B never cancel an in-progress source seek.
+    const sourceKey=this.sourceKey??this.url('source')
+    if(this.source?.key!==sourceKey){
+      this.source?.controller.abort()
+      const source=this.source={key:sourceKey,controller:new AbortController()}
+      const sourceFail=error=>{
+        if(this.source!==source)return
+        this.source=null
+        this.cache?.fail(error)
+      }
+      this.openChip('source',this.url('source'),source.controller.signal,this.total,
+        ()=>this.cache?.wake(),sourceFail).then(chip=>{
+          if(this.source!==source)return
+          source.chip=chip
+          this.cache?.check()
+        }).catch(sourceFail)
     }
-    cache.wait=async (position,seek,superseded,targetOnly=false)=>{
-      const attempted=new Set()
-      waitAgain: while(true){
+    const source=this.source
+    cache.check=()=>{
+      if(signal.aborted||cache.error)return
+      if(cache.live&&source.chip){
+        cache.opm=source.chip
+        this.onPreview?.(true)
+      }
+      wake()
+    }
+    this.openChip('target',url,signal,Math.round(this.total/cache.ratio),wake,fail,
+      this.neighborUrl?.()).then(chip=>{cache.live=chip;cache.check()}).catch(fail)
+    cache.ready=(position,targetOnly)=>cache.live&&cache.opm&&
+      cache.live.ready(this.targetFrame(position))&&(targetOnly||cache.opm.ready(position))
+    cache.wait=async(position,seek,superseded,targetOnly=false)=>{
+      while(true){
         if(cache.error)throw cache.error
         signal.throwIfAborted()
         seek?.throwIfAborted()
         if(superseded?.())return
-        let ready=true
-        for(const mode of targetOnly?['target']:['source','target']){
-          if(mode==='target'&&cache.live){
-            if(!cache.installed){
-              try{await cache.live.install(ctx);cache.installed=true}
-              catch{cache.native()}
-              continue waitAgain
-            }
-            if(!cache.live.ready(this.targetFrame(position)))ready=false
-            continue
-          }
-          const pos=Math.round(position/(mode==='target'?cache.ratio:1))
-          const lanes=cache.tracks[mode]
-          if(cache.pcmReady(mode,position))continue
-          ready=false
-          if(seek&&lanes&&pos>=(cache.until[mode]||0)+3*44100&&!attempted.has(mode)){
-            attempted.add(mode)
-            readWindow(urls[mode],seek,lanes,pos).then(w=>{
-              if(!w||seek.aborted||signal.aborted)return
-              // Native looping needs the complete prefix up to loopEnd.
-              cache.windows[mode]=w
-              wake()
-            }).catch(()=>{}) // Cache miss or older server: use the sequential stream.
-          }
+        if(cache.ready(position,targetOnly)){
+          if(ctx)await cache.live.install(ctx)
+          if(cache.error)throw cache.error
+          signal.throwIfAborted()
+          seek?.throwIfAborted()
+          return
         }
-        if(ready)return cache.tracks
         await cache.next
       }
     }
-    cache.update=(mode,lanes,until)=>{
-      if(signal.aborted)return
-      cache.tracks[mode]=lanes;cache.until[mode]=until
-      wake()
-      for(const bank of this.banks)if(bank.mode===mode&&!bank.fading&&(!bank.cache||bank.cache===cache))this.schedule(bank)
-    }
-    cache.fail=error=>{
-      if(signal.aborted)return
-      cache.error=error
-      cache.controller.abort()
-      if(this.cache===cache){
-        this.cache=null
-        if(this.src&&!this.switching){this.pause();this.fail(error)}
-      }
-    }
-    // Source audio belongs to the song, including while a render is in flight.
-    // A new comparison must only replace the target bank.
-    const sourceKey=this.sourceKey??urls.source
-    if(this.source?.key!==sourceKey){
-      this.source?.controller.abort()
-      const source=this.source={key:sourceKey,controller:new AbortController()}
-      readBank(urls.source,source.controller.signal,decoder,8,(lanes,until)=>{
-        if(this.source!==source)return
-        source.lanes=lanes;source.until=until
-        this.cache?.update('source',lanes,until)
-      }).catch(error=>{
-        if(this.source!==source)return
-        this.source=null
-        this.cache?.fail(error)
-      })
-    }else if(this.source.lanes)cache.update('source',this.source.lanes,this.source.until)
-    cache.native=()=>{
-      if(signal.aborted||cache.nativeStarted)return
-      cache.nativeStarted=true
-      cache.live=null
-      this.onPreview?.(false)
-      readBank(key,signal,decoder,9,(lanes,until)=>cache.update('target',lanes,until)).catch(cache.fail)
-      wake()
-    }
-    const url=supported()&&this.liveUrl?.()
-    if(url){
-      liveTarget(url,signal,Math.round(this.total/cache.ratio),wake,cache.native,this.neighborUrl?.()).then(live=>{
-        if(signal.aborted||cache.nativeStarted)return
-        cache.live=live
-        this.onPreview?.(true)
-        wake()
-      }).catch(cache.native)
-    }else cache.native()
     return cache
   }
   bounds(){
@@ -519,39 +471,88 @@ export class Transport{
   ended(){
     this.pause();this.offset=0;this.change()
   }
-  liveBank(when,from,fade){
-    // The exporter rounds every VGM timestamp after applying the tempo ratio.
-    const frame=sample=>Math.round(sample/this.ratio)
+  previewVoice(view,slot,voice){
+    // The next commit may finish while the user is already dragging again.
+    // Keep the latest gesture independent of the revision currently playing.
+    this.voiceDraft=voice?{slot,voice:structuredClone(voice)}:null
+    for(const bank of this.banks){
+      if(bank.mode!=='target'||bank.fading||bank.voiceQueued)continue
+      // Coalesce synchronous input/change notifications before crossing
+      // the worklet port. Never wait for animation frames or persistence.
+      bank.voiceQueued=true
+      queueMicrotask(()=>{
+        bank.voiceQueued=false
+        if(!bank.fading&&this.banks.has(bank))this.sendVoice(bank,bank.view||view)
+      })
+    }
+  }
+  confirmVoice(slot,target){
+    if(this.voiceDraft?.slot===slot&&JSON.stringify(this.voiceDraft.voice)===JSON.stringify(target))
+      this.voiceDraft=null
+  }
+  sendVoice(bank,view){
+    const {slot,voice}=this.voiceDraft||{}
+    const before=view?.voices[slot]?.target
+    if(!voice||!before)return bank.live.port.postMessage(null)
+    // Spans already use output frames. Scale the macro clock only once.
+    const spans=view.channels.map(c=>c.notes.filter(n=>n.slot===slot&&n.end>n.start)
+      .flatMap(n=>[n.start,n.end]))
+    const arp=v=>{
+      const m=v.macros[1]
+      if(m.type||m.mode||m.delay||m.val.length>1||Math.abs(m.val[0])>120)return null
+      return m.val[0]||0
+    }
+    const a=arp(before),b=arp(voice)
+    const midi=view.voices[slot].fixedMidi
+    let pitchRatio=a==null||b==null?1:2**((b-a)/12)
+    if(Number.isInteger(midi)&&a!=null&&b!=null&&a!==b&&!voice.macros[4]?.val?.length){
+      // A clipped +12 and +24 produce the same register value. Undo the
+      // actual sounding interval, not the requested octave difference.
+      const from=fixedPitch(midi+a).steps,to=fixedPitch(midi+b).steps
+      if(from&&to)pitchRatio=to/from
+    }
+    const wave=voice.macros[3]
+    const sequence=wave.val.length&&!wave.type&&JSON.stringify(wave)!==JSON.stringify(before.macros[3])
+    bank.live.port.postMessage({
+      pitchRatio,
+      spans,customPriority:view.customPriority,
+      patch:voice.opllPreset===0||sequence&&wave.val.includes(0)?patch(voice):null,
+      program:wave.val.length?null:voice.opllPreset,
+      wave:sequence?wave:null,framesPerTick:44100/((view.tickRate||60)*bank.speed),
+      attenuation:voice.op[1].tl-before.op[1].tl,
+      sustain:voice.alg===before.alg?null:voice.alg&1
+    })
+  }
+  liveBank(mode,when,from,fade){
+    const opm=mode==='source',speed=opm?1:this.ratio
+    const frame=sample=>Math.round(sample/speed)
     const loop=this.loop&&frame(this.b)>frame(this.a)
     const end=frame(loop?this.b:this.total)
-    let live
-    try{
-      live=this.cache.live.node(ctx,when,Math.min(end-1,frame(from)),loop?frame(this.a):null,end)
-    }catch(error){
-      // Some WebViews expose AudioWorklet but reject WASM module transfer.
-      this.cache.native()
-      throw error
-    }
-    const bus=ctx.createGain(),bank={mode:'target',bus,nodes:[],live,complete:true}
+    const engine=opm?this.cache.opm:this.cache.live
+    const live=engine.node(ctx,when,Math.min(end-1,frame(from)),loop?frame(this.a):null,end)
+    const bus=ctx.createGain(),bank={mode,bus,nodes:[],live,speed,view:this.view}
     bus.connect(master)
-    bus.gain.value=fade?0:+(this.mode==='target')
-    if(fade&&this.mode==='target')bus.gain.setTargetAtTime(1,when,.004)
-    for(let i=0;i<9;i++){
+    bus.gain.value=fade?0:+(this.mode===mode)
+    if(fade&&this.mode===mode)bus.gain.setTargetAtTime(1,when,.004)
+    for(let i=0;i<(opm?8:9);i++){
       const gain=ctx.createGain()
-      gain.gain.value=this.mask&(1<<i)?0:1
+      gain.gain.value=!this.instrumentSolo&&(this.mask&(1<<i))?0:1
       live.connect(gain,i)
       gain.connect(bus)
-      bank.nodes.push({gain,sources:new Set()})
+      bank.nodes.push({gain})
     }
     this.banks.add(bank)
-    live.port.onmessage=()=>{
-      if(this.banks.has(bank)&&!bank.fading&&this.mode==='target')this.ended()
+    if(!opm&&this.voiceDraft)this.sendVoice(bank,bank.view)
+    if(this.instrumentSolo)this.sendSolo(bank)
+    live.port.onmessage=({data})=>{
+      if(data==='ended'&&this.banks.has(bank)&&!bank.fading&&this.mode===mode)this.ended()
     }
-    live.onprocessorerror=()=>{
+    live.onprocessorerror=e=>{
       if(!this.banks.has(bank)||bank.fading)return
-      if(this.switching)return
-      this.cache.native()
-      this.finishSwitch(this.beginSwitch(),true)
+      const error=Error((opm?'YM2151':'YM2413')+' worklet failed: '+(e.message||'processor stopped'))
+      this.cache?.fail(error)
+      this.pause()
+      this.fail(error)
     }
     return bank
   }
@@ -559,65 +560,9 @@ export class Transport{
     this.bounds()
     this.when=when
     for(const mode of this.ratio===1?['source','target']:[this.mode]){
-      if(mode==='target'&&this.cache.live){
-        const bank=this.liveBank(when,this.offset,fade)
-        if(this.mode===mode){this.active=bank;this.src=bank.live}
-        continue
-      }
-      const bank=this.pcmBank(mode,when,this.offset,fade)
-      if(mode===this.mode){this.active=bank;this.src=bank.nodes[0].src}
+      const bank=this.liveBank(mode,when,this.offset,fade)
+      if(mode===this.mode){this.active=bank;this.src=bank.live}
     }
-  }
-  pcmBank(mode,when,offset,fade){
-    const speed=mode==='target'?this.ratio:1
-    const bus=ctx.createGain(),bank={mode,bus,nodes:[],when,from:Math.round(offset/speed),speed}
-    if(mode==='target')bank.cache=this.cache
-    this.banks.add(bank)
-    bus.connect(master)
-    bus.gain.value=fade?0:+(mode===this.mode)
-    if(fade&&mode===this.mode)bus.gain.setTargetAtTime(1,when,.004)
-    for(const i of this.tracks[mode].keys()){
-      const gain=ctx.createGain()
-      gain.gain.value=this.mask&(1<<i)?0:1
-      gain.connect(bus)
-      bank.nodes.push({gain,sources:new Set()})
-    }
-    this.schedule(bank)
-    return bank
-  }
-  schedule(bank){
-    if(bank.complete)return
-    const {mode,from,when,speed}=bank,cache=bank.cache||this.cache
-    const lanes=(cache.tracks||this.tracks)[mode],end=cache.available(mode,from)
-    if(end<=from)return
-    const looping=this.loop&&this.b>this.a
-    const final=end===lanes[0].length||looping&&end>=this.b/speed
-    for(const [i,buffer] of lanes.entries()){
-      const node=bank.nodes[i],src=ctx.createBufferSource()
-      // Web Audio snapshots data at start(). While rendering, schedule only
-      // finished slices. The last node uses the full buffer for native loops.
-      if(final&&end===buffer.length)src.buffer=buffer
-      else{
-        const begin=final?0:from
-        const chunk=ctx.createBuffer(2,end-begin,44100)
-        for(let ch=0;ch<2;ch++)chunk.copyToChannel(buffer.getChannelData(ch).subarray(begin,end),ch)
-        src.buffer=chunk
-      }
-      src.loop=final&&looping
-      if(src.loop){src.loopStart=this.a/(44100*speed);src.loopEnd=Math.min(src.buffer.duration,this.b/(44100*speed))}
-      node.sources.add(src)
-      node.src=src
-      src.connect(node.gain)
-      src.onended=()=>{
-        node.sources.delete(src);src.disconnect()
-        if(!i&&bank.fading&&!node.sources.size)this.dispose(bank)
-        if(final&&!i&&!bank.fading&&this.banks.has(bank)&&this.mode===mode)this.ended()
-      }
-      src.start(when,final?from/44100:0)
-    }
-    bank.complete=final
-    bank.when=when+(end-from)/44100
-    bank.from=end
   }
   async play(){
     this.pause()
@@ -627,18 +572,17 @@ export class Transport{
     try{
       this.bounds()
       this.seek=new AbortController()
-      const [enabled,tracks]=await Promise.all([ready(ac,2500),this.prepare().wait(this.offset,this.seek.signal)])
+      const [enabled]=await Promise.all([ready(ac,2500),this.prepare().wait(this.offset,this.seek.signal)])
       if(token!==this.epoch)return
       if(!enabled&&ac.state!=='running')throw new DOMException('Click Play to enable audio.', 'NotAllowedError')
-      this.tracks=tracks
-      const live=this.cache.live
-      try{
-        this.startBanks(ac.currentTime+(live ? .05 : .025))
-      }catch(error){
-        if(!live||!this.cache.nativeStarted)throw error
-        return this.play()
+      this.startBanks(ac.currentTime+.05)
+    }catch(e){
+      if(token===this.epoch){
+        if(e.name!=='NotAllowedError')this.cache?.fail(e)
+        this.pause()
+        this.fail(e)
       }
-    }catch(e){if(token===this.epoch){this.pause();this.fail(e)}}
+    }
     finally{if(token===this.epoch){this.busy=false;this.change()}}
   }
 }

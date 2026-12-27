@@ -11,14 +11,15 @@ from project import (ROOT, SONGS, CACHE, HOST, import_music, Conflict, action, b
                      Path, subprocess, validate_voice, version_file)
 
 STATIC = {"index.html", "style.css", "app.js", "instrument.css", "instrument.js",
-          "opll.js", "opll.wasm", "emu2413-LICENSE.txt", "live_opll.wasm",
+          "favicon.png", "logo-a.png", "logo-b.png", "logo-c.png", "logo-d.png",
+          "opll.js", "opll.wasm", "emu2413-LICENSE.txt", "live_opll.wasm", "live_opm.wasm",
           "live-core.js", "live.js", "live-worker.js", "live-worklet.js",
           "libvgm.js", "libvgm.wasm", "libvgm-worker.js", "libvgm-core.js", "session.js",
           "roll.js", "audio.js", "composer.js", "composer.css", "logview.js", "logview.css",
           "toolbox.js", "toolbox.css", "catalog.js", "dock.js"}
 selection = {}
 TYPES = {".html": "text/html; charset=utf-8", ".css": "text/css", ".js": "text/javascript",
-         ".wasm": "application/wasm", ".txt": "text/plain; charset=utf-8"}
+         ".wasm": "application/wasm", ".txt": "text/plain; charset=utf-8", ".png": "image/png"}
 
 
 def instrument(path, data):
@@ -34,6 +35,12 @@ def instrument(path, data):
         v = req["voice"]
         validate_voice(v, v["type"])
         code.write_bytes(pack(v))
+        if path == "audition-trace":
+            midi = integer(req.get("midi", 69), 0, 127)
+            rate = integer(round(req.get("hz", 60)), 1, 1000)
+            trace = d / "key.bin"
+            cli("audition-trace", code, trace, midi, rate)
+            return trace.read_bytes(), "application/octet-stream"
         if path == "encode" or HOST.exists():
             cli("encode", code, fui)
             if path == "encode":
@@ -100,7 +107,7 @@ class Handler(BaseHTTPRequestHandler):
             check(self.headers.get_content_type() in ("application/json", "application/octet-stream"))
             length = integer(int(self.headers["Content-Length"]), 1, 32*1024*1024)
             body = self.rfile.read(length)
-            if api in ("decode", "encode", "audition"):
+            if api in ("decode", "encode", "audition", "audition-trace"):
                 return self.send(*instrument(api, body))
             if api == "import":
                 return self.send(import_music(body, query.get("name","Imported song"), query.get("kind")=="zip"))
@@ -129,8 +136,8 @@ class Handler(BaseHTTPRequestHandler):
             return self.send(snapshot(sid, h, version))
         if api == "live":
             import stems
-            data = stems.live_trace(sid, h, version)
-            return self.send(data, "application/octet-stream", code=200 if data else 204)
+            data = stems.live_trace(sid, h, version, query.get("mode", "target"))
+            return self.send(data, "application/octet-stream")
         if api == "stems":
             import stems
             if "at" in query:

@@ -1,3 +1,4 @@
+import {fixedPitch} from './opll.js'
 // Furnace FM inspector. Keep imported data in Furnace order (OP1, OP3, OP2, OP4).
 const colors = ['#78ded0', '#91b5ff', '#d89afa', '#ffb078']
 const programs = ['Custom', 'Violin', 'Guitar', 'Piano', 'Flute', 'Clarinet', 'Oboe', 'Trumpet',
@@ -7,44 +8,27 @@ const rom = [null, '71611e17d0780017','13411a0dd8f72313','13019900f2d42123','116
   '32211e06e1760128','31221605e0710018','21611d0782811107','33212d13b0700007','61611b0664651017',
   '41610b1885f08107','33018311eaef1004','17c12407f8f82212','61500c05d2f54042','01015503e4900302','41418903f1e4c013']
 
-// An edit of preset 00 affects its eight chip-wide registers. Match existing
-// concurrent users only. Separate time slots can still use different patches.
+// Each instrument owns its parameters. Preset 00 is shared only on the
+// chip, at the samples where multiple custom notes are actually keyed on.
 export function voiceEdits(view,slot,change) {
-  const edits=[{op:'voice',slot,...change}]
-  const before=view.voices[slot].target, after=change.target
-  if(!after||before.opllPreset!==0||after.opllPreset!==0)return edits
-  const shared=v=>{
-    const {fb,fms,ams}=v
-    const op={}
-    for(let i=0;i<2;i++){
-      const {am,vib,ksr,mult,ksl,ssgEnv,ar,dr,sl,rr,tl}=v.op[i]
-      op[i]={am,vib,ksr,mult,ksl,ssgEnv:ssgEnv&8,ar,dr,sl,rr}
-      if(i===0)op[i].tl=tl
-    }
-    return {fb,fms,ams,op}
+  if(change.customPriority){
+    const {customPriority:channels,...voice}=change
+    const edits=Object.keys(voice).length?voiceEdits(view,slot,voice):[]
+    return [...edits,{op:'customPriority',channels}]
   }
-  const patch=shared(after), original=JSON.stringify(shared(before))
-  if(original===JSON.stringify(patch))return edits
-  const slots=new Set(Object.keys(view.voices).filter(k=>{
-    const v=view.voices[k].target
-    return v.opllPreset===0&&!v.macros[3].val.length&&JSON.stringify(shared(v))===original
-  }))
-  const notes=view.channels.flatMap(c=>c.notes.filter(n=>slots.has(n.slot))).sort((a,b)=>a.start-b.start)
-  const edges=new Map([...slots].map(k=>[k,new Set()]))
-  let active=[]
-  for(const n of notes){
-    active=active.filter(other=>other.end>n.start)
-    if(n.end<=n.start)continue
-    for(const other of active){
-      edges.get(n.slot).add(other.slot)
-      edges.get(other.slot).add(n.slot)
-    }
-    active.push(n)
+  const names=[]
+  for(const [side,voice] of Object.entries(change)){
+    const original=view.voices[slot][side]
+    if(!original||!voice.name||voice.name===original.name||
+      JSON.stringify({...voice,name:original.name})!==JSON.stringify(original)||
+      JSON.stringify(tags(voice.name))!==JSON.stringify(tags(original.name)))break
+    names.push({op:'rename',slot,side,name:voice.name})
   }
-  const group=new Set([slot])
-  for(const key of group)for(const peer of edges.get(key)||[])group.add(peer)
-  for(const key of group)if(key!==slot)edits.push({op:'voice',slot:key,target:patch})
-  return edits
+  if(names.length&&names.length===Object.keys(change).length)return names
+  const edit={op:'voice',slot,...change}
+  const v=change.target
+  if(v&&(v.opllPreset===0||v.macros?.[3]?.val?.includes(0)))edit.customPriority='channel'
+  return [edit]
 }
 
 function readRom(voice) {
@@ -236,6 +220,13 @@ export function namedVoice(voice,label=instrumentName(voice.name)){
   const suffix=voice.name.match(tagPattern())?.join('')||''
   return {...voice,name:(label.trim()||'Untitled')+suffix}
 }
+export function importedVoice(voice,filename){
+  // A FUI's embedded name may be empty or just the underlying ROM preset.
+  // Only its embedded directives should affect playback.
+  const stem=filename.split(/[\\/]/).pop().replace(/\.fui$/i,'').replace(tagPattern(),'').trim()
+  if(!stem)return voice
+  return namedVoice(voice,stem)
+}
 export function instrumentFilename(voice){
   const name=(instrumentName(voice.name)||'Instrument').replace(/[\\/:*?"<>|]/g,'_')
   const custom=voice.type===13&&(voice.opllPreset===0||voice.macros?.[3]?.val.includes(0))
@@ -322,13 +313,62 @@ export function selectPreset(v,preset){
   Object.assign(wave,{val:[],type:0,mode:0,speed:1,delay:0,loop:255,rel:255,activeRelease:false})
 }
 
-export function openInstrument({slot,source,target,onApply,onAudition,onDecode,onEncode,onLibrary,tickRate=60,standalone=false,initialSide,readOnly=false,onSide}) {
+// Keep exactly one write in flight. Undo during a write must compare with
+// the acknowledged snapshot, even if it restores the value at editor open.
+export function instrumentWriter(original,apply,onError){
+  let saved=original,latest=original,running,timer,failed=false
+  const diff=next=>Object.fromEntries(['source','target','customPriority'].filter(k=>
+    JSON.stringify(next[k])!==JSON.stringify(saved[k])).map(k=>[k,next[k]]))
+  async function drain(){
+    while(!timer){
+      const next=latest,patch=diff(next)
+      if(!Object.keys(patch).length)return true
+      try{await apply(patch)}
+      catch(error){
+        if(next!==latest)continue
+        failed=true
+        onError(error)
+        return false
+      }
+      saved=next
+    }
+    return true
+  }
+  function flush(){
+    clearTimeout(timer)
+    timer=null
+    failed=false
+    return running??=drain().finally(()=>{running=null})
+  }
+  return {
+    push(next,delay=0){
+      latest=structuredClone(next)
+      clearTimeout(timer)
+      if(delay)timer=setTimeout(flush,delay)
+      else return flush()
+    },
+    flush,
+    get pending(){return !!running||!!Object.keys(diff(latest)).length},
+    get failed(){return failed},
+    cancel(){clearTimeout(timer)}
+  }
+}
+
+export function movePriority(order,channel,index){
+  const next=order.filter(n=>n!==channel)
+  next.splice(index,0,channel)
+  return next
+}
+
+export function openInstrument({slot,source,target,onApply,onPreview,onAudition,onDecode,onEncode,onLibrary,tickRate=60,standalone=false,initialSide,readOnly=false,onSide,customPriority,
+  choices,onSelect,isSolo,onSolo,onClose,channel,settings={},getFixedMidi}) {
   const dock=document.querySelector(standalone?'#creation':'.workspace')
   const old=dock.querySelector('.ie-dialog[open]')
   if(old&&!old.dismiss())return
   const original={source,target}
+  if(customPriority)original.customPriority=customPriority
   let draft=structuredClone(original)
-  let side=source&&initialSide==='source'?'source':target?'target':'source', pane=-1, idx=0, busy=false, octave=4, invalid=false
+  let side=source&&initialSide==='source'?'source':target?'target':'source', pane=settings.pane??-1, idx=settings.idx??0, busy=false, octave=settings.octave??4, invalid=false
   const undo=[], redo=[]
   let bank
   const dialog=document.createElement('dialog')
@@ -336,7 +376,9 @@ export function openInstrument({slot,source,target,onApply,onAudition,onDecode,o
   dialog.setAttribute('aria-label','Furnace Instrument Editor')
   dock.append(dialog)
   dialog.dataset.slot=slot
-  dialog.isDirty=()=>busy||dirty('target')||dirty('source')
+  dialog.dataset.channel=channel??''
+  dialog.settings=()=>({pane,idx,octave})
+  dialog.isDirty=()=>busy||invalid||!!gesture||(writer?writer.pending:dirty('target')||dirty('source'))
   const $=selector=>dialog.querySelector(selector)
   const all=selector=>[...dialog.querySelectorAll(selector)]
   const voice=()=>draft[side]
@@ -346,6 +388,23 @@ export function openInstrument({slot,source,target,onApply,onAudition,onDecode,o
     el.textContent=message
     el.classList.toggle('ie-err',error)
   }
+  let gesture=null,closing=false
+  const writer=onApply&&!readOnly?instrumentWriter(original,onApply,error=>{
+    onPreview?.(null)
+    notice(error.message||String(error),true)
+    $('.ie-flag').textContent='Unsaved'
+  }):null
+  function edited(delay=0){
+    if(invalid||!writer)return
+    if(writer.failed)notice('')
+    $('.ie-flag').textContent=''
+    writer.push(draft,delay)
+  }
+  function preview(){
+    if(!writer||invalid)return
+    if(side==='target')onPreview?.(draft.target)
+    if(activeKey!=null)releaseKey?.update?.(voice())
+  }
   const record=()=>{
     undo.push(structuredClone(draft))
     if(undo.length>40) undo.shift()
@@ -354,20 +413,24 @@ export function openInstrument({slot,source,target,onApply,onAudition,onDecode,o
   const change=(fn,redraw=true)=>{
     record()
     fn()
+    preview()
+    edited()
     if(redraw) render()
     else refresh()
   }
   function refresh() {
     $('[data-do=undo]').disabled=!undo.length
     $('[data-do=redo]').disabled=!redo.length
-    $('[data-do=apply]').disabled=readOnly||invalid||!(dirty('target')||dirty('source'))
-    $('.ie-flag').textContent=dirty('target')||dirty('source')?'Modified':''
+    if(!writer&&!readOnly)$('[data-do=apply]').disabled=invalid
+    $('.ie-flag').textContent=writer?.failed?'Unsaved':''
   }
   function history(from,to) {
     if(!from.length || busy) return
     to.push(draft)
     draft=from.pop()
     render()
+    preview()
+    edited()
   }
   async function run(task,label='') {
     if(busy || invalid) return
@@ -384,20 +447,38 @@ export function openInstrument({slot,source,target,onApply,onAudition,onDecode,o
       busy=false
     }
   }
-  function close() {
-    if(busy || (dialog.isDirty()&&!confirm('Discard instrument edits?')))return false
+  async function finish(){
+    if(busy||closing)return false
+    if(invalid||writer?.failed||(!writer&&dialog.isDirty())){
+      if(!confirm('Discard unsaved instrument edits?'))return false
+      if(writer&&!writer.failed&&!await writer.flush())return false
+    }else if(writer){
+      closing=true
+      dialog.inert=true
+      const ok=await writer.push(draft)
+      dialog.inert=false
+      closing=false
+      if(!ok)return false
+    }
+    dialog.close()
+    return true
+  }
+  function close(){
+    if(dialog.isDirty()){finish();return false}
     dialog.close()
     return true
   }
   dialog.dismiss=close
+  dialog.finish=finish
   dialog.selectChip=key=>{
     if(!draft[key]||invalid||busy||side===key)return
+    keyUp(true)
     side=key;pane=-1;render()
   }
   dialog.oncancel=e=>{e.preventDefault(); close()}
   const listeners=new AbortController()
   const capture={capture:true,signal:listeners.signal}
-  let activeKey,releaseKey
+  let activeKey,releaseKey,activeOffset
   function keyUp(cancel=false){
     activeKey=null
     for(const el of all('.ie-playing'))el.classList.remove('ie-playing')
@@ -410,6 +491,7 @@ export function openInstrument({slot,source,target,onApply,onAudition,onDecode,o
     const midi=12*(octave+1)+offset
     if(midi>127)return
     activeKey=id
+    activeOffset=offset
     $('.ie-piano [data-note="'+offset%12+'"]')?.classList.add('ie-playing')
     // A slider can still be held by the mouse when a letter key is pressed.
     let v=voice()
@@ -440,7 +522,7 @@ export function openInstrument({slot,source,target,onApply,onAudition,onDecode,o
   document.addEventListener('keyup',keyboard,capture)
   window.addEventListener('blur',()=>keyUp(true),{signal:listeners.signal})
   document.addEventListener('visibilitychange',()=>{if(document.hidden)keyUp(true)},capture)
-  dialog.onclose=()=>{listeners.abort();keyUp(true);dialog.remove()}
+  dialog.onclose=()=>{writer?.cancel();listeners.abort();keyUp(true);dialog.remove();onClose?.()}
   dialog.onkeydown=e=>{
     if(!standalone&&!e.ctrlKey&&!e.metaKey&&!/INPUT|TEXTAREA|SELECT/.test(e.target.tagName)
         &&['a','b',' '].includes(e.key.toLowerCase()))return
@@ -477,7 +559,12 @@ export function openInstrument({slot,source,target,onApply,onAudition,onDecode,o
           ${source?`<button data-side="source" aria-pressed="${side==='source'}">${standalone?'':'A · '}${chip(draft.source)}</button>`:''}
           ${target?`<button data-side="target" aria-pressed="${side==='target'}">${standalone?'':'B · '}${chip(draft.target)}</button>`:''}
         </div>
-        <input class="ie-name" value="${h(instrumentName(v.name))}" aria-label="Instrument name" maxlength="240" placeholder="Instrument name">
+        ${choices?`<div class="ie-picker">
+          <select aria-label="FM${channel+1} instrument" title="Instruments used on FM${channel+1}"></select>
+          <input class="ie-name" hidden value="${h(instrumentName(v.name))}" aria-label="Instrument name" maxlength="240">
+          <button data-do="rename" ${readOnly?'disabled':''}>Rename</button>
+          <button data-do="solo" aria-label="Solo instrument" title="Solo this instrument on FM${channel+1}" aria-pressed="${isSolo()}">Solo</button>
+        </div>`:`<input class="ie-name" value="${h(instrumentName(v.name))}" aria-label="Instrument name" maxlength="240" placeholder="Instrument name">`}
         <input type="file" hidden accept=".fui">
         <button data-do="open">Import .fui</button><button data-do="save">Export .fui</button>
       </div>
@@ -492,7 +579,7 @@ export function openInstrument({slot,source,target,onApply,onAudition,onDecode,o
       <div class="ie-page"></div>
       <div class="ie-bottom">
         <div class="ie-play"></div><span class="ie-notice" role="status"></span>
-        <button data-do="close">Cancel</button><button class="ie-primary" data-do="apply">Apply</button>
+        ${!onApply&&!readOnly?'<button class="ie-primary" data-do="apply">Save .fui and close</button>':''}
       </div>`
     for(const button of all('[data-side]')) button.onclick=()=>{
       if(invalid) return
@@ -504,16 +591,61 @@ export function openInstrument({slot,source,target,onApply,onAudition,onDecode,o
       pane=+button.dataset.pane;idx=0;render()
     }
     const title=$('.ie-name')
+    const picker=$('.ie-picker select')
+    if(picker){
+      const rows=choices(side)
+      for(const row of rows){
+        const name=row.slot===slot?instrumentName(v.name)||row.label:row.label
+        const duplicate=rows.filter(other=>other.label===row.label).length>1
+        picker.add(new Option(name+(duplicate?' · '+(rows.indexOf(row)+1):''),row.slot))
+      }
+      picker.value=slot
+      picker.onchange=async()=>{
+        const next=picker.value
+        picker.value=slot
+        if(invalid||busy||next===slot)return
+        await onSelect(next,dialog.settings())
+      }
+      const rename=$('[data-do=rename]')
+      const finishName=save=>{
+        if(title.hidden)return
+        const name=title.value.replace(tagPattern(),'').trim()
+        title.hidden=true;picker.hidden=false;rename.textContent='Rename'
+        if(save&&name&&name!==instrumentName(v.name)){
+          record()
+          v.name=namedVoice(v,name).name
+          edited()
+          refresh()
+          picker.selectedOptions[0].textContent=instrumentName(v.name)
+        }
+      }
+      title.onkeydown=e=>{
+        if(e.isComposing||!['Escape','Enter'].includes(e.key))return
+        e.stopPropagation();e.preventDefault();finishName(e.key==='Enter')
+      }
+      title.onblur=e=>{if(e.relatedTarget!==rename)finishName(true)}
+      rename.onclick=()=>{
+        if(!title.hidden)return finishName(true)
+        if(invalid||busy)return
+        title.value=instrumentName(v.name)
+        picker.hidden=true;title.hidden=false;rename.textContent='Save'
+        title.focus();title.select()
+      }
+      const solo=$('[data-do=solo]')
+      solo.onclick=()=>{onSolo();solo.setAttribute('aria-pressed',isSolo())}
+    }
     let typing=false
-    title.oninput=()=>{
+    if(!picker)title.oninput=()=>{
       if(!typing)record()
       typing=true
       v.name=namedVoice(v,title.value.replace(tagPattern(),'')).name
+      edited(400)
       refresh()
     }
-    title.onblur=()=>{typing=false;title.value=instrumentName(v.name)}
+    if(!picker)title.onblur=()=>{typing=false;title.value=instrumentName(v.name)}
     const file=$('input[type=file]')
-    function loadVoice(imported){
+    function loadVoice(decoded,filename){
+      const imported=importedVoice(decoded,filename)
       if(!standalone && imported.type!==v.type) throw Error('Instrument type mismatch. Switch to the matching chip before importing.')
       if(!standalone && imported.type===13 && !programs[imported.opllPreset]) throw Error('Conversion supports only YM2413 melodic mode.')
       if(!standalone) delete imported.originalFuiBase64
@@ -523,7 +655,7 @@ export function openInstrument({slot,source,target,onApply,onAudition,onDecode,o
       const f=file.files[0]
       if(!f) return
       file.value=''
-      run(async()=>loadVoice(await onDecode(f)))
+      run(async()=>loadVoice(await onDecode(f),f.name))
     }
     const actions={
       library:async()=>{
@@ -546,7 +678,10 @@ export function openInstrument({slot,source,target,onApply,onAudition,onDecode,o
           input.placeholder=libraryMatches(bank,v.type).length+' instruments · Search name or patch sequence'
         }
         input.oninput()
-        load.onclick=()=>run(async()=>loadVoice(await onLibrary(list.value)))
+        load.onclick=()=>run(async()=>{
+          const filename=list.value
+          loadVoice(await onLibrary(filename),filename)
+        })
         box.hidden=false
         button.setAttribute('aria-expanded','true')
         input.focus()
@@ -556,31 +691,26 @@ export function openInstrument({slot,source,target,onApply,onAudition,onDecode,o
       close, open:()=>file.click(),
       save:()=>run(()=>onEncode(namedVoice(v)),'Exporting .fui…'),
       apply:()=>run(async()=>{
-        const patch={}
-        for(const key of ['source','target']) if(dirty(key))patch[key]=draft[key]
-        if(onApply)await onApply(patch)
-        else await onEncode(voice())
+        await onEncode(voice())
         dialog.close()
       })
     }
-    for(const el of all('[data-do]')) el.onclick=actions[el.dataset.do]
-    if(!onApply)$('[data-do=apply]').textContent='Save .fui and close'
+    for(const el of all('[data-do]'))if(actions[el.dataset.do])el.onclick=actions[el.dataset.do]
     if(pane===-1) drawFm(v,opm,list)
     else drawMacro(list[pane],opm)
-    for(const field of all('input[type=number]'))field.addEventListener('input',()=>{
-      if(!readOnly&&!invalid)$('[data-do=apply]').disabled=false
-    })
     drawKeyboard()
     refresh()
     if(readOnly){
-      for(const el of all('.ie-page input,.ie-page select,.ie-page textarea,.ie-name,[data-do=open],[data-do=reset],.ie-copy'))el.disabled=true
-      $('[data-do=apply]').textContent='Read-only'
+      for(const el of all('.ie-page input,.ie-page select,.ie-page textarea,.ie-name,[data-do=open],[data-do=reset],.ie-copy,.ie-clear,.ie-reverse,.ie-duplicate,[data-shift]'))el.disabled=true
+      $('.ie-flag').textContent='Read-only'
     }
   }
 
   function drawKeyboard() {
     if(!onAudition) return
-    keyUp(true)
+    // Rebuilding controls after a preset switch must not silence a held
+    // computer key. Pointer capture belongs to the old piano element.
+    if(typeof activeKey!=='string'||activeKey==='click'||!releaseKey?.update)keyUp(true)
     const names=['C','C♯','D','D♯','E','F','F♯','G','G♯','A','A♯','B']
     const el=$('.ie-play')
     el.innerHTML=`
@@ -589,8 +719,9 @@ export function openInstrument({slot,source,target,onApply,onAudition,onDecode,o
       <button data-up aria-label="Octave up"${locked(octave===8)}>+</button>
       <div class="ie-piano">${names.map((n,i)=>`<button aria-label="Audition ${n+octave}" aria-keyshortcuts="${pianoCodes[i].slice(-1)}" class="${n.length===2?'ie-black':''}" data-note="${i}">${pianoCodes[i].slice(-1)}</button>`).join('')}</div>
       <button class="ie-audition" data-note="9">▶ Audition A${octave}</button>`
-    $('[data-up]').onclick=()=>{octave++;drawKeyboard()}
-    $('[data-down]').onclick=()=>{octave--;drawKeyboard()}
+    if(activeKey!=null)$('.ie-piano [data-note="'+activeOffset%12+'"]')?.classList.add('ie-playing')
+    $('[data-up]').onclick=()=>{keyUp(true);octave++;drawKeyboard()}
+    $('[data-down]').onclick=()=>{keyUp(true);octave--;drawKeyboard()}
     for(const button of all('[data-note]')){
       const offset=Number(button.dataset.note)
       const piano=button.parentElement.classList.contains('ie-piano')
@@ -612,6 +743,27 @@ export function openInstrument({slot,source,target,onApply,onAudition,onDecode,o
       // Assistive technology and keyboard-generated clicks have no pointerdown.
       button.onclick=e=>{if(!e.detail){keyDown('click',offset);oneShot()}}
     }
+  }
+
+  function bindContinuous(el,update,redraw=false){
+    el.oninput=()=>{
+      if(readOnly||el.value===''||!el.validity.valid)return
+      if(gesture!==el){record();gesture=el}
+      update(nVal(el))
+      preview()
+    }
+    el.onchange=()=>{
+      if(readOnly)return
+      if(gesture!==el)record()
+      gesture=null
+      el.value=nVal(el)
+      update(+el.value)
+      preview()
+      edited()
+      if(redraw)render()
+      else refresh()
+    }
+    el.onblur=()=>{if(gesture===el)el.onchange()}
   }
 
   function drawFm(v,opm,list) {
@@ -665,7 +817,10 @@ export function openInstrument({slot,source,target,onApply,onAudition,onDecode,o
       <div><div class="ie-alg">${algorithm(v,opm)}</div>${opll?`<select aria-label="YM2413 Preset" data-fm="opllPreset">${options(programs.map((s,i)=>pad(i)+'  '+s),v.opllPreset)}</select>`:''}</div>
       </div>
       <div class="fm-operators">${ops}</div>
-      ${opll?`<div class="fm-patch"><span>${isRom?'ROM · '+pad(v.opllPreset)+'  '+programs[v.opllPreset]:'00 · Custom patch'}</span><button class="ie-copy"${locked(!isRom)}>Copy to 00</button></div>
+      ${opll?`<div class="fm-patch"><span>${isRom?'ROM · '+pad(v.opllPreset)+'  '+programs[v.opllPreset]:'00 · Custom patch'}</span>
+        ${!isRom&&draft.customPriority?`<label class="fm-priority" title="Shared preset 00 priority by channel. 1 wins during overlaps.&#10;${draft.customPriority.map(n=>'FM'+n).join(' → ')}">FM${channel+1} Priority
+          <select aria-label="FM${channel+1} Custom priority" data-priority>${options(draft.customPriority.map((_,i)=>String(i+1)),draft.customPriority.indexOf(channel+1))}</select></label>`:
+          `<button class="ie-copy"${locked(!isRom)}>Copy to 00</button>`}</div>
         <div class="ie-tags">${entry('note','NOTE','Original') }${entry('vol','VOL','0–15')}${entry('noteoff','OFF','self')}${entry('link','LINK','ch5ins3')}</div>`:''}
       <div class="ie-used">${list.map(({list:items,data,label},i)=>items.map(([k,name,lo,hi],j)=>{
         const m=data[k]
@@ -679,15 +834,26 @@ export function openInstrument({slot,source,target,onApply,onAudition,onDecode,o
       ;[pane,idx]=btn.dataset.go.split(':').map(Number)
       render()
     }
-    if(opll) $('.ie-copy').onclick=()=>change(()=>{
+    const priority=$('[data-priority]')
+    if(priority)priority.onchange=()=>{
+      record()
+      draft.customPriority=movePriority(draft.customPriority,channel+1,+priority.value)
+      edited()
+      render()
+    }
+    if(opll&&$('.ie-copy')) $('.ie-copy').onclick=()=>change(()=>{
       draft[side]=display
       selectPreset(display,0)
     })
     for(const el of all('[data-fm]')) {
       const key=el.dataset.fm
-      if(el.type==='range') el.oninput=()=>{
-        el.nextElementSibling.value=el.value
-        if(key==='alg') $('.ie-alg').innerHTML=algorithm({...v,alg:+el.value},opm)
+      if(el.type==='range'){
+        bindContinuous(el,value=>{
+          v[key]=value
+          el.nextElementSibling.value=el.value
+          if(key==='alg') $('.ie-alg').innerHTML=algorithm(v,opm)
+        },key==='alg')
+        continue
       }
       el.onchange=()=>change(()=>{
         if(key==='opllPreset')selectPreset(v,+el.value)
@@ -705,14 +871,16 @@ export function openInstrument({slot,source,target,onApply,onAudition,onDecode,o
         const view=isRom?display:v
         $('[data-env="'+index+'"]').innerHTML=envelope({...view.op[index],[key]:value},opm,order(v).indexOf(index),opl,v.alg)
       }
-      if(el.type==='range'||el.type==='number')el.oninput=()=>preview(nVal(el))
+      if(el.type==='range'||el.type==='number'){
+        bindContinuous(el,value=>{op[key]=value;preview(value)})
+        continue
+      }
       el.onchange=()=>change(()=>{
         if(key==='enable') op.enable=el.checked
         else if(key==='ssgEnv' && opll) op.ssgEnv=(op.ssgEnv&7)|(el.checked?8:0)
         else if(el.type==='checkbox') op[key]=+el.checked
-        else {op[key]=el.type==='number'?nVal(el):+el.value; el.value=op[key]}
-        if(el.type==='number'||el.type==='range')preview(op[key])
-        else $('[data-env="'+index+'"]').innerHTML=envelope((isRom?readRom(v):v).op[index],opm,order(v).indexOf(index),opl,v.alg)
+        else op[key]=+el.value
+        $('[data-env="'+index+'"]').innerHTML=envelope((isRom?readRom(v):v).op[index],opm,order(v).indexOf(index),opl,v.alg)
       },false)
     }
     const tagInputs=all('[data-tag]')
@@ -732,6 +900,7 @@ export function openInstrument({slot,source,target,onApply,onAudition,onDecode,o
         const base=v.name.replace(tagPattern(),'').trim()||slot
         v.name=base+tagInputs.filter(t=>t.value.trim()).map(t=>'-'+t.dataset.tag+':'+t.value.trim()).join('')
         $('.ie-name').value=instrumentName(v.name)
+        edited(350)
       }
       refresh()
     }
@@ -808,10 +977,20 @@ export function openInstrument({slot,source,target,onApply,onAudition,onDecode,o
     },false)
     if(!sequence)return
     const graph=$('.ie-graph'), area=$('.ie-mml')
+    const readout=()=>{
+      const midi=getFixedMidi?.()
+      const fixed=voice().type===13&&pane===0&&key===1&&Number.isInteger(midi)&&
+        m.val.length===1&&!m.mode&&!m.delay&&Math.abs(m.val[0])<=120&&!voice().macros[4]?.val?.length
+      const pitch=fixed&&fixedPitch(midi+m.val[0])
+      const el=$('.ie-readout')
+      el.textContent=pitch?Math.round(pitch.hz)+' Hz'+(pitch.limited?' · Limit':''):`${m.val.length} steps · ${tickRate} Hz`
+      el.title=pitch?'YM2413 base frequency before operator multipliers':''
+      el.style.color=pitch.limited?'#ffb078':''
+    }
     const paint=()=>{
       $('.ie-bars').innerHTML=bars(m,lo,hi)
       $('.ie-empty').hidden=!!m.val.length
-      $('.ie-readout').textContent=`${m.val.length} steps · ${tickRate} Hz`
+      readout()
       area.value=markerText(m)
       $('[data-prop="length"]').value=m.val.length
     }
@@ -827,6 +1006,9 @@ export function openInstrument({slot,source,target,onApply,onAudition,onDecode,o
         notice('')
         $('.ie-bars').innerHTML=bars(parsed,lo,hi)
         $('.ie-empty').hidden=!!parsed.val.length
+        readout()
+        preview()
+        edited(300)
       } catch(error) {
         invalid=true;notice(error.message,true)
       }
@@ -868,20 +1050,23 @@ export function openInstrument({slot,source,target,onApply,onAudition,onDecode,o
         }
         last={i,value}
         paint()
+        preview()
       }
       const n=m.val[i]
       $('.ie-readout').textContent=`Step ${i} · ${n??'–'}${voice().type===13 && pane===0 && key===3 ? ' '+(programs[n]||''):''} · Cursor ${value}`
     }
     graph.onpointerdown=e=>{
-      if(e.button!==0||invalid)return
+      if(e.button!==0||invalid||readOnly)return
       record()
+      gesture=graph
       graph.setPointerCapture(e.pointerId)
       if(!m.val.length)m.val=Array(16).fill(0)
       last=null
       draw(e)
     }
     graph.onpointermove=draw
-    graph.onlostpointercapture=()=>{last=null;render()}
+    graph.onpointerleave=readout
+    graph.onlostpointercapture=()=>{last=null;gesture=null;edited();render()}
   }
   render()
   dialog.show()

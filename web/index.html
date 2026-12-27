@@ -1,11 +1,17 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>VGM Studio</title><link rel="icon" href="data:,">
+<title>VGM Studio</title><link rel="icon" type="image/png" sizes="48x48" href="/favicon.png">
 <link rel="stylesheet" href="/style.css"><link rel="stylesheet" href="/instrument.css"><link rel="stylesheet" href="/composer.css">
 <link rel="stylesheet" href="/logview.css"><link rel="stylesheet" href="/toolbox.css"></head>
 <body>
 <header class="top">
-  <div class="brand"><svg viewBox="0 0 36 32" width="34" height="31"><path d="M2 12v8h5V7h5v19h5V3h5v20h5V10h5v8" fill="none" stroke="currentColor" stroke-width="3.5" /></svg>VGM<span>Studio</span></div>
+  <button class="brand" popovertarget="logo-picker" aria-label="VGM Studio · Choose logo" title="Choose logo"><img id="brand-icon" src="/logo-b.png" width="42" height="42" alt="">VGM<span>Studio</span></button>
+  <div id="logo-picker" popover role="group" aria-label="Studio logo">
+    <button data-logo="b"><img src="/logo-b.png" alt="">Studio</button>
+    <button data-logo="c"><img src="/logo-c.png" alt="">DIP</button>
+    <button data-logo="a"><img src="/logo-a.png" alt="">Bare chip</button>
+    <button data-logo="d"><img src="/logo-d.png" alt="">Arcade</button>
+  </div>
   <nav><button id="arrange" class="active" data-icon="tracks">Convert</button><button id="compose" data-icon="grid">Compose</button><button id="tools" data-icon="sliders">Tools</button></nav>
   <div class="spacer"></div>
   <div class="group" id="revisions"><button id="undo" title="Undo Ctrl+Z" data-icon="undo"></button><button id="redo" title="Redo Ctrl+Y" data-icon="redo"></button></div>
@@ -13,7 +19,12 @@
 </header>
 <main id="studio">
   <section class="transport">
-    <button id="songs" title="Select song"><div class="num" id="songId">01</div><div><strong id="title">Arsys Logo</strong><small id="album">Spindizzy II &nbsp; / &nbsp; X68000</small></div><span data-icon="down"></span></button>
+    <button id="songs" title="Select song" popovertarget="songPicker" aria-controls="songPicker"><div class="num" id="songId">01</div><div><strong id="title">Arsys Logo</strong><small id="album">Spindizzy II &nbsp; / &nbsp; X68000</small></div><span data-icon="down"></span></button>
+    <section id="songPicker" popover aria-label="Song library">
+      <input id="filter" type="search" aria-label="Search songs" placeholder="Search by number or title" autocomplete="off" autofocus>
+      <div id="choices" class="list" aria-label="Songs"></div>
+      <button id="openVgm" data-icon="folder">Open VGM / Project</button>
+    </section>
     <div class="controls group">
       <button id="home" title="Return to start Home" data-icon="prev"></button>
       <button id="play" title="Play / Pause Space" data-icon="play"></button>

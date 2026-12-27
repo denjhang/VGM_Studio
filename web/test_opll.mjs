@@ -2,9 +2,63 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
 import {chipVoice,supported,startOpll} from './opll.js'
-import {pianoOffset,selectPreset} from './instrument.js'
+import {instrumentWriter,pianoOffset,selectPreset} from './instrument.js'
 
 const core=new WebAssembly.Module(readFileSync(new URL('./opll.wasm',import.meta.url)))
+
+test('live edits serialize, skip superseded states and save an undo during a pending save',async()=>{
+  const writes=[],original={target:{fb:1},source:{name:'Original'}}
+  let done
+  const editor=instrumentWriter(original,async patch=>{
+    writes.push(patch)
+    if(writes.length===1)await new Promise(resolve=>done=resolve)
+  },assert.fail)
+  const v=structuredClone(original)
+  v.target.fb=2
+  const first=editor.push(v)
+  v.target.fb=3
+  editor.push(v)
+  editor.push(original)
+  assert.equal(editor.pending,true)
+  done()
+  assert.equal(await first,true)
+  assert.deepEqual(writes,[{target:{fb:2}},{target:{fb:1}}])
+  assert.equal(editor.pending,false)
+  await editor.push(original)
+  assert.equal(writes.length,2)
+})
+
+test('closing flushes typing and a failed save leaves a retryable edit',async()=>{
+  const original={target:{name:'Pluck'}},errors=[]
+  let count=0
+  const editor=instrumentWriter(original,async patch=>{
+    assert.equal(patch.target.name,'Pluck 2')
+    if(!count++)throw Error('conflict')
+  },error=>errors.push(error.message))
+  editor.push({target:{name:'Pluck '}},500)
+  editor.push({target:{name:'Pluck 2'}},500)
+  assert.equal(await editor.flush(),false)
+  assert.equal(editor.pending,true)
+  assert.deepEqual(errors,['conflict'])
+  assert.equal(await editor.flush(),true)
+  assert.equal(editor.pending,false)
+  assert.equal(count,2)
+})
+
+test('editing a held key changes the running chip without restarting its sequence',()=>{
+  const v=brass()
+  selectPreset(v,14)
+  const first=chipVoice(core,structuredClone(v),60),second=chipVoice(core,structuredClone(v),60)
+  const a=new Float32Array(1024),b=new Float32Array(1024)
+  first.fill(a);second.fill(b)
+  assert.deepEqual(a,b)
+  selectPreset(v,10)
+  first.update(v)
+  first.fill(a);second.fill(b)
+  assert.notDeepEqual(a,b)
+  first.release()
+  first.update(v)
+})
 function brass(){
   const op={mult:1,ar:15,dr:1,sl:1,rr:6,ssgEnv:8}
   const macros=Array.from({length:15},()=>({val:[],delay:0,speed:1,loop:255,rel:255}))

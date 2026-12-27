@@ -105,6 +105,20 @@ uint64_t VoiceHash(const uint8_t shadow[256], int ch) {
 }
 
 // 是否含任何宏（通道级或算子级）
+// MacroEngine already includes carrier TL in its level writes. Apply the
+// same attenuation to raw note starts and source dynamics before expansion.
+int CarrierAttenuation(const FuiVoice* v, int level) {
+    return std::min(15, level + (v ? (v->op[1].tl & 15) : 0));
+}
+
+void ApplyStaticSustain(Note& note, int ch, const FuiVoice* voice) {
+    if (!voice || !voice->macros[8].val.empty()) return;
+    const int sus = (voice->alg & 1) << 5;
+    for (auto& segment : note.segments)
+        for (auto& reg : segment.regs)
+            if (reg.reg == 0x20 + ch) reg.val = (reg.val & ~0x20) | sus;
+}
+
 bool HasAnyMacro(const FuiVoice& v) {
     for (int i = 0; i < kMacroCount; i++)
         if (!v.macros[i].val.empty()) return true;
@@ -166,7 +180,8 @@ OpllPatch UserPatch(const FuiVoice& voice) {
     return patch;
 }
 
-bool ScheduleUserPatches(Document& doc, const OpllPatchPlan& plan, std::string& error) {
+bool ScheduleUserPatches(Document& doc, const OpllPatchPlan& plan, std::string& error,
+                         CustomPatchPriority* priority) {
     // Resolve the final key and program at each sample. WAVE may select 00
     // partway through a note, and operator macros can change its eight bytes.
     struct Event {
@@ -222,15 +237,26 @@ bool ScheduleUserPatches(Document& doc, const OpllPatchPlan& plan, std::string& 
         } while (i < events.size() && events[i].at == at);
 
         int owner = -1;
-        for (int ch = 0; ch < 9; ++ch) {
+        for (int rank = 0; rank < 9; ++rank) {
+            const int ch = priority ? priority->channels[rank] : rank;
             if (!lanes[ch].down || !lanes[ch].custom) continue;
-            if (owner >= 0 && lanes[ch].patch != lanes[owner].patch) {
+            if (owner < 0) owner = ch;
+            else if (lanes[ch].patch != lanes[owner].patch) {
+                // A keyed channel on 00 borrows the highest-priority active
+                // channel's patch only until its gate or program changes.
+                // Never modify the saved patch or the waiting lane.
+                if (priority) {
+                    if (priority->warning.empty())
+                        priority->warning = "YM2413 preset 00 is shared during overlaps. First overlap at sample " +
+                            std::to_string(at) + ", FM" + std::to_string(owner + 1) +
+                            " over FM" + std::to_string(ch + 1) + ".";
+                    continue;
+                }
                 error = "YM2413 preset 00 conflict at sample " + std::to_string(at) +
                     " between FM" + std::to_string(owner + 1) + " and FM" + std::to_string(ch + 1) +
                     ". Use the same patch, separate the notes or select a ROM preset.";
                 return false;
             }
-            owner = ch;
         }
         if (owner < 0) continue;
         const auto& patch = lanes[owner].patch;
@@ -369,6 +395,7 @@ ConvertResult ConvertOpmToOpll(const Document& src, const ConvertOptions& opt) {
 
         size_t cur = 0;
         std::map<uint64_t, int> voiceOrdinal;
+        std::set<uint64_t> originalFurVoices;
         std::map<uint64_t, OpllMatch> voiceProgram;  // 音色 → 首次匹配结果（含 program/volume/octave）
         std::map<uint64_t, FuiVoice> voiceFui;       // 音色 → 用户改过的 .fui（含宏）
         std::map<uint64_t, InsTags> voiceTags;       // 音色 → 乐器名里的参数标签
@@ -541,9 +568,15 @@ ConvertResult ConvertOpmToOpll(const Document& src, const ConvertOptions& opt) {
                     editedVoice = edit->second;
                     m.program = editedVoice.opllPreset;
                     voiceTags[vh] = ParseInstrumentTags(editedVoice.name);
-                    voiceFurName[vh] = slot;
                     usedEdited = true;
                 }
+                // Preserve the published register sequence of imported Furnace
+                // arrangements until Studio supplies an explicit replacement.
+                if (origin == "fur") originalFurVoices.insert(vh);
+                // Project links address stable slots, even for unedited ROM
+                // matches or library patches with descriptive display names.
+                if (edit != opt.targetOverrides.end() || opt.targetOverrides.count("ch9ins1"))
+                    voiceFurName[vh] = slot;
                 if (opt.collectVoices) {
                     MatchedVoice& row = out.voices[slot];
                     row.source = OpmShadowToFui(shadow, ch);
@@ -618,24 +651,36 @@ ConvertResult ConvertOpmToOpll(const Document& src, const ConvertOptions& opt) {
             const uint8_t kf = (shadow[0x30 + ch] >> 2) & 0x3F;
             // 整体移调（--transpose=N，单位半音）：直接作用在频率上，
             // 比改 block 精确（block 只能整八度，半音靠 fnum）。
-            const double transposeRatio =
-                opt.transposeSemitones != 0
-                    ? std::pow(2.0, opt.transposeSemitones / 12.0)
-                    : 1.0;
+            // A single immediate ARP is a transposition of the entire voice.
+            // Apply it to every source pitch write and every legato continuation.
+            int heldArp = 0;
+            if (opt.runMacros && voicePtr && !originalFurVoices.count(vh) &&
+                !opt.legacyArpSlots.count(slot)) {
+                const auto& arp = voicePtr->macros[1];
+                if (!arp.type && !arp.mode && !arp.delay && arp.val.size()==1 &&
+                    arp.val[0]>=-120 && arp.val[0]<=120)
+                    heldArp = arp.val[0];
+            }
+            const double transposeRatio = std::exp2((opt.transposeSemitones + heldArp) / 12.0);
             // ★ 名称里写了 note:X 时，X 就是目标芯片上的**最终音高**：
             //   不读源 KC/KF、不做 ML 八度补偿、不叠加 --transpose。
             //   源里的滑音/颤音也不再跟随——那部分由 2413 侧的音色宏负责。
             const double srcFreq =
                 tags.hasNote ? tags.noteHz : OpmKcKfToFreq(kc, kf, clockRatio);
-            const double freq = tags.hasNote ? srcFreq : srcFreq * transposeRatio;
-            const OpllFnum fn = FreqToOpllFnum(freq, opt.targetClock);
             // 八度补偿：源的载波 ML 与目标 ROM 的载波 ML 不同，
             // 实际发声基频就差 log2(ML比) 个八度，必须加回 block。
             // （vgm-conv 的 `floor(log2(ratio)/2)` 少了一个因子 2，见 FmVoice.cpp 注释）
-            const int octaveOffset = tags.hasNote
+            int octaveOffset = tags.hasNote
                                          ? 0
                                          : MlRatioToOctave(OpmCarrierMl(shadow, ch),
                                                            OpllCarrierMl(m.program));
+            // For bass below block 0, scale F-number before quantizing.
+            const double ratio = heldArp ? std::ldexp(transposeRatio, octaveOffset) : transposeRatio;
+            if (heldArp) octaveOffset = 0;
+            // A fixed drum note ignores source transposition but still uses
+            // its own immediate ARP on every key edge, including retriggers.
+            const double freq = srcFreq * (tags.hasNote ? std::exp2(heldArp / 12.0) : ratio);
+            const OpllFnum fn = FreqToOpllFnum(freq, opt.targetClock);
             const int blkO = std::min(7, std::max(0, static_cast<int>(fn.block) + octaveOffset));
             const uint8_t dhBase = static_cast<uint8_t>((blkO << 1) | ((fn.fnum >> 8) & 1));
 
@@ -657,8 +702,6 @@ ConvertResult ConvertOpmToOpll(const Document& src, const ConvertOptions& opt) {
                     if (r.reg == 0x08) keyEvents.push_back({s.atSample, (r.val & 0x78) != 0});
             std::stable_sort(keyEvents.begin(), keyEvents.end(),
                              [](const auto& a, const auto& b) { return a.first < b.first; });
-            const bool hadKeyOff = !keyEvents.empty() && !keyEvents.back().second;
-            (void)hadKeyOff;
 
             // ★ noteoff:self / noteoff:N —— 不用源的 key-off，让宏播完（或只播 N 步）
             //   再 off。鼓类（BD/HH/SD）就是这种：源的 key-off 时刻会把宏的衰减
@@ -712,7 +755,7 @@ ConvertResult ConvertOpmToOpll(const Document& src, const ConvertOptions& opt) {
             ks.regs.push_back(Rv(0x10 + ch, fn.fnumLow));
             ks.regs.push_back(Rv(0x20 + ch,
                                  static_cast<uint8_t>(dhBase | (keyDown ? 0x10 : 0x00))));
-            ks.regs.push_back(Rv(0x30 + ch, static_cast<uint8_t>((m.program << 4) | vol)));
+            ks.regs.push_back(Rv(0x30 + ch, static_cast<uint8_t>((m.program << 4) | CarrierAttenuation(voicePtr, vol))));
             dn.segments.push_back(ks);
 
             // ★ 音符中间的音高轨迹（弯音 / 颤音 / 滑音）必须跟随。
@@ -748,7 +791,7 @@ ConvertResult ConvertOpmToOpll(const Document& src, const ConvertOptions& opt) {
                 const double f2 =
                     OpmKcKfToFreq(static_cast<uint8_t>(curKc),
                                   static_cast<uint8_t>(curKf), clockRatio) *
-                    transposeRatio;
+                    ratio;
                 const OpllFnum fn2 = FreqToOpllFnum(f2, opt.targetClock);
                 const int b2 =
                     std::min(7, std::max(0, static_cast<int>(fn2.block) + octaveOffset));
@@ -803,6 +846,7 @@ ConvertResult ConvertOpmToOpll(const Document& src, const ConvertOptions& opt) {
                     v2 = std::max(0, std::min(15, v2));
                     if (v2 == lastVol) continue;
                     lastVol = v2;
+                    v2 = CarrierAttenuation(voicePtr, v2);
                     if (!dn.segments.empty() && dn.segments.back().atSample == s.atSample) {
                         dn.segments.back().regs.push_back(
                             Rv(0x30 + ch, static_cast<uint8_t>((m.program << 4) | v2)));
@@ -910,6 +954,10 @@ ConvertResult ConvertOpmToOpll(const Document& src, const ConvertOptions& opt) {
                         return s != 0 ? 0x20 : 0x00;
                     };
 
+                    // These pulses are local to the target voice. The source
+                    // gate has already advanced through the end of this block,
+                    // possibly past a later key-off. Preserve it for the next
+                    // attack so the volume and patch macros start at tick zero.
                     for (const MacroRetrigger& rt : mo.retriggers) {
                         Segment seg;
                         seg.atSample = rt.atSample;
@@ -919,13 +967,12 @@ ConvertResult ConvertOpmToOpll(const Document& src, const ConvertOptions& opt) {
                         seg.regs.push_back(Rv(0x20 + ch,
                                               static_cast<uint8_t>(dhBase | sus | 0x10))); // key on
                         dn.segments.push_back(seg);
-                        keyDown = true;
                     }
 
                     // arp / pitch 宏：按偏移重算 fnum，落在变化点
                     for (const MacroPitch& p : mo.pitches) {
-                        if (p.offset128 == 0) continue;
-                        const double semi = p.offset128 / 128.0;
+                        if (p.offset128 == heldArp*128) continue;
+                        const double semi = p.offset128 / 128.0 - heldArp;
                         const double f2 = freq * std::pow(2.0, semi / 12.0);
                         const OpllFnum fn2 = FreqToOpllFnum(f2, opt.targetClock);
                         const int bO = std::min(7, std::max(0, static_cast<int>(fn2.block) + octaveOffset));
@@ -971,6 +1018,7 @@ ConvertResult ConvertOpmToOpll(const Document& src, const ConvertOptions& opt) {
                 keyDown = false;
             }
 
+            ApplyStaticSustain(dn, ch, voicePtr);
             if (!opt.deferUserPatches)
                 patches.at(ch).push_back(voicePtr ? UserPatch(*voicePtr) : OpllPatch{});
             dc.notes.push_back(dn);
@@ -1134,7 +1182,6 @@ ConvertResult ConvertOpmToOpll(const Document& src, const ConvertOptions& opt) {
                     (srcTags.base.size() == lk.srcName.size() ||
                      !std::isdigit(static_cast<unsigned char>(srcTags.base[lk.srcName.size()])));
             };
-            (void)shouldLink;
             for (int srcCh = 0; srcCh < static_cast<int>(doc.channels.size()); srcCh++) {
                 if (srcCh == dstCh) continue;
                 const std::vector<Note> source = doc.channels[srcCh].notes;
@@ -1207,7 +1254,7 @@ ConvertResult ConvertOpmToOpll(const Document& src, const ConvertOptions& opt) {
                     seg.atSample = n.startSample;
                     seg.regs.push_back(
                         Rv(static_cast<uint8_t>(0x30 + dstCh),
-                           static_cast<uint8_t>((program << 4) | vol)));
+                           static_cast<uint8_t>((program << 4) | CarrierAttenuation(lk.voice, vol))));
                     n.segments.insert(n.segments.begin(), seg);
                 }
 
@@ -1294,6 +1341,7 @@ ConvertResult ConvertOpmToOpll(const Document& src, const ConvertOptions& opt) {
                                  [](const Segment& a, const Segment& b) {
                                      return a.atSample < b.atSample;
                                  });
+                ApplyStaticSustain(n, dstCh, lk.voice);
                 if (!opt.deferUserPatches) patches.at(dstCh).push_back(UserPatch(*lk.voice));
                 dc.notes.push_back(n);
                 if (opt.collectVoices && dstCh == 8)

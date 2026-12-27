@@ -1,6 +1,15 @@
 // YM2413 keyboard preview. Furnace still renders the other chip families and
 // advanced macros. Keep the chip instance private to the currently held key.
 const rate=49716
+// Match FreqToOpllFnum, including its downward rounding. A drum's fixed
+// note can already be near the upper limit before its ARP is applied.
+export function fixedPitch(midi){
+  const unit=3579545/(72*524288)
+  const raw=440*2**((midi-69)/12)/unit
+  let steps=Math.min(511*128,Math.floor(raw)),scale=1
+  while(steps>511){steps>>=1;scale*=2}
+  return {steps:steps*scale,hz:steps*scale*unit,limited:raw>511*128}
+}
 let module
 if(typeof window!=='undefined'){
   WebAssembly.compileStreaming(fetch(new URL('./opll.wasm',import.meta.url)))
@@ -14,7 +23,7 @@ export function supported(v){
     !v.opMacros.some(row=>row.some(m=>m.val.length))
 }
 
-function patch(v){
+export function patch(v){
   const [m,c]=v.op
   const flags=o=>o.am<<7|o.vib<<6|(o.ssgEnv&8)<<2|o.ksr<<4|o.mult&15
   const attack=o=>o.ar<<4|o.dr&15, release=o=>o.sl<<4|o.rr&15
@@ -39,7 +48,7 @@ export function chipVoice(core,v,midi,hz=60){
   patch(v).forEach((value,r)=>write(r,value))
   let tick=0,frame=0,until=0,high=0,held=true
   function update(){
-    const volume=step(v.macros[0],tick,15)
+    const volume=Math.max(0,step(v.macros[0],tick,15)-(v.op[1].tl||0))
     const key=midi+step(v.macros[1],tick,0)
     const program=step(v.macros[3],tick,v.opllPreset)
     let f=440*2**((key-69)/12)*524288*72/3579545,block=0
@@ -52,6 +61,13 @@ export function chipVoice(core,v,midi,hz=60){
     until=Math.round(++tick*rate/hz)
   }
   return {
+    update(next){
+      if(!held||!supported(next))return
+      v=structuredClone(next)
+      patch(v).forEach((value,r)=>write(r,value))
+      // Re-evaluate the current tick without retriggering the envelope.
+      if(tick){tick--;update()}
+    },
     release(){held=false;write(0x20,high)},
     fill(out){
       let pos=0
@@ -89,6 +105,7 @@ export function startOpll(ac,output,v,midi,hz,core=module){
     if(next<ac.currentTime+.04)enqueue(1536)
   },15)
   return {
+    update(next){if(!released&&!stopped)chip.update(next)},
     release(){
       if(stopped||released)return
       released=true

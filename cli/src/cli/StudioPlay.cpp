@@ -43,10 +43,7 @@ void Put(Events& e, uint32_t when, int reg, int value) {
 }
 
 // A preview of an OPM patch is independent of any imported song.
-std::vector<int16_t> PlayOpm(const FuiVoice& voice, int key) {
-    ymfm::ymfm_interface host;
-    ymfm::ym2151 chip(host);
-    chip.reset();
+Events OpmEvents(const FuiVoice& voice, int key, int tickRate) {
     uint8_t shadow[256]{};
     shadow[0x20] = 0xc0;
     FuiToOpmShadow(voice, shadow, 0);
@@ -68,7 +65,7 @@ std::vector<int16_t> PlayOpm(const FuiVoice& voice, int key) {
         Put(e, when, 0x30, n.kf << 2);
     };
     pitch(0, key);
-    const auto m = Macros(voice, 0, 127, 0, kRate, 60);
+    const auto m = Macros(voice, 0, 127, 0, kRate, tickRate);
     for (const auto& p : m.writes) Put(e, p.atSample, p.reg, p.val);
     for (const auto& p : m.pitches) pitch(p.atSample, key + p.offset128 / 128.0);
     Put(e, 0, 8, mask);
@@ -77,6 +74,14 @@ std::vector<int16_t> PlayOpm(const FuiVoice& voice, int key) {
         Put(e, p.atSample, 8, (p.opMask << 3) & mask);
     }
     Put(e, kRate, 8, 0);
+    return e;
+}
+
+std::vector<int16_t> PlayOpm(const FuiVoice& voice, int key) {
+    ymfm::ymfm_interface host;
+    ymfm::ym2151 chip(host);
+    chip.reset();
+    const auto e = OpmEvents(voice, key, 60);
     auto next = e.begin();
     std::vector<int16_t> stereo;
     ymfm::ym2151::output_data sample{};
@@ -112,7 +117,7 @@ Note CreateOpllNote(const FuiVoice& v, int ch, int key, int volume, uint32_t sta
         Put(e, when, 0x10 + ch, f.fnumLow);
         Put(e, when, ctrl, f.fnumHigh | 0x10);
     };
-    Put(e, start, 0x30 + ch, (v.opllPreset << 4) | (15 - volume));
+    Put(e, start, 0x30 + ch, (v.opllPreset << 4) | std::min(15, 15 - volume + (v.op[1].tl & 15)));
     pitch(start, key);
     auto m = Macros(v, ch, volume, start, end, tickRate);
     for (const auto& w : m.writes)
@@ -150,6 +155,36 @@ Note CreateOpllNote(const FuiVoice& v, int ch, int key, int volume, uint32_t sta
     }
     n.segments.push_back({end, {{static_cast<uint8_t>(ctrl), static_cast<uint8_t>(dh & ~0x10)}}});
     return n;
+}
+
+// Expand instrument macros into timestamped chip writes, without producing audio.
+std::vector<uint8_t> AuditionTrace(const FuiVoice& v, int key, int tickRate) {
+    const bool opm = v.type == kFuiInsOpm;
+    Events events;
+    if (opm) {
+        events = OpmEvents(v, key, tickRate);
+    } else {
+        uint8_t regs[256]{};
+        FuiToOpllUserVoice(v, regs);
+        for (int r = 0; r < 8; ++r) Put(events, 0, r, regs[r]);
+        auto note = CreateOpllNote(v, 0, key, 15, 1, kRate, tickRate);
+        for (auto& s : note.segments)
+            for (auto r : s.regs) Put(events, s.atSample, r.reg, r.val);
+    }
+    std::vector<uint8_t> data;
+    auto append = [&](uint32_t word) {
+        for (int i = 0; i < 4; ++i) data.push_back(static_cast<uint8_t>(word >> (8*i)));
+    };
+    append(opm ? 0x314d504fu : 0x314c504fu);
+    append(kRate * 3 / 2);
+    append(kClock);
+    append(opm ? 512 : 1024);
+    for (const auto& [when, writes] : events)
+        for (auto r : writes) {
+            append(when);
+            append((r.reg << 8) | r.val);
+        }
+    return data;
 }
 
 std::vector<int16_t> Audition(const FuiVoice& v, int key) {

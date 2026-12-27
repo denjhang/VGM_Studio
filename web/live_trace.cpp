@@ -1,4 +1,4 @@
-// Compact event transport for the nine-voice OPLL worklet. libvgm owns the
+// Compact event transport for the OPM and OPLL worklets. libvgm owns the
 // command parser, device configuration, sample clock and loop boundary.
 #include <cstdint>
 #include <cstdio>
@@ -12,15 +12,16 @@ class LiveTrace : public VGMPlayer {
     static inline LiveTrace *active;
     std::vector<uint32_t> words;
     int reg = -1;
+    bool opm = false;
     static UINT8 stopLoop(PlayerBase*, void*, UINT8 event, void*) {
         return event == PLREVT_LOOP;
     }
     static void write(void*, UINT8 address, UINT8 value) {
         auto& t = *active;
         if (address == 0) { t.reg = value; return; }
-        if (address != 1 || t.reg < 0 || t.reg >= 64 ||
-            (t.reg == 14 && (value & 32)) || t.words.size() >= 2000004)
-            throw std::runtime_error("Unsupported OPLL stream");
+        if (address != 1 || t.reg < 0 || (!t.opm && (t.reg >= 64 ||
+            (t.reg == 14 && (value & 32)))) || t.words.size() >= 2000004)
+            throw std::runtime_error("Unsupported FM stream");
         t.words.push_back(t.Tick2Sample(t._fileTick));
         t.words.push_back((t.reg << 8) | value);
         t.reg = -1;
@@ -29,19 +30,22 @@ public:
     bool capture(const char *output) {
         SetEventCallback(stopLoop, nullptr);
         const auto length = Tick2Sample(GetTotalTicks());
-        if (!length || length > 900*44100 || Start() || _devices.size()!=1) return false;
+        if (!length || length > 900*44100 || Start() || _devices.size()!=1)
+            throw std::runtime_error("Expected a single FM device and a valid timeline");
         auto& dev = _devices[0];
         PLR_SONG_INFO info{};
-        if (dev.vgmChipType != 1 || !dev.write8 || GetSongInfo(info) || info.volGain != 0x10000)
-            return false;
+        opm = dev.vgmChipType == 3;
+        if ((!opm && dev.vgmChipType != 1) || !dev.write8 || GetSongInfo(info))
+            throw std::runtime_error("Unsupported FM device");
         auto clock = GetChipClock(dev.vgmChipType, dev.chipID);
         auto& rs = dev.base.resmpl;
         if (clock < 3200000 || clock > 4000000 || rs.volumeL != rs.volumeR || rs.volumeL <= 0)
-            return false;
-        words = {0x314c504f, length, clock, uint32_t(rs.volumeL)};
+            throw std::runtime_error("Unsupported chip clock or output level");
+        words = {opm ? 0x314d504fu : 0x314c504fu, length, clock, uint32_t((int64_t(rs.volumeL)*info.volGain+32768)>>16)};
         active = this;
         dev.write8 = write;
-        if (Seek(PLAYPOS_SAMPLE, length) || reg != -1 || words.size() == 4) return false;
+        if (Seek(PLAYPOS_SAMPLE, length) || reg != -1 || words.size() == 4)
+            throw std::runtime_error("No usable register events");
         Stop();
         FILE* file = std::fopen(output, "wb");
         if (!file) return false;

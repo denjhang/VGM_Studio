@@ -46,7 +46,7 @@ C:\Python315\python.exe web/tune.py
 C:\Python315\python.exe web/tune.py --verify
 ```
 
-- 默认跳过已有候选。`python web/tune.py 01 32 --force` 只重建指定曲号的自动候选。两首参考曲会被跳过。已有的 `edits.json.gz` 不受影响。
+- Existing candidates are skipped by default. `python web/tune.py 01 32 --force` rebuilds only the selected candidates, skipping both reference tracks. Local histories in `edits.sqlite3` or legacy `edits.json.gz` are preserved.
 - `--verify` 使用初始工作副本重新应用每份候选，比较工作台输出、独立 VGM 和保存的 SHA-256 校验值，并确认采样总长与满幅计数。缓存按素材内容保存在 `.work/studio/tuning/`，相同音色与音频无需重复渲染。
 - 桥接测试重新导入两首手调曲，对照原有 VGM 的每个字节。另测替换音符、删除联动、移调、两倍速、循环起点、全静音、乐器往返及单键试听。
 - 当前移植目标固定为 YM2413。OPLL 0 号自定义音色是整颗芯片共享的资源。工作台仍沿用原项目的试听 VGM 写出路径。
