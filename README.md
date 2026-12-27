@@ -2,11 +2,28 @@
 
 VGM Studio turns a chip register log into an editable music project. Open a YM2151 track, follow its notes in the piano roll, and compare the original with a YM2413 arrangement at the same point in the song.
 
-[Windows x64](https://github.com/denjhang/VGM_Studio/releases/download/v0.5.0/VGM-Studio-v0.5.0-windows-x64.zip) | [Paradise v173 VGM](https://github.com/denjhang/VGM_Studio/releases/download/v0.5.0/Paradise-v173.vgm) | [Editable project](https://github.com/denjhang/VGM_Studio/releases/download/v0.5.0/Paradise-v173.vgms.zip) | [Noise listening kit](https://github.com/denjhang/VGM_Studio/releases/download/v0.5.0/YM2413-Noise.zip)
+[Windows x64](https://github.com/denjhang/VGM_Studio/releases/download/v0.5.1/VGM-Studio-v0.5.1-windows-x64.zip) | [Release notes](https://github.com/denjhang/VGM_Studio/releases/tag/v0.5.1) | [Seven YM2413 instruments](https://github.com/denjhang/VGM_Studio/releases/download/v0.5.1/CLUSTER-v7-instruments.zip)
+
+![CLUSTER v7 in VGM Studio with the custom Crystal Lead, piano roll and vibrato curve on FM5](docs/images/vgm-studio-cluster-v7.jpg)
+
+## Play Woo!! and CLUSTER
+
+Install Python 3.11 or later on Windows x64. Extract the Windows ZIP to a writable folder, close any older Studio server and double-click **VGM Studio.cmd**. Keep the console open. Click the song title to switch tracks. Press **Space** to play, **A** for the YM2151 original and **B** for the YM2413 arrangement.
+
+| Track | What to try | Downloads |
+| --- | --- | --- |
+| 04 Woo!! v3 | Solo FM4 around 00:18 to hear the custom bass give way to a metallic crash. | [VGM](https://github.com/denjhang/VGM_Studio/releases/download/v0.5.1/Woo-v3.vgm) / [Project](https://github.com/denjhang/VGM_Studio/releases/download/v0.5.1/Woo-v3.vgms.zip) |
+| 05 CLUSTER v7 | Select FM5 near 00:14 and open **Edit instrument** to inspect Crystal Lead. Solo FM2 and compare v6 with v7 for the shorter noise hat. | [VGM](https://github.com/denjhang/VGM_Studio/releases/download/v0.5.1/CLUSTER-v7.vgm) / [Project](https://github.com/denjhang/VGM_Studio/releases/download/v0.5.1/CLUSTER-v7.vgms.zip) |
+
+The Windows package includes both version histories. For a single editable snapshot, choose **Open VGM / Project** from the song menu, select an intact .vgms.zip file and choose **Restore snapshot**.
+
+## Paradise in v0.5.0
+
+[Paradise for Windows x64](https://github.com/denjhang/VGM_Studio/releases/download/v0.5.0/VGM-Studio-v0.5.0-windows-x64.zip) | [Paradise v173 VGM](https://github.com/denjhang/VGM_Studio/releases/download/v0.5.0/Paradise-v173.vgm) | [Editable project](https://github.com/denjhang/VGM_Studio/releases/download/v0.5.0/Paradise-v173.vgms.zip) | [Noise listening kit](https://github.com/denjhang/VGM_Studio/releases/download/v0.5.0/YM2413-Noise.zip)
 
 ![Paradise v173 in VGM Studio with the White Noise SD volume macro on FM6](docs/images/vgm-studio-paradise-v173.jpg)
 
-## Play Paradise
+### Play Paradise
 
 1. Install Python 3.11 or later on Windows x64. Extract the Windows ZIP to a writable folder, double-click **VGM Studio.cmd** and keep the console open.
 2. Press **Space** to play *Paradise* from *Spindizzy II* for the Sharp X68000. Press **A** for the YM2151 source or **B** for the YM2413 arrangement. The editor runs at [127.0.0.1:8732](http://127.0.0.1:8732/).
