@@ -68,3 +68,10 @@ Compare adjacent ordinary and fifth phrases, then compare the grouped leads with
 * Group by operator settings and envelope behavior. A single shared OPLL patch can support multiple articulations through volume and program macros. Keep its eight register bytes identical across simultaneous echoes.
 * Check whether a noise-like sound actually uses the noise generator. On Paradise, FM6 alternates metallic hats, broadband noise and pitched fills. A dedicated snare layer would obscure the contrast. FM9 is available for other uses.
 * Check key-on edges in the output log. A fixed gate on a segmented pitch bend can retrigger the drum at each segment. Retain the source gate for pitched fills. Compare onset timestamps including any duplicates, then listen across the loop boundary.
+
+## What changed on Woo!!
+
+* Group matching source patches across channels before choosing ROM pairs. Compare the attack and sustain at several pitches. FM1–3 share one pulse voice here, while FM5, FM7 and FM8 share the brass articulation with different levels and onset times.
+* Inspect the strongest partials before choosing a bass. The fifth and seventh harmonics stand out on FM4. A 6:1 modulator-to-carrier ratio produces both sidebands. Check the whole timeline for other patch 00 users before assigning a second custom voice to the ending.
+* Keep the original Paradise snare intact. Woo!! uses two variants with separate volume envelopes. The high snare keeps G3, Wave 06 → 04 → 04 and ARP 0, 58, 59. The low snare starts at C3 with Wave 02 → 06 → 04 → 04 and ARP 0, 0, 65, 66. Both reach the same two high pitches. Keep the original gates for the rapid hits.
+* Check the final half-second in isolation. If the last note has no key-off before the loop, verify that the chip receives the volume writes. The final Bell Splash and Metallic Crash use explicit gates of 35 and 22 ticks at 60 Hz so their tails decay independently.

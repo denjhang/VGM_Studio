@@ -255,3 +255,9 @@ The release includes the 143 available Paradise edits, with gaps in numbering fr
 On FM6, v154 preserves the original SD for comparison. In v155 the new SD uses 06 followed by 04 with no retrigger, fixed G3 and ARP 0, 58, 59. The final v173 envelope is 13, 13, 12, 11, 10, 0. Preserve this hand-tuned envelope when reusing the release instrument. The [noise study](../experiments/ym2413-noise/README.md) includes the dry candidates, a fast VGM-only experiment and a modulator envelope isolation test.
 
 Both sides of Convert now use live chip synthesis. Renames preserve the current stream. The history database stores a compressed baseline and subsequent differences, with a complete replay check before replacing old saves.
+
+### 04 Woo!! v3
+
+The [editable snapshot](../out/04-Woo/Woo-v3.vgms.zip) and [YM2413 VGM](../out/04-Woo/Woo-v3.vgm) capture the approved first pass over v2. All 23 slots have source labels and target voices. FM1–3 share the 14 → 05 pulse sound. FM5 plays the 07 → 09 brass lead, with quieter echoes on FM7 and FM8. FM4 alternates between bass and percussion. Hollow Bass and Metallic Crash share patch 00 at different times.
+
+The export preserves all 1,298 key-on timestamps on their original channels, a duration of 921,974 samples and a loop start at sample 13. Rhythm mode stays off and FM9 remains free. The mono mix measured −18.34 dBFS RMS against −18.43 dBFS for the original stereo downmix. The [arranging notes](YM2413-ARRANGING.md#what-changed-on-woo) cover the drum variations and ending.
