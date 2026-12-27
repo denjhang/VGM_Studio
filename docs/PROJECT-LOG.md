@@ -275,3 +275,9 @@ The [editable snapshot](../out/06-Tutorial/Tutorial-v30.vgms.zip) and [YM2413 VG
 FM4 plays low electric guitar with open and muted articulations. FM3 and FM7 use separate lead and echo patches. The v4 lead switches ROM 14 to 10. In v5 the louder FM3 lead uses a custom 2:1 patch based on the Evolution electric guitar. The source pitch curve supplies bends and vibrato. Adding the instrument's own repeating pitch macro would double that motion.
 
 The author adjusted the modulator on FM3, bringing TL from 21 to 17 and AR from 15 to 12, enabling AM and turning off EGS by v29. Feedback stays at 6. At 00:12.18, compare the sustained note with v5. The last edit in v30 raises the instrument gain for the lead from -1 to 0. Over the 92 lead notes, RMS went from -20.95 to -17.94 dBFS. The other eight channels match v29 sample for sample. The mix peaks at -0.11 dBFS in the libvgm render.
+
+### 07 HURRY UP! v7
+
+The [project](../out/07-Hurry-Up/Hurry-Up-v7.vgms.zip), [VGM](../out/07-Hurry-Up/Hurry-Up-v7.vgm) and [ten Furnace instruments](../out/07-Hurry-Up/YM2413-v7/) preserve the layered v5 arrangement. The v6 experiment used a single SD5 voice. Version 7 branches directly from v5 and keeps all 679 source key-ons at their original sample positions. FM9 contributes 19 additional wire attacks aligned with FM2. The loop starts at sample 3,327 of 783,845 at 44.1 kHz.
+
+The FM2 and FM3 snares use Wave 15, 04, 05 and a shorter decay. The percussive bass switches from custom noise to preset 13. Neither preset 11 nor 12 appears in the exported register stream. FM1 and FM9 still match v5 sample for sample. The mono mix peaks at -2.85 dBFS in the Studio WASM render.

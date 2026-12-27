@@ -2,11 +2,26 @@
 
 VGM Studio turns a chip register log into an editable music project. Open a YM2151 track, follow its notes in the piano roll, and compare the original with a YM2413 arrangement at the same point in the song.
 
-[Windows x64](https://github.com/denjhang/VGM_Studio/releases/download/v0.5.2/VGM-Studio-v0.5.2-windows-x64.zip) | [Release notes](https://github.com/denjhang/VGM_Studio/releases/tag/v0.5.2) | [Tutorial VGM](https://github.com/denjhang/VGM_Studio/releases/download/v0.5.2/Tutorial-v30.vgm) | [Editable project](https://github.com/denjhang/VGM_Studio/releases/download/v0.5.2/Tutorial-v30.vgms.zip) | [14 YM2413 instruments](https://github.com/denjhang/VGM_Studio/releases/download/v0.5.2/Tutorial-v30-instruments.zip)
+[Windows x64](https://github.com/denjhang/VGM_Studio/releases/download/v0.5.3/VGM-Studio-v0.5.3-windows-x64.zip) | [Release notes](https://github.com/denjhang/VGM_Studio/releases/tag/v0.5.3) | [HURRY UP! VGM](https://github.com/denjhang/VGM_Studio/releases/download/v0.5.3/Hurry-Up-v7.vgm) | [Editable project](https://github.com/denjhang/VGM_Studio/releases/download/v0.5.3/Hurry-Up-v7.vgms.zip) | [10 YM2413 instruments](https://github.com/denjhang/VGM_Studio/releases/download/v0.5.3/Hurry-Up-v7-instruments.zip)
+
+![HURRY UP! v7 playing with the snare, kick and hat in the piano roll and the custom FM5 noise patch open](docs/images/vgm-studio-hurry-up-v7.jpg)
+
+## Play HURRY UP!
+
+The v0.5.3 Windows package opens **07 HURRY UP!** from *Spindizzy II* with all seven versions. This 17.8-second percussion track uses all nine YM2413 melodic channels. The chip's rhythm mode stays off.
+
+1. Install Python 3.11 or later on Windows x64. Extract the ZIP to a writable folder, close older Studio servers and double-click **VGM Studio.cmd**. Keep the console open.
+2. Press **Space** to play. Use **A** for the original YM2151 and **B** for the YM2413 arrangement. Select FM4, then **Ctrl + click** FM2 and FM5 to see the kick, snare and hats together.
+3. Compare **v5** and **v7** on FM2. The new snare changes presets from 15 to 04 to 05. Solo FM2 and FM9 together to hear the wires over the drum body. **v6** is a separate single-layer experiment.
+4. Listen to FM4 at 00:17.15 and 00:17.43. Both fills slide down an octave. FM7 doubles the hits and FM6 supplies a delayed echo.
+
+The [arranging notes](docs/YM2413-ARRANGING.md#what-changed-on-hurry-up) describe the patch changes. To restore v7 alone, choose **Open VGM / Project** from the song menu and select the intact .vgms.zip file.
+
+## Tutorial in v0.5.2
+
+[Tutorial for Windows x64](https://github.com/denjhang/VGM_Studio/releases/download/v0.5.2/VGM-Studio-v0.5.2-windows-x64.zip) | [Release notes](https://github.com/denjhang/VGM_Studio/releases/tag/v0.5.2) | [Tutorial VGM](https://github.com/denjhang/VGM_Studio/releases/download/v0.5.2/Tutorial-v30.vgm) | [Editable project](https://github.com/denjhang/VGM_Studio/releases/download/v0.5.2/Tutorial-v30.vgms.zip) | [14 YM2413 instruments](https://github.com/denjhang/VGM_Studio/releases/download/v0.5.2/Tutorial-v30-instruments.zip)
 
 ![Tutorial v30 playing with the Evolution Electric Guitar on FM3 and its vibrato curve in the piano roll](docs/images/vgm-studio-tutorial-v30.jpg)
-
-## Play Tutorial
 
 1. Install Python 3.11 or later on Windows x64. Extract the ZIP to a writable folder, close older Studio servers and double-click **VGM Studio.cmd**. Keep the console open.
 2. Press **Space** to play *06 Tutorial* from *Spindizzy II*. Press **A** for the YM2151 original or **B** for the YM2413 arrangement.

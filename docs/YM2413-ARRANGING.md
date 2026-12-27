@@ -82,3 +82,10 @@ Compare adjacent ordinary and fifth phrases, then compare the grouped leads with
 * Give the loudest lead first use of patch 00. FM3 uses the [Evolution guitar](../out/06-Tutorial/YM2413-v30/Custom%20-%20Evolution%20Electric%20Guitar.fui) and FM7 keeps its own ROM patch sequence. This lets the echo overlap the lead without rewriting its custom patch.
 * For the sustained note at 00:12.18, compare the attack and tail with the source pitch curve enabled. The hand-tuned modulator uses multiplier 2 against carrier 1, TL 17, AR 12, AM on and EGS off, with feedback 6. Leave the pitch macro empty when the source already supplies the bend and vibrato.
 * Change the lead's instrument gain after matching the tone. The final step from −1 to 0 raised the FM3 lead by 3 dB. Check the other eight channel renders against the preceding version and check the peak of the full mix before adding any more gain.
+
+## What changed on HURRY UP!
+
+* Solo the drum body, its echo and the wires separately. The ringing on FM2 and FM3 came from switching to preset 12 after the first tick. A second keyboard attack came from preset 11 between the custom noise and the bass. Check the program writes on every layer, including the echoes.
+* Match the onset and the decay separately. Switching from a quiet first tick to noise delayed the apparent hat attack by about 17 ms. Starting on custom noise fixes the onset. The short, tight and open hats share patch 00 with separate volume envelopes.
+* For the snare, compare the first 100 ms across repeated hits. The 15 to 04 to 05 sequence leaves room for FM9 to carry the wires. A single SD5 works as an alternate take in v6. The preferred v7 keeps the layered groove from v5.
+* A pitch macro on every hit made the middle fills sound like slides. The source has two distinct downward slides on FM4 near the end, doubled on FM7 and echoed on FM6. Keep the original curves and check all six register sequences for a twelve-semitone fall.
