@@ -6,6 +6,23 @@ VGM Studio turns a chip register log into an editable music project. Open a YM21
 
 ![HURRY UP! v7 playing with the snare, kick and hat in the piano roll and the custom FM5 noise patch open](docs/images/vgm-studio-hurry-up-v7.jpg)
 
+## Spindizzy II arrangements
+
+Choose **Open VGM / Project** in the song menu and open a `.vgms.zip` file intact to edit a snapshot. Each standalone VGM plays the matching YM2413 arrangement. Use the current source build for the newest projects.
+
+| Track | Version | Files |
+| --- | --- | --- |
+| 01 Arsys Logo | v4 | [Project](out/01-Arsys-Logo/Arsys-Logo-v4.vgms.zip) · [VGM](out/01-Arsys-Logo/Arsys-Logo-v4.vgm) |
+| 02 Zoom Up | v154 | [Project](out/02-Zoom-Up/Zoom-Up-v154.vgms.zip) · [VGM](out/02-Zoom-Up/Zoom-Up-v154.vgm) |
+| 03 Paradise | v173 | [Project](out/03-Paradise/Paradise-v173.vgms.zip) · [VGM](out/03-Paradise/Paradise-v173.vgm) |
+| 04 Woo!! | v3 | [Project](out/04-Woo/Woo-v3.vgms.zip) · [VGM](out/04-Woo/Woo-v3.vgm) |
+| 05 CLUSTER | v7 | [Project](out/05-CLUSTER/CLUSTER-v7.vgms.zip) · [VGM](out/05-CLUSTER/CLUSTER-v7.vgm) |
+| 06 Tutorial | v30 | [Project](out/06-Tutorial/Tutorial-v30.vgms.zip) · [VGM](out/06-Tutorial/Tutorial-v30.vgm) |
+| 07 HURRY UP! | v7 | [Project](out/07-Hurry-Up/Hurry-Up-v7.vgms.zip) · [VGM](out/07-Hurry-Up/Hurry-Up-v7.vgm) |
+| 08 Quadrant 2 | v221 | [Project](out/08-Quadrant-2/Quadrant-2-v221.vgms.zip) · [VGM](out/08-Quadrant-2/Quadrant-2-v221.vgm) |
+
+In **Zoom Up**, listen to the FM5 guitar from 00:50.44 to 00:54.17. The four notes in this phrase are one volume step louder than in v153. In **Quadrant 2**, the closing phrase returns to guitar A on FM5. Its FM6 echo and FM8 double also return to their A instruments, keeping the custom patch consistent across the loop.
+
 ## Play HURRY UP!
 
 The v0.5.3 Windows package opens **07 HURRY UP!** from *Spindizzy II* with all seven versions. This 17.8-second percussion track uses all nine YM2413 melodic channels. The chip's rhythm mode stays off.
@@ -112,7 +129,9 @@ The transport requires WebAssembly, Web Workers and AudioWorklet. A missing core
 
 **Custom patch priority.** Under **00 Custom**, set **FM Priority** from 1 (highest) to 9 (lowest). Moving a channel shifts the others and saves the order in the project. Hover over the control to see the full order. During overlaps, the highest-priority channel currently keyed on with preset 00 supplies the shared patch. When it releases or switches to ROM, the next active custom channel takes over. Pitch and channel volume stay independent. The same rule applies to live playback and VGM export.
 
-**Versions.** Use the numbered selector next to A/B to compare saved arrangements. A check mark identifies the working version. Older versions open read-only. Drag a panel divider to resize it or double-click to reset it.
+**Versions.** Hover over the version number next to A/B to see its history. Click the adjacent version link to browse the full path and other branches. A check mark identifies the working version. Editing an earlier project version appends a new version based on the one you selected. For example, editing v26 when v32 is current creates v26 → v33 and keeps v27 through v32. Undo follows the parent, and Redo returns to the child you just left. Audio-only archives have no editable project state.
+
+**Instrument selection.** The editor remembers the selected instrument for each song and channel. Seeking, switching tabs and comparing versions keep the selected instrument when it exists in both versions. The track list follows playback independently. Fixed-note YM2413 percussion uses its programmed base pitch when auditioned from the keyboard. Drag a panel divider to resize it or double-click to reset it.
 
 ## Project files
 

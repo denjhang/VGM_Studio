@@ -35,7 +35,9 @@
     <div class="seg" id="modes">
       <button data-mode="source" title="Original · A"><kbd>A</kbd> YM2151</button>
       <button data-mode="target" title="Selected arrangement · B" class="active"><kbd>B</kbd> YM2413</button>
-      <label class="versionPick">Version<select id="version" aria-label="YM2413 Version" disabled></select></label>
+      <label class="versionPick">Version<select id="version" aria-label="YM2413 Version" aria-describedby="versionHint" disabled></select></label>
+      <button id="lineage" aria-label="Version history" aria-describedby="versionHint" disabled>↳</button>
+      <div id="versionHint" role="tooltip"></div>
     </div>
     <div class="spacer"></div>
     <button id="tempo" title="Tempo and grid detection"><span id="bpm">—</span><small>BPM</small><small id="tempoMode"></small></button>

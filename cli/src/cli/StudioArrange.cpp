@@ -18,6 +18,7 @@ struct Entry {
     bool moved = false;
     bool hadNext = false;
     bool orphaned = false;
+    uint32_t preRoll = 0;
 };
 
 std::string Id(int channel, int index) {
@@ -128,6 +129,18 @@ void RenderLane(std::vector<Entry>& entries, Channel& channel, json& view, doubl
         for (auto& seg : n.segments) seg.atSample = Scale(seg.atSample, tempo);
         e.view["start"] = n.startSample;
         e.view["end"] = n.endSample;
+        // A silent preparation tick can prime the ROM operators in a gap.
+        // Keep the score on the grid and never steal a preceding release.
+        if (e.preRoll && !n.segments.empty()) {
+            const auto prev = channel.notes.empty() ? 0u : channel.notes.back().endSample + 1;
+            const auto gap = n.startSample > prev ? n.startSample - prev : 0u;
+            const auto lead = std::min(gap, Scale(e.preRoll, tempo));
+            n.startSample -= lead;
+            for (auto& seg : n.segments) seg.atSample -= lead;
+            n.endSample = n.segments.back().atSample;
+            e.view["triggerStart"] = n.startSample;
+            e.view["triggerEnd"] = n.endSample;
+        }
         view["notes"].push_back(std::move(e.view));
         channel.notes.push_back(std::move(n));
     }
@@ -229,6 +242,15 @@ json Arrange(ConvertResult& result, const json& config) {
             }
             // Sum all offsets before limiting the four-bit attenuation.
             const auto slot = e.view.at("slot").get<std::string>();
+            if (config.contains("voices") && config.at("voices").contains(slot) &&
+                config.at("voices").at(slot).value("primeSilentTick", false)) {
+                const auto& v = result.voices.at(slot).target;
+                const auto& volMacro = v.macros[0];
+                if (v.opllPreset > 0 && !volMacro.val.empty() && volMacro.val.front() == 0 &&
+                    !volMacro.delay && !volMacro.type && ParseInstrumentTags(v.name).noteOffSelf &&
+                    result.tickRateUsed > 0 && n.startSample < base.totalSamples)
+                    e.preRoll = std::lround(double(base.sampleRate) / result.tickRateUsed);
+            }
             const int dest = !isLink && edit.contains("channel") ?
                 IntRange(edit.at("channel"),1,9,"channel") - 1 : ch;
             Rewrite(n, ch, trans, gain[dest] + trim[slot] + vol - from);
@@ -290,14 +312,18 @@ json Arrange(ConvertResult& result, const json& config) {
     base.totalSamples = Scale(base.totalSamples, tempo);
     if (base.loopSample >= 0) base.loopSample = Scale(base.loopSample, tempo);
     OpllPatchPlan patches;
+    CustomPatchPriority priority;
     for (const auto& c : doc.channels) {
         for (const auto& n : view["channels"][c.index]["notes"]) {
-            const auto& voice = result.voices.at(n.at("slot").get<std::string>()).target;
+            const auto slot = n.at("slot").get<std::string>();
+            const auto& voice = result.voices.at(slot).target;
+            if (config.contains("voices") && config.at("voices").contains(slot) &&
+                config.at("voices").at(slot).value("holdSharedPatch", false))
+                priority.holdSharedPatch.at(c.index).insert(patches.at(c.index).size());
             patches.at(c.index).push_back(UserPatch(voice));
         }
     }
     std::string error;
-    CustomPatchPriority priority;
     if (config.contains("customPriority")) {
         const auto& order = config.at("customPriority");
         Require(order.is_array() && order.size() == 9, "Expected nine priority channels.");

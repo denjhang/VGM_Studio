@@ -1,6 +1,17 @@
 // YM2413 keyboard preview. Furnace still renders the other chip families and
 // advanced macros. Keep the chip instance private to the currently held key.
 const rate=49716
+// Resolve the live draft, including tags imported before a save completes.
+// A percussion key triggers its own base note regardless of the piano key.
+export function fixedNoteMidi(v){
+  if(v?.type!==13)return
+  const match=/(?:^|[-\s])note[:_]([a-gA-G])([#+b_-]?)(\d+)(?=$|[-\s])/.exec(v.name||'')
+  if(!match)return
+  const [,letter,acc,oct]=match
+  const key='C D EF G A B'.indexOf(letter.toUpperCase())+(Number(oct)+1)*12+
+    (acc==='b'?-1:acc==='#'||acc==='+'?1:0)
+  if(key>=0&&key<=127)return key
+}
 // Match FreqToOpllFnum, including its downward rounding. A drum's fixed
 // note can already be near the upper limit before its ARP is applied.
 export function fixedPitch(midi){
@@ -8,7 +19,7 @@ export function fixedPitch(midi){
   const raw=440*2**((midi-69)/12)/unit
   let steps=Math.min(511*128,Math.floor(raw)),scale=1
   while(steps>511){steps>>=1;scale*=2}
-  return {steps:steps*scale,hz:steps*scale*unit,limited:raw>511*128}
+  return {steps:steps*scale,hz:steps*scale*unit,limited:raw>511*128,fnum:steps,block:Math.log2(scale)}
 }
 let module
 if(typeof window!=='undefined'){
@@ -46,14 +57,22 @@ export function chipVoice(core,v,midi,hz=60){
   const {reset,write,render,memory}=new WebAssembly.Instance(core).exports
   reset()
   patch(v).forEach((value,r)=>write(r,value))
-  let tick=0,frame=0,until=0,high=0,held=true
+  let tick=0,frame=0,until=0,high=0,held=true,base=fixedNoteMidi(v)
   function update(){
     const volume=Math.max(0,step(v.macros[0],tick,15)-(v.op[1].tl||0))
-    const key=midi+step(v.macros[1],tick,0)
+    const key=(base??midi)+step(v.macros[1],tick,0)
     const program=step(v.macros[3],tick,v.opllPreset)
-    let f=440*2**((key-69)/12)*524288*72/3579545,block=0
-    while(f>511.49&&block<7){block++;f/=2}
-    f=Math.min(511,Math.round(f))
+    let f,block
+    if(base!=null){
+      const pitch=fixedPitch(key)
+      f=pitch.fnum
+      block=pitch.block
+    }else{
+      f=440*2**((key-69)/12)*524288*72/3579545
+      block=0
+      while(f>511.49&&block<7){block++;f/=2}
+      f=Math.min(511,Math.round(f))
+    }
     high=(v.alg&1)<<5|block<<1|f>>8
     write(0x30,program<<4|15-volume)
     write(0x10,f&255)
@@ -64,6 +83,7 @@ export function chipVoice(core,v,midi,hz=60){
     update(next){
       if(!held||!supported(next))return
       v=structuredClone(next)
+      base=fixedNoteMidi(v)
       patch(v).forEach((value,r)=>write(r,value))
       // Re-evaluate the current tick without retriggering the envelope.
       if(tick){tick--;update()}

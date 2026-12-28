@@ -496,7 +496,7 @@ export class Transport{
     if(!voice||!before)return bank.live.port.postMessage(null)
     // Spans already use output frames. Scale the macro clock only once.
     const spans=view.channels.map(c=>c.notes.filter(n=>n.slot===slot&&n.end>n.start)
-      .flatMap(n=>[n.start,n.end]))
+      .flatMap(n=>[n.triggerStart??n.start,n.triggerEnd??n.end]))
     const arp=v=>{
       const m=v.macros[1]
       if(m.type||m.mode||m.delay||m.val.length>1||Math.abs(m.val[0])>120)return null

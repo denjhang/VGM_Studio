@@ -28,7 +28,10 @@ struct ConvertOptions {
     // 编辑器使用曲内稳定槽位。按原始寄存器判定槽位之后才套用修改。
     std::map<std::string, FuiVoice> sourceOverrides;
     std::map<std::string, FuiVoice> targetOverrides;
+    // (Channel, source block index) -> (original slot, alternate target ordinal).
+    std::map<std::pair<int, size_t>, std::pair<std::string, int>> targetVariants;
     std::set<std::string> legacyArpSlots;
+    std::set<std::string> extendOpenGates;
     bool collectVoices = false;
     bool deferUserPatches = false;  // Studio applies note edits before allocating preset 00.
     uint32_t targetClock = 3579545;  // YM2413 标准时钟
@@ -133,6 +136,8 @@ using OpllPatchPlan = std::array<std::vector<OpllPatch>, 9>;
 OpllPatch UserPatch(const FuiVoice& voice);
 struct CustomPatchPriority {
     std::array<int, 9> channels{};
+    // Echo notes which keep the shared patch through gaps in the lead.
+    std::array<std::set<size_t>, 9> holdSharedPatch;
     std::string warning;
 };
 bool ScheduleUserPatches(Document& doc, const OpllPatchPlan& plan, std::string& error,

@@ -587,12 +587,12 @@ export class Roll{
    const tone=e=>this.high-Math.floor((e.offsetY-top)/this.lane)
    const hit=e=>e.offsetX>=left&&this.boxes?.find(b=>e.offsetX>=b.x&&e.offsetX<=b.x+b.len&&e.offsetY>=b.y&&e.offsetY<b.y+b.height)
    const add=e=>{
-     if(s.comparison||e.offsetY>=this.bottom)return
+     if(s.archive||e.offsetY>=this.bottom)return
      const start=clamp(this.snap(pos(e)),0,this.t.total-1),midi=tone(e)
      this.a.add(start,clamp(this.snap(start+this.step),start+1,this.t.total),midi)
    }
    el.ondblclick=e=>{if(!this.drawMode&&!hit(e)&&e.offsetX>=left&&e.offsetY>top)add(e)}
-   el.oncontextmenu=e=>{e.preventDefault();const b=hit(e);if(!s.comparison&&b&&!b.fx){this.a.select(b.n,false,b.ch);this.a.remove()}}
+   el.oncontextmenu=e=>{e.preventDefault();const b=hit(e);if(!s.archive&&b&&!b.fx){this.a.select(b.n,false,b.ch);this.a.remove()}}
    el.onwheel=e=>this.navigate(e,false)
    el.onpointerdown=e=>{
      if(e.button!==0||!s.view)return
@@ -602,7 +602,7 @@ export class Roll{
      const b=hit(e)
      if(!b){if(this.drawMode)add(e);else this.a.select(null,false);return}
      this.a.select(b.n,e.shiftKey||e.ctrlKey,b.ch)
-     if(s.comparison||b.fx||e.ctrlKey||e.shiftKey)return
+     if(s.archive||b.fx||e.ctrlKey||e.shiftKey)return
      el.setPointerCapture(e.pointerId)
      this.drag={ch:b.ch,x:e.offsetX,y:e.offsetY,resize:b.len>6&&b.x+b.len-e.offsetX<6,note:b.n,next:b.n}
    }

@@ -1,6 +1,7 @@
 import {openInstrument,voiceEdits,instrumentName,instrumentFilename} from './instrument.js'
-import {rememberSong,restoreSong} from './session.js'
+import {rememberSong,restoreSong,rememberInstrument,preferredInstrument,lastChannel,versionChain} from './session.js'
 import {Transport,listen,volume,silence,pressChip} from './audio.js'
+import {fixedNoteMidi} from './opll.js'
 import {Roll,$,colors,pitch,name,stamp,clamp,slotAt,channelCount,mixMask,selectChannels} from './roll.js'
 import {arrangeDocks,composeDocks} from './dock.js'
 
@@ -66,7 +67,7 @@ const codec={
  onDecode:file=>request('decode',file),
  onEncode:async voice=>download(await request('encode',{voice},true),instrumentFilename(voice)),
  onAudition:(voice,midi=69,hz=60)=>{
-   return pressChip(voice,midi,hz,signal=>request('audition-trace',{voice,midi,hz},true,signal),toast)
+   return pressChip(voice,midi,hz,signal=>request('audition-trace',{voice,midi:fixedNoteMidi(voice)??midi,hz},true,signal),toast)
  }
 }
 let S={id:'01',ch:0,channels:[0],refBpm:120,selected:new Set(),busy:false},roll,t,composer
@@ -143,7 +144,7 @@ function controls(){
  $('#bpm').textContent=+(S.refBpm*sec).toFixed(2)
  $('#duration').textContent='/ '+stamp(t.total/sec)
  const w=(S.view.warnings||[]).filter(message=>!message.startsWith('YM2413 preset 00 is shared during overlaps.'))
- const version='v'+S.version+(S.comparison?' · Read-only · Current v'+S.workingVersion:' · Current')
+ const version=versionEdge(S)+(S.archive?' · Audio archive':S.comparison?' · Edit to branch · Current v'+S.workingVersion:' · Current')
  $('#version').disabled=S.busy
  status(t.requested&&!t.src?'Starting playback · '+stamp(t.offset/sec):S.busy&&!t.switching?'Loading project…':t.src?'Playing · '+(t.mode==='target'?'YM2413 · '+version:'YM2151'):version+' '+(w.length&&!S.archive?String(w[0]).slice(0,64):S.label))
 }
@@ -157,7 +158,7 @@ t.onPreview=(live,error)=>{
  if(error)console.error('Real-time playback',error)
 }
 t.neighborUrl=()=>{
- const v=S.comparison?S.workingVersion:S.versions.find(v=>v.number<S.version)?.number
+ const v=S.comparison?S.workingVersion:S.baseVersion
  return v?'/api/live?id='+S.id+'&version='+v+'&revision='+S.revision:null
 }
 function updateCursor(){
@@ -221,9 +222,13 @@ function mix(){
  roll.paint()
 }
 function channel(i,toggle=false,keep=false,at=t.position){
+ if(keep&&!toggle&&editor()){
+   roll.fit();roll.paint()
+   return
+ }
  if(keep&&!toggle&&S.channels.includes(i))S.ch=i
  else Object.assign(S,selectChannels(S.channels,S.ch,i,toggle))
- S.slot=mainSlot(S.ch,at);S.selected.clear()
+ S.slot=preferredInstrument(S,mainSlot(S.ch,at));S.selected.clear()
  roll.fit();drawTracks();inspect();roll.paint()
  followVoice()
 }
@@ -235,7 +240,8 @@ function choose(n,append,ch=S.ch){
  if(n){
    if(S.selected.has(n.index))S.selected.delete(n.index)
    else S.selected.add(n.index)
-   S.slot=n.slot
+   if(!editor())S.slot=n.slot
+   else if(+editor().dataset.channel!==S.ch)S.slot=preferredInstrument(S,n.slot)
  }
  inspect();roll.paintPiano()
  followVoice()
@@ -273,7 +279,7 @@ function inspect(){
  ${S.archive?'<p class="muted archiveInfo">Audio archive only. The roll shows original notes.</p>':`<label>YM2413 preset <span class="mono">${v.macros[3].val.length?'WAVE '+v.macros[3].val.slice(0,8).join(' → '):''}</span></label>
  <select id="preset" title="Switch preset and clear the existing WAVE macro">${presets.map((p,j)=>`<option value="${j}" ${j===v.opllPreset?'selected':''}>${String(j).padStart(2,'0')} &nbsp; ${p}</option>`).join('')}</select>
  ${graph(v)}
- <div class="row"><button class="wide" id="instrument">${icon('sliders')} ${S.comparison?'View instrument':'Edit instrument'}</button><button id="test" title="Audition" style="margin-top:10px">${icon('play')}</button></div>`}`}
+ <div class="row"><button class="wide" id="instrument">${icon('sliders')} ${S.archive?'View instrument':'Edit instrument'}</button><button id="test" title="Audition" style="margin-top:10px">${icon('play')}</button></div>`}`}
  </div>
  <div class="ipart mixLevels" ${S.archive?'hidden':''}>
  <div class="row"><b>YM2413 mix</b><div class="spacer"></div><small>Steps · FM ${i+1}</small></div>
@@ -289,9 +295,9 @@ function inspect(){
  <div class="row"><button id="lower">− semitones</button><button id="raise">+ semitones</button><div class="spacer"></div><button id="del" title="Delete">${icon('trash')}</button></div>
  <p class="info" id="registers"></p>`:`${firstFx?`<button class="wide" id="findFx">View ${name(pitch(firstFx))} · ${effectNames[firstFx.effects[0].type]} ↗</button>`:''}<p class="muted" style="margin:10px 0">Click a note to inspect pitch and registers. Drag to move or transpose. Double-click empty space to add a note.</p>`}</div>
  <div class="ipart"><h3>Chip mapping</h3><div class="row"><span class="chip">YM2151</span> → <span class="chip">YM2413</span></div><p class="muted" style="margin-top:8px">4 → 2 operators · 8 → 9 channels<br>DT2 and D2R have no direct equivalent.</p>
- ${S.candidate&&!S.comparison&&S.version===1?'<button class="wide" id="autoMix">Apply reference mix</button>':''}</div>`
- if(S.comparison)el.querySelectorAll('input,select,#lower,#raise,#del').forEach(el=>el.disabled=true)
- el.querySelectorAll('[data-slot]').forEach(b=>b.onclick=()=>{S.slot=b.dataset.slot;S.selected.clear();inspect();roll.paintPiano()})
+ ${S.candidate&&!S.archive&&S.version===1?'<button class="wide" id="autoMix">Apply reference mix</button>':''}</div>`
+ if(S.archive)el.querySelectorAll('input,select,#lower,#raise,#del').forEach(el=>el.disabled=true)
+ el.querySelectorAll('[data-slot]').forEach(b=>b.onclick=()=>{S.slot=b.dataset.slot;rememberInstrument(S);S.selected.clear();inspect();roll.paintPiano();followVoice()})
  if(v&&!S.archive){
    if(presetsPending.has(S.slot))$('#preset').value=String(presetsPending.get(S.slot))
    $('#preset').onchange=e=>choosePreset(S.slot,+e.target.value)
@@ -334,13 +340,13 @@ const editor=()=>$('.workspace .ie-dialog[open]')
 const presetsPending=new Map()
 let applyingPresets=false
 async function choosePreset(slot,opllPreset){
- if(S.comparison)return
+ if(S.archive)return
  presetsPending.set(slot,opllPreset)
  if(applyingPresets)return
  const song=S.id
  applyingPresets=true
  try{
-   while(presetsPending.size&&S.id===song&&!S.comparison){
+   while(presetsPending.size&&S.id===song&&!S.archive){
      const edits=Array.from(presetsPending,([slot,opllPreset])=>({
        op:'voice',slot,customPriority:opllPreset===0?'channel':undefined,target:{opllPreset,macros:{3:{val:[]}}}
      }))
@@ -386,12 +392,13 @@ function switchChip(mode){
 async function editInstrument(settings={}){
  if(!env()||S.archive)return
  const previous=editor()
- if(previous&&previous.dataset.slot===S.slot)return
+ if(previous&&previous.dataset.slot===S.slot&&+previous.dataset.channel===S.ch)return
  if(previous&&!await previous.finish())return
  const slot=S.slot,song=S.id,ch=S.ch
+ rememberInstrument(S)
  let rev=S.revision
  if(t.instrumentSolo)t.soloInstrument(S.view,ch,slot)
- openInstrument({...codec,slot,...env(),initialSide:t.mode,onSide:switchChip,readOnly:S.comparison,tickRate:S.view.tickRate,
+ openInstrument({...codec,slot,...env(),initialSide:t.mode,onSide:switchChip,readOnly:S.archive,tickRate:S.view.tickRate,
  settings,channel:ch,customPriority:S.view.customPriority??[1,2,3,4,5,6,7,8,9],
  getFixedMidi:()=>S.view.voices[slot]?.fixedMidi,
  choices:side=>[...new Set([...S.view.channels[ch].notes.map(n=>n.slot),slot])]
@@ -399,7 +406,7 @@ async function editInstrument(settings={}){
  onSelect:async(next,settings)=>{
    const panel=editor()
    if(!panel||!await panel.finish())return
-   if(song!==S.id||ch!==S.ch||!S.view.voices[next])return
+   if(song!==S.id||ch!==S.ch||slot!==S.slot||!S.view.voices[next])return
    S.slot=next;S.selected.clear()
    inspect();roll.paintPiano()
    await editInstrument(settings)
@@ -408,9 +415,9 @@ async function editInstrument(settings={}){
  onSolo:()=>t.soloInstrument(S.view,ch,t.instrumentSolo?null:slot),
  onClose:()=>{if(!editor())clearInstrumentSolo()},
  onPreview:voice=>{
-   if(S.id===song&&!S.comparison)t.previewVoice(S.view,slot,voice)
+   if(S.id===song&&!S.archive)t.previewVoice(S.view,slot,voice)
  },onApply:async change=>{
-   if(S.id!==song||S.revision!==rev)throw Error('The project changed. Reopen the instrument to avoid overwriting edits.')
+   if(S.id!==song||S.revision!==rev||S.slot!==slot||S.ch!==ch)throw Error('The project changed. Reopen the instrument to avoid overwriting edits.')
    const edits=voiceEdits(S.view,slot,change)
    const name=instrumentName((change.target||change.source)?.name||'')||'instrument'
    if(edits.every(e=>e.op==='rename'))await renameInstruments(edits,name)
@@ -450,12 +457,47 @@ function readGrid(){
  $('#tempoMode').textContent=custom?'Manual':!timing.estimated?'Default':timing.confidence<.5?'Unconfirmed':'Auto'
  $('#tempo').title=`Reference ${+S.refBpm.toFixed(2)} BPM · Grid offset ${S.origin} samples · Adjust grid and playback tempo`
 }
+function versionEdge(row){
+ return (row.baseVersion?'v'+row.baseVersion+' → ':'')+'v'+(row.number??row.version)
+}
+function updateVersionHint(){
+ const versionHint=$('#versionHint')
+ const chain=versionChain(S.versions,S.version)
+ const row=chain.at(-1)
+ if(!row)return
+ const path=chain.map(v=>'<span>v'+v.number+'</span>').join(' <i>→</i> ')
+ const kind=S.archive?'Audio archive':S.comparison?'Editing creates a branch':'Current version'
+ versionHint.innerHTML=`<small>${kind}</small><b>${versionEdge(row)}</b>
+   <div class="hintChange">${esc(row.label)}</div><div class="hintPath">${path}</div>`
+}
+function showHistory(){
+ const chain=versionChain(S.versions,S.version)
+ const paths=chain.map(v=>`<button data-version="${v.number}" class="${v.number===S.version?'active':''}" title="${versionEdge(v)} · ${esc(v.label)}">v${v.number}</button>`).join(' → ')
+ const list=S.versions.map(v=>`<button data-version="${v.number}" class="${v.number===S.version?'active':''}">
+   <b>${versionEdge(v)}${v.inferred?' *':''}</b><span>${esc(v.label)}</span>${v.number===S.workingVersion?'<small>Current</small>':''}</button>`).join('')
+ dialog('Version history',`<strong>Path to v${S.version}</strong>
+   <div class="versionPath">${paths}</div>
+   <strong>All versions</strong>
+   <div class="list versions">${list}</div>
+   <p>Editing a project version creates a new version from it. All branches stay available.${S.versions.some(v=>v.inferred)?' * Parent inferred from legacy save order.':''}</p>`)
+ const path=$('.versionPath')
+ path.scrollTop=path.scrollHeight
+ const active=$('.versions .active')
+ if(active)active.parentElement.scrollTop=active.offsetTop-active.parentElement.offsetTop
+ for(const b of document.querySelectorAll('#dialogContent [data-version]'))b.onclick=()=>{
+   close()
+   switchVersion(+b.dataset.version)
+ }
+}
+$('#lineage').onclick=showHistory
 function updateVersions(){
+ updateVersionHint()
  const picker=$('#version')
- picker.innerHTML=S.versions.map(v=>`<option value="${v.number}" title="${esc(v.label)}">v${v.number}${v.number===S.workingVersion?' ✓':''}</option>`).join('')
+ picker.innerHTML=S.versions.map(v=>`<option value="${v.number}" title="${versionEdge(v)} · ${esc(v.label)}">v${v.number}${v.number===S.workingVersion?' ✓':''}</option>`).join('')
  picker.value=String(S.version)
  picker.classList.toggle('compare',S.comparison)
- picker.title='v'+S.version+' · '+S.label+' ✓ Current version v'+S.workingVersion
+ $('#lineage').disabled=false
+ $('#lineage').textContent=S.baseVersion?versionEdge(S):'History'
  $('#undo').disabled=!S.undo
  $('#redo').disabled=!S.redo
  $('#ai').classList.toggle('hot',!!S.proposal)
@@ -467,6 +509,7 @@ async function renameInstruments(ops,name){
  const data=await request(api('action'),{revision:S.revision,version:S.version,ops,label:'Rename '+name})
  if(id!==S.id)return
  Object.assign(S,data)
+ rememberSong(S)
  for(const {slot,side,name} of ops){
    const row=S.view.voices[slot]
    row[side]={...row[side],name}
@@ -500,15 +543,18 @@ async function load(id,reset=true,version=null){
    t.setMask(mixMask(t.mode,S.mute,S.solo))
    t.prepare()
    readGrid()
-   if(reset||!env())S.slot=mainSlot(S.ch)
+   if(reset){
+     S.ch=lastChannel(S.id,channelCount(t.mode));S.channels=[S.ch]
+   }
+   if(reset||!env())S.slot=preferredInstrument(S,mainSlot(S.ch))
    if(t.instrumentSolo)t.soloInstrument(S.view,S.ch,S.slot)
    if(reset)roll.fit()
    $('#title').textContent=S.name.slice(3)
    $('#songId').textContent=id.startsWith('u')?'＋':id
    $('#album').textContent=id.startsWith('u')?'Local import · OPM':S.album+'  /  X68000'
    updateVersions()
-   $('#quant').disabled=$('#drawTool').disabled=S.comparison
-   if(S.comparison)$('#selectTool').click()
+   $('#quant').disabled=$('#drawTool').disabled=S.archive
+   if(S.archive)$('#selectTool').click()
    const ns=S.view.channels.slice(0,8).flatMap(c=>c.notes)
    const vib=ns.filter(n=>n.effects?.some(x=>x.type==='vibrato')).length
    $('#noteCount').textContent=ns.length.toLocaleString('en-US')+' notes'+(vib?' · '+vib+' vibratos':'')
@@ -518,10 +564,12 @@ async function load(id,reset=true,version=null){
    rememberSong(S)
  }finally{if(serial===S.serial){S.busy=false;controls()}}
 }
-$('#version').onchange=async e=>{
- const id=S.id,version=+e.target.value
+$('#version').onchange=e=>switchVersion(+e.target.value)
+async function switchVersion(version){
+ const id=S.id
  if(S.busy||version===S.version)return
- if(editor()&&!await editor().finish()){e.target.value=S.version;return}
+ const panel=editor(),settings=panel?.settings()
+ if(panel&&!await panel.finish()){$('#version').value=S.version;return}
  const pending=t.beginSwitch()
  silence()
  let loaded=false
@@ -538,12 +586,14 @@ $('#version').onchange=async e=>{
  }finally{
    $('#version').blur()
    t.finishSwitch(pending,loaded)
+   if(settings&&!editor()&&S.id===id)await editInstrument(settings)
  }
 }
 async function commit(ops,label,mode='commit',propagate=false){
- if(!propagate&&editor()&&!await editor().finish()){roll.paint();return}
- if(S.comparison){
-   const error=Error('Read-only comparison. Select v'+S.workingVersion+' to edit')
+ const panel=!propagate&&editor(),settings=panel?panel.settings():null
+ if(panel&&!await panel.finish()){roll.paint();return}
+ if(S.archive){
+   const error=Error('This archive contains audio only.')
    if(propagate)throw error
    return toast(error)
  }
@@ -570,6 +620,7 @@ async function commit(ops,label,mode='commit',propagate=false){
    toast(e)
  }finally{
    t.finishSwitch(pending,loaded&&S.uid!==uid)
+   if(settings&&!editor()&&S.id===song)await editInstrument(settings)
  }
 }
 function dialog(title,content){
@@ -665,7 +716,7 @@ $('#tempo').onclick=()=>{
  <p>Reference tempo and offset affect only the grid. Changing target BPM changes playback speed. Quantize notes separately in the piano roll.</p>
  <button id="setTempo" class="primary wide">Apply</button>`)
  let speedChanged=false
- $('#speed').disabled=S.comparison
+ $('#speed').disabled=S.archive
  $('#speed').oninput=()=>speedChanged=true
  $('#ref').oninput=()=>{speedChanged=false;$('#speed').value=+(+$('#ref').value*S.tempo).toFixed(5)}
  const setFields=v=>{$('#ref').value=v.bpm;$('#origin').value=v.origin;$('#ref').oninput()}

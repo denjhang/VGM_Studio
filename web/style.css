@@ -27,6 +27,28 @@ nav{gap:10px;height:100%}nav button{height:100%;border-radius:0;color:#b7bdc7;pa
 #modes .active{background:#2f3b24;color:var(--lime)}kbd{font:12px var(--mono);padding:1px 4px;background:#ffffff0b;border:1px solid #ffffff29;border-radius:4px}
 .versionPick{display:flex;align-items:center;gap:6px;padding-left:10px;margin-left:3px;border-left:1px solid #343840;font-size:12px;color:var(--sub);white-space:nowrap}
 #version{font:600 14px var(--mono);color:var(--lime);background:#22292a;padding:4px;width:64px}
+#lineage{font:600 12px var(--mono);padding:5px 6px;color:#9edfce;white-space:nowrap}
+#lineage:hover{background:#2d3c40}
+#modes{position:relative}
+#versionHint{display:none;position:absolute;top:calc(100% + 6px);right:0;z-index:100;pointer-events:none;width:min(410px,92vw);padding:13px 15px;background:#191e25;color:#ecf2f9;box-shadow:0 10px 30px #0009;border:1px solid #46525d;border-radius:8px;font-size:13px;line-height:1.45;overflow-wrap:anywhere}
+#modes:has(#version:hover,#lineage:hover,#version:focus-visible,#lineage:focus-visible) #versionHint:not(:empty){display:block}
+#modes:has(#version:open) #versionHint{visibility:hidden}
+#versionHint b{font:600 14px var(--mono);color:var(--lime)}
+#versionHint small{float:right;color:#a9bbc9;font-size:12px}
+#versionHint .hintChange{margin:6px 0 9px}
+#versionHint .hintPath{border-top:1px solid #333d48;padding-top:8px;font:12px/1.7 var(--mono);color:#b5c1cf;white-space:normal}
+#versionHint .hintPath span{white-space:nowrap}
+#versionHint .hintPath span:last-child{color:var(--lime)}
+#versionHint .hintPath i{color:#6d898d;font-style:normal}
+.versionPath{display:flex;gap:6px;flex-wrap:wrap;align-items:center;font:12px var(--mono);color:var(--sub);max-height:18vh;overflow:auto;margin:10px 0 14px}
+.versionPath button{padding:3px 6px;background:#292f37;color:#d4dde7}
+.versionPath .active{color:var(--lime);background:#37412e}
+#dialogContent .versions{margin-top:8px;max-height:44vh}
+#dialogContent .versions button{font-size:12px;line-height:1.45;white-space:normal}
+#dialogContent .versions b{min-width:102px;font:600 12px var(--mono);color:#9edfce;white-space:nowrap}
+#dialogContent .versions button.active b{color:var(--lime)}
+#dialogContent .versions span{min-width:0;white-space:normal;overflow-wrap:anywhere}
+@media(max-width:1120px){#lineage{font-size:0}#lineage:before{content:'↳';font-size:16px}}
 #version.compare{color:#ffcf86}.pairedNames{margin:9px 0;display:grid;gap:4px}
 .pairedNames div{display:flex;align-items:center;gap:9px;padding:5px 7px;color:#b2bdc8;font-size:13px;overflow-wrap:anywhere}
 .pairedNames b{font:11px var(--mono);color:#98a4b3;flex:none}

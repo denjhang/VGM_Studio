@@ -126,9 +126,8 @@ def save(path, h):
             raise ValueError("Project changed during save")
         item = h["items"][-1]
         if not db.execute("SELECT 1 FROM edits WHERE version=?", (item["version"],)).fetchone():
-            # An edit after Undo replaces the redo branch. The patch always
-            # refers to the preceding visible version, even for baseVersion.
+            # Store deltas in append order for compatibility. The musical
+            # parent is baseVersion and can be on a different branch.
             prev = h["items"][-2]
-            db.execute("DELETE FROM edits WHERE version>?", (prev["version"],))
             db.execute("INSERT INTO edits VALUES(?,?)", (item["version"], record(item, prev["state"])))
         write_header(db, h)

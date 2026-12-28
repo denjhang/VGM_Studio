@@ -125,12 +125,32 @@ class ProjectTests(unittest.TestCase):
         self.assertFalse(old["undo"] or old["redo"])
         self.assertNotEqual(p.version_file("01", h, 1).read_bytes(),
                             p.version_file("01", h, 2).read_bytes())
-        with self.assertRaisesRegex(ValueError, "read-only"):
-            p.action("01", {"revision":1, "version":1, "ops":[edit]})
-        p.action("01", {"revision":1, "version":2, "mode":"undo"})
-        p.action("01", {"revision":2, "version":1, "ops":[edit]})
-        info, _ = p.select_version("01", p.history("01"))
-        self.assertEqual([v["number"] for v in info["versions"]], [3, 1])
+        other = dict(edit, channel=2)
+        result = p.action("01", {"revision":1, "version":1, "ops":[other]})
+        self.assertEqual((result["baseVersion"], result["version"]), (1,3))
+        self.assertEqual(p.current(p.history("01"))["channelGain"][:2], [0,-2])
+        result = p.action("01", {"revision":2, "version":3, "mode":"undo"})
+        self.assertEqual(result["version"], 1)
+        result = p.action("01", {"revision":3, "version":1, "mode":"redo"})
+        self.assertEqual(result["version"], 3)
+        p.action("01", {"revision":4, "mode":"undo"})
+        p.action("01", {"revision":5, "version":1, "ops":[dict(edit,channel=3)]})
+        h = p.history("01")
+        info, _ = p.select_version("01", h)
+        self.assertEqual([(v["number"],v["baseVersion"]) for v in info["versions"]],
+                         [(4,1),(3,1),(2,1),(1,None)])
+        self.assertFalse(p.status("01", h)["redo"])
+        self.assertEqual(p.select_version("01", h, 2)[1]["channelGain"][:3],[-2,0,0])
+        with self.assertRaises(p.Conflict):
+            p.action("01", dict(revision=4,version=2,ops=[edit]))
+        p.action("01",dict(revision=6,version=2,mode="propose",ops=[other]))
+        result=p.action("01",dict(revision=7,mode="accept"))
+        self.assertEqual((result["baseVersion"],result["version"]),(2,5))
+        self.assertEqual(p.current(p.history("01"))["channelGain"][:3],[-2,-2,0])
+        p.action("01",dict(revision=8,mode="undo"))
+        p.action("01",dict(revision=9,mode="undo"))
+        self.assertEqual(p.action("01",dict(revision=10,mode="redo"))["version"],2)
+        self.assertEqual(p.action("01",dict(revision=11,mode="redo"))["version"],5)
 
     def test_grass_maze_json_archive(self):
         if 15 not in p.archives("31"):
@@ -300,6 +320,27 @@ class ProjectTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "Invalid priority"):
             p.apply("01", changed, [dict(op="customPriority", channels=[1]*9)])
 
+    def test_echo_can_keep_shared_patch_until_its_next_attack(self):
+        import arsys
+        s = p.apply("01", p.initial(), arsys.operations())
+        s["notes"] = {key: {"deleted": True}
+                      for key in p.note_table(p.view_for(p.build("01", s)))}
+        def voice(ch, tl, follow):
+            return dict(op="voice", slot=f"ch{ch}ins1", holdSharedPatch=follow,
+                        target={"opllPreset":0, "op":{"0":{"tl":tl}}})
+        # Trigger two short, isolated voices on otherwise unused lanes.
+        def note(ch, start, end, slot):
+            return dict(op="add", channel=ch, slot=slot, start=start, end=end, midi=60)
+        edits = [voice(1, 35, False), voice(2, 18, True),
+                 note(8, 100, 200, "ch1ins1"), note(9, 50, 300, "ch2ins1"),
+                 note(9, 350, 450, "ch2ins1")]
+        s = p.apply("01", s, edits)
+        def writes(state):
+            return [(t,v & 63) for t,r,v in self.register_writes(state) if r == 2 and t < 450]
+        self.assertEqual(writes(s), [(50,18), (100,35), (350,18)])
+        normal = p.apply("01", s, [voice(2, 18, False)])
+        self.assertEqual(writes(normal), [(50,18), (100,35), (200,18)])
+
     def test_custom_patch_handoff_at_final_scaled_sample(self):
         import arsys
         s = p.apply("01", p.initial(), arsys.operations())
@@ -383,6 +424,68 @@ class ProjectTests(unittest.TestCase):
         self.assertEqual(p.note_table(p.view_for(p.build(sid, edited)))[key]["midi"], 68)
         with self.assertRaisesRegex(ValueError, "linked"):
             p.edit_note(state, {"9:0": {"link": "4:1"}}, "9:0", {"deleted": True}, 5000)
+
+    def test_target_variants_keep_the_source_score(self):
+        sid = "03"
+        base = p.initial()
+        def lane(s):
+            return p.view_for(p.build(sid, s))["channels"][5]["notes"]
+        original = lane(base)
+        parent = "ch6ins2"
+        hit = next(n for n in original if n["slot"] == parent and n["start"] > 735)
+        index = hit["index"]
+        variant = dict(op="voice", slot="ch6ins99", variantOf=parent, noteIndices=[index],
+                       primeSilentTick=True, target=dict(name="Tick-note:G3-noteoff:4",
+                       opllPreset=6, macros={"0":{"val":[0,14,9,0]}, "1":{"val":[0,58,59]},
+                                            "3":{"val":[6,4,4]}}))
+        state = p.apply(sid, base, [variant])
+        hits = lane(state)
+        self.assertEqual(state["notes"], {})
+        for a, b in zip(original, hits, strict=True):
+            for field in ("start", "kc", "kf", "transpose"):
+                self.assertEqual(a[field], b[field])
+            self.assertEqual(b["slot"], variant["slot"] if a == hit else a["slot"])
+        self.assertLessEqual(hits[index]["triggerStart"], hit["start"])
+        self.assertGreaterEqual(hits[index]["triggerStart"], original[index-1]["end"])
+        changed = p.apply(sid, state, [dict(op="voice", slot=variant["slot"],
+                          target={"macros":{"1":{"val":[0,55,56]}}})])
+        self.assertEqual(lane(changed), hits)
+        self.assertNotEqual(p.build(sid, state).joinpath("target.vgm").read_bytes(),
+                            p.build(sid, changed).joinpath("target.vgm").read_bytes())
+        for bad in ([index,index], [next(n["index"] for n in original if n["slot"] != parent)]):
+            with self.assertRaises(ValueError):
+                p.build(sid, p.apply(sid, base, [dict(variant, noteIndices=bad)]))
+
+    def test_split_voice_preserves_held_arpeggio_in_legacy_song(self):
+        sid, parent = "02", "ch3ins1"
+        state = p.apply(sid, p.initial(), [dict(op="voice", slot=parent,
+            target={"name":"Bass", "opllPreset":14, "macros":{"1":{"val":[-12]}}})])
+        original = p.build(sid, state)
+        hits = p.view_for(original)["channels"][2]["notes"]
+        indices = [n["index"] for n in hits if n["slot"] == parent and n["start"] < 44100]
+        split = p.apply(sid, state, [dict(op="voice", slot="ch3ins99", variantOf=parent,
+            noteIndices=indices, target={"name":"Intro Bass"})])
+        self.assertTrue(split["voices"]["ch3ins99"]["holdArp"])
+        self.assertEqual((original / "target.vgm").read_bytes(),
+                         (p.build(sid, split) / "target.vgm").read_bytes())
+
+    def test_open_gate_at_loop_seam_runs_macros_without_a_key_off(self):
+        sid = "08"
+        edit = dict(op="voice", slot="ch7ins1", target=dict(
+            name="Pluck", opllPreset=10, macros={"3":{"val":[15,10]}}))
+        original = p.apply(sid, p.initial(), [edit])
+        fixed = p.apply(sid, original, [dict(edit, extendOpenGate=True)])
+        def view(state):
+            return p.view_for(p.build(sid, state))
+        before = view(original)["channels"][6]["notes"][-1]
+        after = view(fixed)["channels"][6]["notes"][-1]
+        self.assertEqual(before["start"], before["end"])
+        self.assertEqual(before["start"], after["start"])
+        self.assertEqual(after["end"], view(fixed)["timeBase"]["totalSamples"])
+        self.assertEqual(view(original)["timeBase"], view(fixed)["timeBase"])
+        writes = [(at,r,v) for at,r,v in self.register_writes(fixed,sid) if at >= after["start"]]
+        self.assertEqual({at:v >> 4 for at,r,v in writes if r == 0x36}[after["start"]+735], 10)
+        self.assertFalse(any(r == 0x26 and not (v & 16) for _,r,v in writes))
 
     def test_phase_reset_does_not_skip_macros_on_the_next_attack(self):
         # Two White Noise hits on FM6. The first volume envelope has already

@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
-import {chipVoice,supported,startOpll} from './opll.js'
+import {chipVoice,supported,startOpll,fixedNoteMidi,fixedPitch} from './opll.js'
 import {instrumentWriter,pianoOffset,selectPreset} from './instrument.js'
 
 const core=new WebAssembly.Module(readFileSync(new URL('./opll.wasm',import.meta.url)))
@@ -71,6 +71,31 @@ function pcm(v,midi=60,count=12000){
   chipVoice(core,v,midi).fill(samples)
   return samples
 }
+
+test('the Paradise noise sequence uses the same YM2413 words on every audition key',()=>{
+  const v=brass()
+  v.name='White Noise SD-note:G3-noteoff:6'
+  v.opllPreset=6
+  v.macros[0].val=[13,13,12,11,10,0]
+  v.macros[1].val=[0,58,59]
+  v.macros[3].val=[6,4,4]
+  v.macros[3].speed=1
+  const root=fixedNoteMidi(v)
+  assert.equal(root,55)
+  assert.deepEqual(v.macros[1].val.map(d=>{
+    const {block,fnum}=fixedPitch(root+d)
+    return [block,fnum]
+  }),[[3,258],[7,460],[7,487]])
+  const ref=pcm(v,55,4972)
+  assert.ok(ref.some(x=>x!==0))
+  for(const key of [36,60,69,84])assert.deepEqual(pcm(v,key,4972),ref)
+  for(const [note,expected] of [['C-4',60],['F#8',114],['Bb4',70],['G9',127],['A9',undefined]]){
+    assert.equal(fixedNoteMidi({...v,name:'Kit-note_'+note+'-vol:12'}),expected)
+  }
+  assert.equal(fixedNoteMidi({...v,type:33}),undefined)
+  delete v.name
+  assert.notDeepEqual(pcm(v,55),pcm(v,60))
+})
 
 test('selecting a ROM replaces the old patch sequence and yields 15 distinct attacks',()=>{
   const results=new Set()

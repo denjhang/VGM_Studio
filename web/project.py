@@ -220,10 +220,25 @@ def number_versions(sid, h):
 
 def append_version(sid, h, item):
     number_versions(sid, h)
+    item = dict(item)
+    item.setdefault("baseVersion", h["items"][h["cursor"]]["version"])
     item["version"] = h["nextVersion"]
     h["nextVersion"] += 1
-    h["items"] = h["items"][:h["cursor"]+1] + [item]
+    h["items"] = h["items"] + [item]
     h["cursor"] = len(h["items"])-1
+    h["redoVersions"] = []
+
+
+def parent_version(h, index):
+    # Legacy histories were linear unless the writer supplied an explicit base.
+    item = h["items"][index]
+    return item.get("baseVersion", h["items"][index-1]["version"] if index else None)
+
+
+def redo_versions(h):
+    if "redoVersions" in h:
+        return h["redoVersions"]
+    return [i["version"] for i in reversed(h["items"][h["cursor"]+1:])]
 
 
 @lru_cache(maxsize=2)
@@ -260,9 +275,13 @@ def select_version(sid, h, version=None):
     if version is None:
         version = working
     check(type(version) is int and version in labels, "Version missing. Refresh the song.")
+    parents = {item["version"]:parent_version(h, i) for i,item in enumerate(h["items"])}
     info = dict(version=version, workingVersion=working, comparison=version!=working,
-                archive=version not in items, versions=[
-                    {"number":i, "label":labels[i]} for i in sorted(labels,reverse=True)])
+                baseVersion=parents.get(version), archive=version not in items, versions=[
+                    {"number":i, "label":labels[i], "baseVersion":parents.get(i),
+                     "archive":i not in items,
+                     "inferred":parents.get(i) is not None and "baseVersion" not in items[i]}
+                    for i in sorted(labels,reverse=True)])
     return info, items[version]["state"] if version in items else initial()
 
 
@@ -351,7 +370,7 @@ def view_for(base):
 
 def status(sid, h):
     return dict(**metadata(sid), revision=h["revision"], label=display_label(h["items"][h["cursor"]]["label"]),
-                undo=h["cursor"] > 0, redo=h["cursor"] + 1 < len(h["items"]),
+                undo=h["cursor"] > 0, redo=bool(redo_versions(h)),
                 engine="Furnace" if HOST.exists() else "libvgm", proposal=h.get("proposal", {}).get("label"))
 
 
@@ -565,6 +584,29 @@ def apply(sid, old, ops):
         elif kind == "voice":
             slot = op["slot"]
             template = view["voices"].get(slot)
+            if "variantOf" in op:
+                parent = op["variantOf"]
+                indices = op.get("noteIndices")
+                check(template is None and re.fullmatch(r"ch[1-8]ins[1-9][0-9]*", slot)
+                      and parent in view["voices"] and slot[:6] == parent[:6]
+                      and "variantOf" not in s["voices"].get(parent, {})
+                      and isinstance(indices, list) and indices and "target" in op
+                      and "source" not in op, "Invalid target instrument variant")
+                template = view["voices"][parent]
+                # Keep the cached original view immutable during a batch.
+                view = dict(view, voices={**view["voices"], slot: template})
+                s["voices"][slot] = dict(variantOf=parent, noteIndices=sorted(
+                    integer(i, 0, 2**31-1) for i in indices))
+                # A copied one-step arpeggio must keep its parent's behavior
+                # even when the song defaults to the legacy macro mode.
+                if "holdArp" in s["voices"].get(parent, {}):
+                    s["voices"][slot]["holdArp"] = s["voices"][parent]["holdArp"]
+            for option in ("primeSilentTick", "holdSharedPatch", "extendOpenGate"):
+                if option in op:
+                    check(type(op[option]) is bool and "target" in op)
+                    s["voices"].setdefault(slot, {})[option] = op[option]
+                    if option == "holdSharedPatch" and op[option]:
+                        s.setdefault("customPriority", list(range(1, 10)))
             # Songs imported without a linked instrument have no FM9 slot yet.
             # Use the triggering OPLL voice as a complete starting point.
             if template is None and slot == "ch9ins1":
@@ -676,13 +718,22 @@ def action(sid, req):
         h = read_history(sid).copy()
         if req["revision"] != h["revision"]:
             raise Conflict("Revision changed. Refresh first.")
-        if "version" in req:
-            check(not select_version(sid, h, req["version"])[0]["comparison"], "Comparison is read-only")
         mode = req.get("mode", "commit")
+        selected, base = select_version(sid, h, req.get("version"))
+        check(not selected["archive"], "This archive contains audio only")
+        if mode not in ("commit", "propose"):
+            check(not selected["comparison"], "Select the working version first")
         if mode in ("undo", "redo"):
-            pos = h["cursor"] + (1 if mode == "redo" else -1)
-            check(0 <= pos < len(h["items"]), "History limit reached")
-            h["cursor"] = pos
+            redo = list(redo_versions(h))
+            if mode == "undo":
+                dest = parent_version(h, h["cursor"])
+                redo.append(selected["version"])
+            else:
+                check(redo, "History limit reached")
+                dest = redo.pop()
+            positions = {item["version"]:i for i,item in enumerate(h["items"])}
+            check(dest in positions, "History limit reached")
+            h["cursor"], h["redoVersions"] = positions[dest], redo
         elif mode == "reject":
             h.pop("proposal", None)
         else:
@@ -690,15 +741,15 @@ def action(sid, req):
             if mode == "accept":
                 item = h["proposal"]
             else:
-                base = current(h)
+                info = selected
                 if "baseVersion" in req:
                     info, base = select_version(sid, h, integer(req["baseVersion"], 1, 2**31-1))
                     check(not info["archive"], "An audio-only archive cannot be used as an edit base")
+                    check(not selected["comparison"] or selected["version"] == info["version"],
+                          "Selected version and edit base disagree")
                 state = apply(sid, base, req["ops"])
                 label = str(req.get("label", req["ops"][0]["op"]))[:128]
-                item = {"state": state, "label": label}
-                if "baseVersion" in req:
-                    item["baseVersion"] = req["baseVersion"]
+                item = {"state": state, "label": label, "baseVersion":info["version"]}
             if mode == "accept" or not all(op["op"] == "rename" for op in req["ops"]):
                 build(sid, item["state"])  # validate changes to sound before publishing
             if mode == "propose":
@@ -736,10 +787,18 @@ def bundle(sid, h, version=None):
     out = io.BytesIO()
     info, state = select_version(sid, h, version)
     check(not info["archive"], "Audio archive only. Export VGM")
+    rows = {row["number"]:row for row in info["versions"]}
+    chain = []
+    cursor = info["version"]
+    while cursor in rows:
+        row = rows.pop(cursor)
+        chain.append(row)
+        cursor = row["baseVersion"]
     k, ref = basis(sid)
     with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as z:
         z.writestr("project.json", pack({"format": SCHEMA, "source": source_id(sid),
                    "song": sid, "title":metadata(sid)["name"][3:],
+                   "version":info["version"], "versionChain":chain[::-1],
                    "basis": digest(ref.read_bytes()), "state": state}))
         z.write(SONGS[sid], "source.vgm")
         z.write(ref, "basis"+ref.suffix)

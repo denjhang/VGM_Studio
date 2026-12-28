@@ -597,7 +597,7 @@ export function openInstrument({slot,source,target,onApply,onPreview,onAudition,
       for(const row of rows){
         const name=row.slot===slot?instrumentName(v.name)||row.label:row.label
         const duplicate=rows.filter(other=>other.label===row.label).length>1
-        picker.add(new Option(name+(duplicate?' · '+(rows.indexOf(row)+1):''),row.slot))
+        picker.add(new Option(name+(duplicate?' · '+(rows.indexOf(row)+1):''),row.slot,row.slot===slot,row.slot===slot))
       }
       picker.value=slot
       picker.onchange=async()=>{

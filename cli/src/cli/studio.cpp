@@ -56,12 +56,42 @@ static void Project(const std::string& src, const json& config, const fs::path& 
         for (auto& [slot, row] : config.at("voices").items()) {
             if (row.contains("source")) options.sourceOverrides[slot] = ReadVoice(row.at("source"), kFuiInsOpm);
             if (row.contains("target")) options.targetOverrides[slot] = ReadVoice(row.at("target"), kFuiInsOpll);
+            if (row.contains("variantOf")) {
+                const auto parent = row.at("variantOf").get<std::string>();
+                Require(slot.size() > 6 && slot[2] >= '1' && slot[2] <= '8' &&
+                        slot.substr(0,6) == parent.substr(0,6) && row.contains("target") &&
+                        row.at("noteIndices").is_array() && !row.at("noteIndices").empty(),
+                        "Invalid instrument variant " + slot);
+                const int ordinal = std::stoi(slot.substr(6));
+                Require(ordinal > 0 && slot == "ch" + slot.substr(2,1) + "ins" + std::to_string(ordinal),
+                        "Invalid variant slot");
+                const int ch = slot[2]-'1';
+                const auto& notes = original.channels.at(ch).notes;
+                for (const auto& i : row.at("noteIndices")) {
+                    const auto index = IntRange(i, 0, static_cast<int>(notes.size())-1, "note index");
+                    Require(options.targetVariants.emplace(std::make_pair(ch, index), std::make_pair(parent, ordinal)).second,
+                            "Duplicate instrument variant assignment");
+                }
+            }
             if (!row.value("holdArp", config.value("holdArp", true)))
                 options.legacyArpSlots.insert(slot);
+            if (row.value("extendOpenGate", false))
+                options.extendOpenGates.insert(slot);
         }
     }
     auto result = ConvertOpmToOpll(original, options);
     Require(result.ok, result.error);
+    if (!options.targetVariants.empty()) {
+        for (auto& [slot, row] : config.at("voices").items()) {
+            if (!row.contains("variantOf")) continue;
+            const auto parent = row.at("variantOf").get<std::string>();
+            Require(result.voices.count(parent) && !result.voices.count(slot), "Invalid variant source or occupied slot");
+            auto& voice = result.voices[slot];
+            voice = result.voices.at(parent);
+            voice.target = options.targetOverrides.at(slot);
+            voice.origin = "override";
+        }
+    }
     auto view = Arrange(result, config);
     view["voices"] = json::object();
     view["tickRate"] = result.tickRateUsed;

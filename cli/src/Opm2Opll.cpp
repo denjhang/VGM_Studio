@@ -189,13 +189,15 @@ bool ScheduleUserPatches(Document& doc, const OpllPatchPlan& plan, std::string& 
         int channel;
         RegValue write;
         const OpllPatch* initial = nullptr;
+        bool holdShared = false;
     };
     std::vector<Event> events;
     for (auto& c : doc.channels) {
         const int ch = c.index;
         for (size_t i = 0; i < c.notes.size(); ++i) {
             auto& note = c.notes[i];
-            events.push_back({note.startSample, ch, {}, &plan.at(ch).at(i)});
+            events.push_back({note.startSample, ch, {}, &plan.at(ch).at(i),
+                              priority && priority->holdSharedPatch.at(ch).count(i)});
             for (auto& seg : note.segments) {
                 for (auto w : seg.regs)
                     if (w.reg < 8 || w.reg == 0x20 + ch || w.reg == 0x30 + ch)
@@ -212,7 +214,7 @@ bool ScheduleUserPatches(Document& doc, const OpllPatchPlan& plan, std::string& 
     std::stable_sort(events.begin(), events.end(),
         [](const Event& a, const Event& b) { return a.at < b.at; });
     struct Lane {
-        bool down = false, custom = false;
+        bool down = false, custom = false, holdShared = false, borrowed = false;
         OpllPatch base{}, patch{};
     };
     std::array<Lane, 9> lanes{};
@@ -229,11 +231,16 @@ bool ScheduleUserPatches(Document& doc, const OpllPatchPlan& plan, std::string& 
             auto& lane = lanes[e.channel];
             if (e.initial) {
                 // Keep a running macro across legato pitch blocks.
-                if (!lane.down || lane.base != *e.initial) lane.patch = *e.initial;
+                if (!lane.down || lane.base != *e.initial || lane.holdShared != e.holdShared) {
+                    lane.patch = *e.initial;
+                    lane.borrowed = false;
+                }
+                lane.holdShared = e.holdShared;
                 lane.base = *e.initial;
             } else if (e.write.reg < 8) lane.patch[e.write.reg] = e.write.val;
             else if (e.write.reg < 0x30) lane.down = (e.write.val & 0x10) != 0;
             else lane.custom = (e.write.val >> 4) == 0;
+            if (!lane.down || !lane.custom) lane.borrowed = false;
         } while (i < events.size() && events[i].at == at);
 
         int owner = -1;
@@ -241,7 +248,11 @@ bool ScheduleUserPatches(Document& doc, const OpllPatchPlan& plan, std::string& 
             const int ch = priority ? priority->channels[rank] : rank;
             if (!lanes[ch].down || !lanes[ch].custom) continue;
             if (owner < 0) owner = ch;
-            else if (lanes[ch].patch != lanes[owner].patch) {
+            else if (lanes[ch].holdShared && lanes[ch].patch != lanes[owner].patch) {
+                // Keep a sustained echo from reprogramming the shared slot
+                // during the lead's release. Its own next attack stays intact.
+                lanes[ch].borrowed = true;
+            } else if (lanes[ch].patch != lanes[owner].patch) {
                 // A keyed channel on 00 borrows the highest-priority active
                 // channel's patch only until its gate or program changes.
                 // Never modify the saved patch or the waiting lane.
@@ -259,7 +270,7 @@ bool ScheduleUserPatches(Document& doc, const OpllPatchPlan& plan, std::string& 
             }
         }
         if (owner < 0) continue;
-        const auto& patch = lanes[owner].patch;
+        const auto& patch = lanes[owner].borrowed ? loaded : lanes[owner].patch;
         if (valid && patch == loaded) continue;
         GlobalSegment g;
         g.atSample = at;
@@ -418,7 +429,7 @@ ConvertResult ConvertOpmToOpll(const Document& src, const ConvertOptions& opt) {
             auto oi = voiceOrdinal.find(vh);
             int ordinal = oi == voiceOrdinal.end() ? static_cast<int>(voiceOrdinal.size()) + 1
                                                     : oi->second;
-            const auto slot = "ch" + std::to_string(ch + 1) + "ins" + std::to_string(ordinal);
+            auto slot = "ch" + std::to_string(ch + 1) + "ins" + std::to_string(ordinal);
             const auto srcOverride = opt.sourceOverrides.find(slot);
             uint8_t shadow[256];
             std::copy_n(original, 256, shadow);
@@ -632,6 +643,20 @@ ConvertResult ConvertOpmToOpll(const Document& src, const ConvertOptions& opt) {
             {
                 auto fit = voiceFui.find(vh);
                 if (fit != voiceFui.end()) voicePtr = &fit->second;
+            }
+            // Select after source matching so variants never renumber source
+            // voices or change the pitch, TL or timing of the source score.
+            auto alternate = opt.targetVariants.find({ch, doc.channels[ch].notes.size()});
+            if (alternate != opt.targetVariants.end()) {
+                if (alternate->second.first != slot) {
+                    out.error = "Note does not belong to variant source " + alternate->second.first;
+                    return out;
+                }
+                ordinal = alternate->second.second;
+                slot = "ch" + std::to_string(ch + 1) + "ins" + std::to_string(ordinal);
+                voicePtr = &opt.targetOverrides.at(slot);
+                tags = ParseInstrumentTags(voicePtr->name);
+                m.program = voicePtr->opllPreset;
             }
 
             const int carrierTl = CarrierMinTL(shadow, ch, opm.con);
@@ -883,6 +908,14 @@ ConvertResult ConvertOpmToOpll(const Document& src, const ConvertOptions& opt) {
                     mi.endSample = tags.noteOffSelf && selfOffSample > n.startSample
                                        ? selfOffSample
                                        : n.endSample;
+                    // The importer can leave a final key-on with no end time
+                    // when the release is across the loop. Run its macros up
+                    // to EOF without inserting a key-off at the loop seam.
+                    if (mi.startSample == mi.endSample && keyDown && !endsWithKeyOff &&
+                        &n == &sc.notes.back() && mi.startSample < doc.timeBase.totalSamples &&
+                        opt.extendOpenGates.count(slot)) {
+                        mi.endSample = dn.endSample = doc.timeBase.totalSamples;
+                    }
                     mi.sampleRate = doc.timeBase.sampleRate > 0 ? doc.timeBase.sampleRate : 44100;
                     mi.tickRate = tickRate;
                     // ★ 宏只在真实 key-on 启动一次。legato 块（源里无 key 事件）
@@ -1025,7 +1058,9 @@ ConvertResult ConvertOpmToOpll(const Document& src, const ConvertOptions& opt) {
             // link:X 要知道「哪个音符属于哪个 .fur 乐器」，按 (通道, 起点) 记一份。
             {
                 auto nit = voiceFurName.find(vh);
-                if (nit != voiceFurName.end())
+                if (alternate != opt.targetVariants.end())
+                    noteVoiceOfChannel[ch][n.startSample] = slot;
+                else if (nit != voiceFurName.end())
                     noteVoiceOfChannel[ch][n.startSample] = nit->second;
                 auto kit = voiceSrcKey.find(vh);
                 if (kit != voiceSrcKey.end())
