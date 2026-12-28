@@ -398,6 +398,16 @@ class ProjectTests(unittest.TestCase):
         path.write_bytes(lf)
         self.assertFalse(p.matches_basis(path, p.digest(crlf)))
 
+    def test_legacy_snapshot_keeps_single_step_arp_after_reimport(self):
+        import zipfile
+        bundle = p.ROOT / "out/02-Zoom-Up/Zoom-Up-v154.vgms.zip"
+        with zipfile.ZipFile(bundle) as archive:
+            expected = archive.read("target.vgm")
+        p.SONGS.pop("02")
+        sid = p.import_music(bundle.read_bytes(), "Zoom Up", True)["id"]
+        self.assertTrue(sid.startswith("u"))
+        self.assertEqual(p.version_file(sid, p.history(sid)).read_bytes(), expected)
+
     def test_zip_and_custom_import(self):
         original = p.SONGS.pop('01').read_bytes()
         sid = p.import_music(gzip.compress(original), "Test")["id"]

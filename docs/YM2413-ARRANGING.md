@@ -89,3 +89,9 @@ Compare adjacent ordinary and fifth phrases, then compare the grouped leads with
 * Match the onset and the decay separately. Switching from a quiet first tick to noise delayed the apparent hat attack by about 17 ms. Starting on custom noise fixes the onset. The short, tight and open hats share patch 00 with separate volume envelopes.
 * For the snare, compare the first 100 ms across repeated hits. The 15 to 04 to 05 sequence leaves room for FM9 to carry the wires. A single SD5 works as an alternate take in v6. The preferred v7 keeps the layered groove from v5.
 * A pitch macro on every hit made the middle fills sound like slides. The source has two distinct downward slides on FM4 near the end, doubled on FM7 and echoed on FM6. Keep the original curves and check all six register sequences for a twelve-semitone fall.
+
+## Checking the octave and attack on Ramp Run
+
+* On FM4, switching 11 to 13 moved the strongest bass peaks to 122, 144 and 163 Hz. The 10 to 09 combination restored the source peaks near 98, 116 and 131 Hz. Check several pitches after the first macro tick.
+* Compare FM5, FM6 and FM8 separately. The source carrier already doubles the register frequency. An additional +12 arpeggio pushed all three Lead B voices up an octave. Keep the carrier fixed while matching the upper harmonics. In v8 the modulator uses multiplier 1, TL 9, half-wave mode and feedback 2.
+* The FM2 snare uses the 08 to 04 switch from Zoom Up. Its pitch macro falls four semitones from B3 to G3. FM9 triggers once per attack and adds the 15 to 04 body from v5. Both layers peak near 194 Hz. The first source block can last only a few samples, so triggering the second layer on every block would repeat the attack.

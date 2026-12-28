@@ -281,3 +281,11 @@ The author adjusted the modulator on FM3, bringing TL from 21 to 17 and AR from 
 The [project](../out/07-Hurry-Up/Hurry-Up-v7.vgms.zip), [VGM](../out/07-Hurry-Up/Hurry-Up-v7.vgm) and [ten Furnace instruments](../out/07-Hurry-Up/YM2413-v7/) preserve the layered v5 arrangement. The v6 experiment used a single SD5 voice. Version 7 branches directly from v5 and keeps all 679 source key-ons at their original sample positions. FM9 contributes 19 additional wire attacks aligned with FM2. The loop starts at sample 3,327 of 783,845 at 44.1 kHz.
 
 The FM2 and FM3 snares use Wave 15, 04, 05 and a shorter decay. The percussive bass switches from custom noise to preset 13. Neither preset 11 nor 12 appears in the exported register stream. FM1 and FM9 still match v5 sample for sample. The mono mix peaks at -2.85 dBFS in the Studio WASM render.
+
+### 08 Quadrant 2 v221
+
+The [project](../out/08-Quadrant-2/Quadrant-2-v221.vgms.zip) and [VGM](../out/08-Quadrant-2/Quadrant-2-v221.vgm) use guitar A again at the end of the loop. In v187 the arrangement dropped the D variants on FM5, FM6 and FM8. The closing notes now follow edits to the opening guitar, echo and double. The eight user patch registers match at the end and the loop point in v221.
+
+### 09 Ramp Run v8
+
+The [project](../out/09-Ramp-Run/Ramp-Run-v8.vgms.zip), [VGM](../out/09-Ramp-Run/Ramp-Run-v8.vgm) and [12 Furnace voices](../out/09-Ramp-Run/YM2413-v8/) accompany the v0.5.4 Windows build. The loop starts at sample 8,254 of 1,831,242. Version 4 corrected the bass, v5 restored the lead octave, and v6 and v7 explored the snare layers. Version 8 brightens the second synth lead and both delays. All pitch and key writes match v7.

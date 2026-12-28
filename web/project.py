@@ -799,6 +799,7 @@ def bundle(sid, h, version=None):
         z.writestr("project.json", pack({"format": SCHEMA, "source": source_id(sid),
                    "song": sid, "title":metadata(sid)["name"][3:],
                    "version":info["version"], "versionChain":chain[::-1],
+                   "holdArp":sid not in LEGACY_ARP_PROJECTS,
                    "basis": digest(ref.read_bytes()), "state": state}))
         z.write(SONGS[sid], "source.vgm")
         z.write(ref, "basis"+ref.suffix)
@@ -846,6 +847,16 @@ def import_music(data, title, archive=False):
             check(matches_basis(basis(sid)[1], saved["basis"]), "Instrument library mismatch. Current project retained.")
             state = saved["state"]
             check(state.keys() - {"instrumentGain", "fm9Layers", "names", "customPriority"} == initial().keys() and 0.25 <= state["tempo"] <= 4)
+            # A portable snapshot may receive a new song ID. Pin the previous
+            # default on its voices without overriding later per-voice edits.
+            origin = saved.get("song", sid)
+            check(isinstance(origin, str))
+            hold = saved.get("holdArp", origin not in LEGACY_ARP_PROJECTS)
+            check(type(hold) is bool and isinstance(state["voices"], dict))
+            if hold != (sid not in LEGACY_ARP_PROJECTS):
+                for voice in state["voices"].values():
+                    check(isinstance(voice, dict))
+                    voice.setdefault("holdArp", hold)
             if "customPriority" in state:
                 order = state["customPriority"]
                 check(isinstance(order, list) and len(order) == 9 and
