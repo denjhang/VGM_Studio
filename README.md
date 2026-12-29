@@ -2,6 +2,37 @@
 
 VGM Studio turns a chip register log into an editable music project. Open a YM2151 track, follow its notes in the piano roll, and compare the original with a YM2413 arrangement at the same point in the song.
 
+## [URANUS v77 in v0.6.1](https://github.com/denjhang/VGM_Studio/releases/tag/v0.6.1)
+
+[Windows x64](https://github.com/denjhang/VGM_Studio/releases/download/v0.6.1/VGM-Studio-v0.6.1-windows-x64.zip) | **[URANUS v77 VGZ](https://github.com/denjhang/VGM_Studio/releases/download/v0.6.1/URANUS-v77.vgz)** | [VGM](https://github.com/denjhang/VGM_Studio/releases/download/v0.6.1/URANUS-v77.vgm) | [Editable project](https://github.com/denjhang/VGM_Studio/releases/download/v0.6.1/URANUS-v77.vgms.zip) | [21 FUI instruments](https://github.com/denjhang/VGM_Studio/releases/download/v0.6.1/URANUS-v77-instruments.zip)
+
+![URANUS v77 with the closing bend and the Drive Tail instrument on FM5](docs/images/vgm-studio-uranus-v77.jpg)
+
+Solo **FM5** at **00:21.63** and compare v36, v50 and v77. The hand-edited Drive A returns after Drive Fifth at 00:46.64. Drive Tail enters at 00:53.06 and bends down at 00:53.39. Add FM6 and FM7 to hear the echo and guitar double.
+
+The Windows build includes all 77 editable versions of track 14. The standalone project opens at v77. [Download all 77 VGZ files](https://github.com/denjhang/VGM_Studio/releases/download/v0.6.1/URANUS-v1-v77-VGZ.zip) or follow the [guide to the form and harmony](https://github.com/denjhang/VGM_Studio/blob/v0.6.1/docs/URANUS.md).
+
+### Earlier releases on YM2413
+
+Each link in the right column downloads the VGZ from its original release page. Decompressing it gives the exact VGM published with that release.
+
+| Release | VGZ downloads |
+| --- | --- |
+| [v0.6.0](https://github.com/denjhang/VGM_Studio/releases/tag/v0.6.0) | [EasyDizzy v6](https://github.com/denjhang/VGM_Studio/releases/download/v0.6.0/EasyDizzy-v6.vgz) / [URANUS v36](https://github.com/denjhang/VGM_Studio/releases/download/v0.6.0/URANUS-v36.vgz) |
+| [v0.5.8](https://github.com/denjhang/VGM_Studio/releases/tag/v0.5.8) | [Gargoyle v104](https://github.com/denjhang/VGM_Studio/releases/download/v0.5.8/Gargoyle-v104.vgz) |
+| [v0.5.7](https://github.com/denjhang/VGM_Studio/releases/tag/v0.5.7) | [Gargoyle v102](https://github.com/denjhang/VGM_Studio/releases/download/v0.5.7/Gargoyle-v102.vgz) |
+| [v0.5.6](https://github.com/denjhang/VGM_Studio/releases/tag/v0.5.6) | [Lavalite v120](https://github.com/denjhang/VGM_Studio/releases/download/v0.5.6/Lavalite-v120.vgz) / [Split Up v30](https://github.com/denjhang/VGM_Studio/releases/download/v0.5.6/Split-Up-v30.vgz) |
+| [v0.5.5](https://github.com/denjhang/VGM_Studio/releases/tag/v0.5.5) | [Ramp Run v76](https://github.com/denjhang/VGM_Studio/releases/download/v0.5.5/Ramp-Run-v76.vgz) |
+| [v0.5.4](https://github.com/denjhang/VGM_Studio/releases/tag/v0.5.4) | [Quadrant 2 v221](https://github.com/denjhang/VGM_Studio/releases/download/v0.5.4/Quadrant-2-v221.vgz) / [Ramp Run v8](https://github.com/denjhang/VGM_Studio/releases/download/v0.5.4/Ramp-Run-v8.vgz) / [Zoom Up v154](https://github.com/denjhang/VGM_Studio/releases/download/v0.5.4/Zoom-Up-v154.vgz) |
+| [v0.5.3](https://github.com/denjhang/VGM_Studio/releases/tag/v0.5.3) | [Hurry Up v7](https://github.com/denjhang/VGM_Studio/releases/download/v0.5.3/Hurry-Up-v7.vgz) |
+| [v0.5.2](https://github.com/denjhang/VGM_Studio/releases/tag/v0.5.2) | [Tutorial v30](https://github.com/denjhang/VGM_Studio/releases/download/v0.5.2/Tutorial-v30.vgz) |
+| [v0.5.1](https://github.com/denjhang/VGM_Studio/releases/tag/v0.5.1) | [CLUSTER v7](https://github.com/denjhang/VGM_Studio/releases/download/v0.5.1/CLUSTER-v7.vgz) / [Woo v3](https://github.com/denjhang/VGM_Studio/releases/download/v0.5.1/Woo-v3.vgz) |
+| [v0.5.0](https://github.com/denjhang/VGM_Studio/releases/tag/v0.5.0) | [Paradise v173](https://github.com/denjhang/VGM_Studio/releases/download/v0.5.0/Paradise-v173.vgz) |
+| [v0.4.0](https://github.com/denjhang/VGM_Studio/releases/tag/v0.4.0) | [Zoom Up v37](https://github.com/denjhang/VGM_Studio/releases/download/v0.4.0/Zoom-Up-v37.vgz) |
+| [v0.3.0](https://github.com/denjhang/VGM_Studio/releases/tag/v0.3.0) | [Zoom Up v32](https://github.com/denjhang/VGM_Studio/releases/download/v0.3.0/Zoom-Up-v32.vgz) |
+| [v0.2.0](https://github.com/denjhang/VGM_Studio/releases/tag/v0.2.0) | [Zoom Up v24](https://github.com/denjhang/VGM_Studio/releases/download/v0.2.0/Zoom-Up-v24.vgz) |
+| [v0.1.0](https://github.com/denjhang/VGM_Studio/releases/tag/v0.1.0) | [Arsys Logo v4](https://github.com/denjhang/VGM_Studio/releases/download/v0.1.0/Arsys-Logo-v4.vgz) |
+
 ## [Shared song instruments in v0.6.0](https://github.com/denjhang/VGM_Studio/releases/tag/v0.6.0)
 
 [Windows x64](https://github.com/denjhang/VGM_Studio/releases/download/v0.6.0/VGM-Studio-v0.6.0-windows-x64.zip) | [16 upgraded project snapshots](https://github.com/denjhang/VGM_Studio/releases/download/v0.6.0/VGM-Studio-v0.6.0-upgraded-projects.zip) | [SHA-256 checksums](https://github.com/denjhang/VGM_Studio/releases/download/v0.6.0/SHA256SUMS.txt)
@@ -21,29 +52,9 @@ VGM Studio turns a chip register log into an editable music project. Open a YM21
 
 In **EasyDizzy**, solo FM2 and add FM9 to hear how the two snare layers fit together. In **URANUS**, compare v35 and v36 with FM5 and FM7 soloed. FM7 adds a soft guitar double using patches 14 and 10. Add FM6 for the echo.
 
-The Windows package includes all 42 editable revisions of these two songs. The snapshot collection covers tracks 01 through 14, with two versions each of Ramp Run and Gargoyle. Extract the outer ZIP and open an intact `.vgms.zip` file in Studio. Earlier releases remain available below.
+The Windows package includes all 42 editable revisions of these two songs. The snapshot collection covers tracks 01 through 14, with two versions each of Ramp Run and Gargoyle. Extract the outer ZIP and open an intact `.vgms.zip` file in Studio. Earlier releases are linked above.
 
 **Compatibility.** The upgrade keeps existing patches independent until you choose to share them. Checks across 990 saved revisions and 112 portable projects confirmed byte-identical VGM output. Three early Paradise snapshots needed their original arpeggio behavior. Studio now checks the embedded VGM when that setting is missing.
-
-### Earlier releases on YM2413
-
-Each link in the right column downloads the VGZ from its original release page. Decompressing it gives the exact VGM published with that release.
-
-| Release | VGZ downloads |
-| --- | --- |
-| [v0.5.8](https://github.com/denjhang/VGM_Studio/releases/tag/v0.5.8) | [Gargoyle v104](https://github.com/denjhang/VGM_Studio/releases/download/v0.5.8/Gargoyle-v104.vgz) |
-| [v0.5.7](https://github.com/denjhang/VGM_Studio/releases/tag/v0.5.7) | [Gargoyle v102](https://github.com/denjhang/VGM_Studio/releases/download/v0.5.7/Gargoyle-v102.vgz) |
-| [v0.5.6](https://github.com/denjhang/VGM_Studio/releases/tag/v0.5.6) | [Lavalite v120](https://github.com/denjhang/VGM_Studio/releases/download/v0.5.6/Lavalite-v120.vgz) / [Split Up v30](https://github.com/denjhang/VGM_Studio/releases/download/v0.5.6/Split-Up-v30.vgz) |
-| [v0.5.5](https://github.com/denjhang/VGM_Studio/releases/tag/v0.5.5) | [Ramp Run v76](https://github.com/denjhang/VGM_Studio/releases/download/v0.5.5/Ramp-Run-v76.vgz) |
-| [v0.5.4](https://github.com/denjhang/VGM_Studio/releases/tag/v0.5.4) | [Quadrant 2 v221](https://github.com/denjhang/VGM_Studio/releases/download/v0.5.4/Quadrant-2-v221.vgz) / [Ramp Run v8](https://github.com/denjhang/VGM_Studio/releases/download/v0.5.4/Ramp-Run-v8.vgz) / [Zoom Up v154](https://github.com/denjhang/VGM_Studio/releases/download/v0.5.4/Zoom-Up-v154.vgz) |
-| [v0.5.3](https://github.com/denjhang/VGM_Studio/releases/tag/v0.5.3) | [Hurry Up v7](https://github.com/denjhang/VGM_Studio/releases/download/v0.5.3/Hurry-Up-v7.vgz) |
-| [v0.5.2](https://github.com/denjhang/VGM_Studio/releases/tag/v0.5.2) | [Tutorial v30](https://github.com/denjhang/VGM_Studio/releases/download/v0.5.2/Tutorial-v30.vgz) |
-| [v0.5.1](https://github.com/denjhang/VGM_Studio/releases/tag/v0.5.1) | [CLUSTER v7](https://github.com/denjhang/VGM_Studio/releases/download/v0.5.1/CLUSTER-v7.vgz) / [Woo v3](https://github.com/denjhang/VGM_Studio/releases/download/v0.5.1/Woo-v3.vgz) |
-| [v0.5.0](https://github.com/denjhang/VGM_Studio/releases/tag/v0.5.0) | [Paradise v173](https://github.com/denjhang/VGM_Studio/releases/download/v0.5.0/Paradise-v173.vgz) |
-| [v0.4.0](https://github.com/denjhang/VGM_Studio/releases/tag/v0.4.0) | [Zoom Up v37](https://github.com/denjhang/VGM_Studio/releases/download/v0.4.0/Zoom-Up-v37.vgz) |
-| [v0.3.0](https://github.com/denjhang/VGM_Studio/releases/tag/v0.3.0) | [Zoom Up v32](https://github.com/denjhang/VGM_Studio/releases/download/v0.3.0/Zoom-Up-v32.vgz) |
-| [v0.2.0](https://github.com/denjhang/VGM_Studio/releases/tag/v0.2.0) | [Zoom Up v24](https://github.com/denjhang/VGM_Studio/releases/download/v0.2.0/Zoom-Up-v24.vgz) |
-| [v0.1.0](https://github.com/denjhang/VGM_Studio/releases/tag/v0.1.0) | [Arsys Logo v4](https://github.com/denjhang/VGM_Studio/releases/download/v0.1.0/Arsys-Logo-v4.vgz) |
 
 ## [Gargoyle in v0.5.8](https://github.com/denjhang/VGM_Studio/releases/tag/v0.5.8)
 

@@ -56,6 +56,8 @@ Treat a layered drum as a pair of voices when planning the arrangement. A single
 
 ## Mix in three passes
 
+**Balance lead parts with fixed gain.** Keep the existing attack, sustain, decay and note dynamics intact. Add or reshape a lead volume macro or automation curve only when the arranger explicitly requests it. If two lead patches differ in level, adjust the quieter slot first and check the transition before changing any supporting channels.
+
 * **Note volume** preserves accents, articulation and phrase dynamics. Adjust individual attacks or a selected passage here.
 * **Instrument gain** corrects a particular project slot wherever it plays. FM5's guitar can come forward without lifting its brass. Two slots using the same ROM number can have different gains.
 * **Track gain** places the whole channel in the arrangement. Use this when all roles on that track need the same correction.
@@ -127,6 +129,12 @@ Editing a shared patch changes its operators, preset, performance macros and nam
 **Channel settings** controls register ownership. For example, `P00 · FM6 · #2 · FOLLOW` gives FM6 second priority. If an active higher-priority custom voice takes over preset 00, Follow keeps the borrowed patch through the echo's remaining gate. Resume lets the echo reclaim its own patch when the higher-priority voice releases. A new attack can use its own patch again. Ownership and instrument identity are separate. Set both the bank assignment and the channel policy when a delayed voice should track a lead.
 
 For automation, read `instrumentBank` and `voices[slot].instrumentId` from the song view. Send `{"op":"assignInstrument","slot":"ch6ins1","instrumentId":"7"}` with the ID from this song, or use `"copy"` to detach. Use `{"op":"channelFollow","channel":6,"enabled":true}` for every current slot on FM6. The `customPriority` operation takes a permutation of channels 1 through 9, highest first.
+
+## Replacing an instrument across a phrase
+
+Treat a hand-drawn time range as a pointer to the intended phrase unless the editor requests exact boundaries. Check the original channel on both sides of the selection. Include pickups, sustained notes and their pitch changes. Stop at the next program change or a clear phrase boundary. Check the first and last notes after the edit and keep later repetitions independent.
+
+On URANUS, the FM5 selection covered 28 notes. The original Drive Lead passage ran from 21.63 to 43.93 seconds, with two pickup notes and 33 more notes before Drive Fifth. Version 39 uses the same Drive A patch and gain across all 63 notes.
 
 ## URANUS listening reference
 
