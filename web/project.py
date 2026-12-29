@@ -21,6 +21,7 @@ from pathlib import Path
 
 import expression
 import edit_history
+import song_bank
 from tempo import detect_tempo
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -331,6 +332,7 @@ def trim_builds(sid, keep=8, min_age=60):
 
 def build(sid, state):
     """Compile a snapshot. The cache is content addressed. No user paths accepted."""
+    state = song_bank.expand(state)
     if "names" in state:
         state = {k:v for k,v in state.items() if k != "names"}
     key, ref = basis(sid)
@@ -392,7 +394,7 @@ def snapshot(sid, h, version=None):
     view = expression.musical_view(view_for(base), groups)
     # Pre-roll is a slot setting, independent of the macros stored in a FUI.
     # Return it to the editor so undoing a library load restores the old timing.
-    primed = {k for k, row in s["voices"].items() if row.get("primeSilentTick")}
+    primed = {k for k, row in song_bank.expand(s)["voices"].items() if row.get("primeSilentTick")}
     if primed:
         view = dict(view, voices={k: dict(row, primeSilentTick=True) if k in primed else row
                                   for k, row in view["voices"].items()})
@@ -403,6 +405,8 @@ def snapshot(sid, h, version=None):
             for side, name in fields.items():
                 row[side] = dict(row[side], name=name)
         view = dict(view, voices=voices)
+    view = song_bank.describe(s, view)
+    view["followSlots"] = [slot for slot,row in s["voices"].items() if row.get("holdSharedPatch")]
     details = status(sid, h)
     if info["comparison"]:
         details.update(undo=False, redo=False, proposal=None,
@@ -525,12 +529,15 @@ def apply(sid, old, ops):
     voice_only = all(op["op"] in ("rename", "voice") for op in ops)
     if voice_only:
         s = dict(old, voices={k:row.copy() for k,row in old["voices"].items()})
+        if "instrumentBank" in old:
+            s["instrumentBank"] = {k:item.copy() for k,item in old["instrumentBank"].items()}
         if "names" in old:
             s["names"] = copy.deepcopy(old["names"])
     else:
         s = copy.deepcopy(old)
-    if all(op["op"] == "rename" and op["side"] in old["voices"].get(op["slot"], {}) for op in ops):
-        view = {"voices": old["voices"]}
+    original_voices = song_bank.expand(old)["voices"]
+    if all(op["op"] == "rename" and op["side"] in original_voices.get(op["slot"], {}) for op in ops):
+        view = {"voices": original_voices}
     else:
         view = view_for(build(sid, old))
     table = {} if voice_only else note_table(view)
@@ -570,6 +577,14 @@ def apply(sid, old, ops):
             check(isinstance(order, list) and len(order) == 9 and
                   sorted(integer(ch, 1, 9) for ch in order) == list(range(1, 10)), "Invalid priority order")
             s["customPriority"] = order.copy()
+        elif kind == "channelFollow":
+            channel = integer(op["channel"], 1, 9)
+            check(type(op["enabled"]) is bool, "Expected a follow flag")
+            slots = [k for k in view["voices"] if k.startswith(f"ch{channel}ins")]
+            check(slots, "No instruments on this channel")
+            s.setdefault("customPriority", list(range(1, 10)))
+            for slot in slots:
+                s["voices"].setdefault(slot, {})["holdSharedPatch"] = op["enabled"]
         elif kind == "instrumentGain":
             slot = op["slot"]
             check(isinstance(slot, str) and slot in view["voices"], "Missing patch")
@@ -582,11 +597,25 @@ def apply(sid, old, ops):
                 gains.pop(slot, None)
                 if not gains:
                     del s["instrumentGain"]
+        elif kind == "assignInstrument":
+            slot = op["slot"]
+            check(isinstance(slot, str) and slot in view["voices"], "Missing instrument slot")
+            song_bank.initialize(s, view["voices"])
+            song_bank.assign(s, slot, op["instrumentId"])
+            s.setdefault("customPriority", list(range(1, 10)))
         elif kind == "rename":
             slot, side, name = op["slot"], op["side"], op["name"]
             check(side in ("source", "target") and side in view["voices"].get(slot, {}), "Missing patch")
             check(isinstance(name, str) and 0 < len(name) <= 300, "Invalid instrument name")
-            s.setdefault("names", {}).setdefault(slot, {})[side] = name
+            ident = s["voices"].get(slot, {}).get("instrumentId")
+            if side == "target" and ident:
+                bank = s["instrumentBank"]
+                item = bank[ident]
+                label = song_bank.split_name(name)[0]
+                suffix = song_bank.split_name(item["target"]["name"])[1]
+                item["alias"] = song_bank.unique(bank, label + suffix, ident)
+            else:
+                s.setdefault("names", {}).setdefault(slot, {})[side] = name
         elif kind == "voice":
             slot = op["slot"]
             template = view["voices"].get(slot)
@@ -607,10 +636,14 @@ def apply(sid, old, ops):
                 # even when the song defaults to the legacy macro mode.
                 if "holdArp" in s["voices"].get(parent, {}):
                     s["voices"][slot]["holdArp"] = s["voices"][parent]["holdArp"]
+            ident = s["voices"].get(slot, {}).get("instrumentId")
             for option in ("primeSilentTick", "holdSharedPatch", "extendOpenGate"):
                 if option in op:
                     check(type(op[option]) is bool and "target" in op)
-                    s["voices"].setdefault(slot, {})[option] = op[option]
+                    if ident and option == "primeSilentTick":
+                        s["instrumentBank"][ident][option] = op[option]
+                    else:
+                        s["voices"].setdefault(slot, {})[option] = op[option]
                     if option == "holdSharedPatch" and op[option]:
                         s.setdefault("customPriority", list(range(1, 10)))
             # Songs imported without a linked instrument have no FM9 slot yet.
@@ -626,7 +659,9 @@ def apply(sid, old, ops):
                 if field not in op:
                     continue
                 check(field in template, "Missing patch on this chip")
-                original = s["voices"].get(slot, {}).get(field) or template[field]
+                shared = field == "target" and ident
+                original = (s["instrumentBank"][ident]["target"] if shared else
+                            s["voices"].get(slot, {}).get(field) or template[field])
                 # Top-level fields, individual operators and individual macros support sparse edits.
                 v = copy.deepcopy(original)
                 for k, val in op[field].items():
@@ -648,7 +683,20 @@ def apply(sid, old, ops):
                     if op.get("customPriority") == "channel":
                         s.setdefault("customPriority", list(range(1, 10)))
                     if original["macros"][1] != v["macros"][1]:
-                        s["voices"].setdefault(slot, {})["holdArp"] = True
+                        owner = s["instrumentBank"][ident] if shared else s["voices"].setdefault(slot, {})
+                        owner["holdArp"] = True
+                    if "instrumentBank" in s:
+                        if not shared:
+                            song_bank.allocate(s, slot, v)
+                        else:
+                            bank = s["instrumentBank"]
+                            if "name" in op[field]:
+                                if slot == "ch9ins1" and (link := song_bank.LINK.search(v["name"])):
+                                    s["voices"][slot]["layerLink"] = link.group()
+                                v["name"] = song_bank.unique(bank, song_bank.LINK.sub("", v["name"]), ident)
+                                bank[ident].pop("alias", None)
+                            bank[ident]["target"] = v
+                        continue
                 s["voices"].setdefault(slot, {})[field] = v
         elif kind == "note":
             key = op["key"]
@@ -766,8 +814,12 @@ def action(sid, req):
             h.pop("proposal", None)
         h["revision"] += 1
         save_history(sid, h)
-        return dict(**status(sid, h), **select_version(sid, h)[0],
-                    editBytes=history_file(sid).stat().st_size)
+        result = dict(**status(sid, h), **select_version(sid, h)[0],
+                      editBytes=history_file(sid).stat().st_size)
+        if mode == "commit" and all(op["op"] == "rename" for op in req["ops"]):
+            result["bankNames"] = {i:item.get("alias",item["target"]["name"])
+                                   for i,item in state.get("instrumentBank", {}).items()}
+        return result
 
 
 def render(sid, h, mode, mute, version=None):
@@ -852,15 +904,29 @@ def import_music(data, title, archive=False):
         with LOCK[sid]:
             check(matches_basis(basis(sid)[1], saved["basis"]), "Instrument library mismatch. Current project retained.")
             state = saved["state"]
-            check(state.keys() - {"instrumentGain", "fm9Layers", "names", "customPriority"} == initial().keys() and 0.25 <= state["tempo"] <= 4)
+            check(state.keys() - {"instrumentGain", "fm9Layers", "names", "customPriority", "instrumentBank"} == initial().keys() and 0.25 <= state["tempo"] <= 4)
             # A portable snapshot may receive a new song ID. Pin the previous
             # default on its voices without overriding later per-voice edits.
             origin = saved.get("song", sid)
             check(isinstance(origin, str))
             hold = saved.get("holdArp", origin not in LEGACY_ARP_PROJECTS)
             check(type(hold) is bool and isinstance(state["voices"], dict))
+            if "instrumentBank" in state:
+                bank = state["instrumentBank"]
+                check(isinstance(bank, dict) and 0 < len(bank) <= 8192, "Invalid song bank")
+                for ident, item in bank.items():
+                    check(re.fullmatch(r"[1-9][0-9]{0,7}", ident) and isinstance(item, dict)
+                          and set(item) <= {"target","holdArp","primeSilentTick","alias"})
+                    validate_voice(item["target"], 13)
+                    check(item["target"]["opllPreset"] <= 15 and not song_bank.LINK.search(item["target"]["name"]))
+                    check(isinstance(item.get("alias",""), str) and len(item.get("alias","")) <= 300)
+                    check(all(type(item.get(k, False)) is bool for k in ("holdArp","primeSilentTick")))
+                for slot,row in state["voices"].items():
+                    check(isinstance(row, dict) and isinstance(row.get("instrumentId"), str)
+                          and row["instrumentId"] in bank and "target" not in row)
+                    check("layerLink" not in row or (slot == "ch9ins1" and song_bank.LINK.fullmatch(row["layerLink"])))
             if hold != (sid not in LEGACY_ARP_PROJECTS):
-                for voice in state["voices"].values():
+                for voice in state.get("instrumentBank", state["voices"]).values():
                     check(isinstance(voice, dict))
                     voice.setdefault("holdArp", hold)
             if "customPriority" in state:

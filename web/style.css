@@ -49,11 +49,7 @@ nav{gap:10px;height:100%}nav button{height:100%;border-radius:0;color:#b7bdc7;pa
 #dialogContent .versions button.active b{color:var(--lime)}
 #dialogContent .versions span{min-width:0;white-space:normal;overflow-wrap:anywhere}
 @media(max-width:1120px){#lineage{font-size:0}#lineage:before{content:'↳';font-size:16px}}
-#version.compare{color:#ffcf86}.pairedNames{margin:9px 0;display:grid;gap:4px}
-.pairedNames div{display:flex;align-items:center;gap:9px;padding:5px 7px;color:#b2bdc8;font-size:13px;overflow-wrap:anywhere}
-.pairedNames b{font:11px var(--mono);color:#98a4b3;flex:none}
-.pairedNames .active{background:#ffffff08;border-radius:4px;color:var(--ch);font-weight:600}
-.pairedNames .active b{color:inherit}
+#version.compare{color:#ffcf86}
 #inspector .archiveInfo{margin-top:10px;color:#ffcf86}
 @media(max-width:1060px){#songs{min-width:145px}.versionPick{font-size:0;gap:0;padding-left:4px}}
 #tempo{gap:5px;border:1px solid #3c414a;background:#15181d;font:17px var(--mono)}#tempo small{font:10px "Segoe UI";font-weight:600}.volume{color:var(--sub)}.volume input{width:82px}
@@ -111,7 +107,20 @@ input.rail[type=range]::-moz-range-thumb{inline-size:var(--size);block-size:10px
 .ipart input[type=number]{width:82px}.ipart select{width:100%;font-size:12px;height:31px}.ipart input[type=range]{flex:1;width:70px;min-width:49px}.ipart output{font:13px var(--mono);color:var(--txt)}
 .ipart input,.ipart select,.setting input{color:#e6e9eb}.ipart .chip{font:11px var(--mono);letter-spacing:.4px;background:#ffffff08;border:1px solid #ffffff18;padding:3px 6px;border-radius:4px}
 .ipart button{font-size:12px}.ipart .wide,.wide{width:100%;border:1px solid #414650;background:#282c33}.ipart .wide{margin-top:10px;padding:8px}.ipart .wide svg{color:var(--lime)}.ipart .name{font-size:19px;font-weight:600;line-height:1.25;margin:10px 0;overflow-wrap:anywhere}
-.ipart .slots{display:flex;gap:5px;flex-wrap:wrap}.slots button{padding:4px 9px;border:1px solid #414650;color:var(--sub);font:12px var(--mono)}.slots .on{border-color:var(--ch);color:var(--ch);background:color-mix(in srgb,var(--ch) 8%,transparent)}
+.ipart .slotRow{margin:10px 0 7px;flex-wrap:wrap;gap:4px}
+.ipart .slots{display:flex;gap:5px;flex-wrap:wrap;justify-content:flex-end}.slots button{padding:4px 9px;border:1px solid #414650;color:var(--sub);font:12px var(--mono)}.slots .on{border-color:var(--ch);color:var(--ch);background:color-mix(in srgb,var(--ch) 8%,transparent)}
+#instrumentSlot{color:var(--ch);font-size:13px;font-weight:600;text-overflow:ellipsis}
+#instrumentSlot option{color:var(--txt);background:var(--panel)}
+.bankUsage{margin-top:5px;gap:6px;justify-content:space-between}
+.bankUsage .shared{color:var(--lime)}
+.bankUsage button{white-space:nowrap;font-size:11px;padding:3px 6px;border:1px solid #414650}
+.priorityPanel .row{justify-content:space-between;gap:4px;flex-wrap:wrap}
+.priorityPanel .row code{font:11px var(--mono);color:var(--lime)}
+.priorityControls{display:flex;flex-wrap:wrap;gap:4px 10px;margin:7px 0}
+.priorityPanel .priorityControls label{display:flex;align-items:center;flex:1 1 auto;gap:4px;font-size:11px;margin:0}
+.priorityPanel .priorityControls select{width:auto;flex:1;height:26px;padding:0 3px}
+.priorityPanel small{display:block;line-height:1.35;color:#a6b1be}
+.priorityWarning{font-size:11px;color:#ffce74;margin-top:4px}
 .macro{background:#121519;border:1px solid #343941;padding:8px 10px;border-radius:5px;margin-top:11px}.macro .row{justify-content:space-between;color:#969eaa;font-size:11px}.macro svg{width:100%;height:47px;display:block;margin-top:6px}.mono{font-family:var(--mono)}.muted{color:var(--sub);font-size:12px;line-height:1.6}.info{font:12px/1.5 var(--mono);color:#b5becb;overflow-wrap:anywhere}
 footer{font-size:11px;padding:0 17px;color:#99a3b1;gap:11px}footer button{font-size:11px;padding:2px 4px}footer svg{height:13px}#sample{font:11px var(--mono)}.light{width:6px;height:6px;border-radius:50%;background:var(--lime);box-shadow:0 0 7px #bafe7b55}body.busy .light{background:#fdbc77}
 #popup{width:min(480px,90vw);border:1px solid #404650;border-radius:12px;background:#1b1e23;color:var(--txt);padding:0;box-shadow:0 15px 60px #0009}#popup::backdrop{background:#06080bc4}#dialogContent{padding:20px}#dialogContent h2{font-size:17px}#dialogContent>div:first-child{margin-bottom:15px}

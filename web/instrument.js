@@ -207,7 +207,7 @@ const aliases=new Map(Object.entries({
   'eguitar-preset2':'Electric Guitar · Preset 2'
 }))
 export function instrumentName(name=''){
-  const base=name.replace(tagPattern(),'').replace(/^ch\d+ins\d+(?:[-_ ]+|$)/i,'').trim()
+  const base=name.replace(tagPattern(),'').replace(/^(?:ch\d+ins\d+|fm\s*\d+)(?:[-_ ·]+|$)/i,'').trim()
   const [,stem,variant,detail]=base.match(/^(.*?)(\d*)(-HF|-fast-rel)?$/i)
   const key=stem.trim().toLowerCase()
   let label=aliases.get(key)
@@ -215,6 +215,18 @@ export function instrumentName(name=''){
     label=key.replace(/\b[a-z]/g,c=>c.toUpperCase())
   if(!label)return base
   return label+(variant?' '+variant:'')+(detail?detail.toLowerCase()==='-hf'?' · HF':' · Fast Release':'')
+}
+export function songInstruments(view,slot){
+  const id=view.voices[slot]?.instrumentId
+  if(!id||!view.instrumentBank?.[id])return null
+  const rows=Object.entries(view.instrumentBank).map(([key,item])=>{
+    const channels=[...new Set(item.slots.map(s=>'FM'+s.match(/^ch(\d+)/)[1]))]
+    const usage=channels.length?channels.join(', '):'Unused'
+    const number=key.padStart(2,'0')
+    const name=instrumentName(item.name)||'Instrument'
+    return {id:key,name,number,usage,label:number+' · '+name}
+  })
+  return {id,rows,current:rows.find(row=>row.id===id),shared:view.instrumentBank[id].slots.length>1}
 }
 export function namedVoice(voice,label=instrumentName(voice.name)){
   const suffix=voice.name.match(tagPattern())?.join('')||''
@@ -366,7 +378,7 @@ export function movePriority(order,channel,index){
 }
 
 export function openInstrument({slot,source,target,onApply,onPreview,onAudition,onDecode,onEncode,onLibrary,tickRate=60,standalone=false,initialSide,readOnly=false,onSide,customPriority,primeSilentTick=false,
-  choices,onSelect,isSolo,onSolo,onClose,channel,settings={},getFixedMidi}) {
+  choices,onSelect,isSolo,onSolo,onClose,channel,settings={},getFixedMidi,getBank,onAssign,channelSettings}) {
   const dock=document.querySelector(standalone?'#creation':'.workspace')
   const old=dock.querySelector('.ie-dialog[open]')
   if(old&&!old.dismiss())return
@@ -599,10 +611,40 @@ export function openInstrument({slot,source,target,onApply,onPreview,onAudition,
     const picker=$('.ie-picker select')
     if(picker){
       const rows=choices(side)
+      const pool=side==='target'&&getBank?.()
+      if(pool){
+        picker.classList.add('ie-slot')
+        picker.setAttribute('aria-label','Channel slot')
+        const section=document.createElement('div')
+        section.className='ie-song-bank'
+        section.innerHTML='<span>Song bank</span><select aria-label="Song instrument" title="Assign an instrument from this song"></select><button data-do="copy" title="Create an independent instrument for this slot">Make unique</button>'
+        $('.ie-picker').after(section)
+        const list=section.querySelector('select')
+        for(const item of pool.rows)list.add(new Option(item.label,item.id))
+        list.value=pool.id
+        list.onchange=()=>{
+          const id=list.value
+          list.value=pool.id
+          if(!busy&&!invalid&&id!==pool.id)onAssign(id)
+        }
+        section.querySelector('button').onclick=()=>{if(!busy&&!invalid)onAssign('copy')}
+        if(pool.shared){
+          list.title='Shared instrument · edits apply to '+pool.current.usage
+          section.querySelector('span').textContent='Shared'
+          section.classList.add('shared')
+        }
+        if(channelSettings){
+          const panel=document.createElement('div')
+          panel.className='priorityPanel'
+          section.after(panel)
+          channelSettings(panel)
+        }
+      }
       for(const row of rows){
         const name=row.slot===slot?instrumentName(v.name)||row.label:row.label
         const duplicate=rows.filter(other=>other.label===row.label).length>1
-        picker.add(new Option(name+(duplicate?' · '+(rows.indexOf(row)+1):''),row.slot,row.slot===slot,row.slot===slot))
+        const display=pool?'Slot '+String(rows.indexOf(row)+1).padStart(2,'0')+' · '+name:name+(duplicate?' · '+(rows.indexOf(row)+1):'')
+        picker.add(new Option(display,row.slot,row.slot===slot,row.slot===slot))
       }
       picker.value=slot
       picker.onchange=async()=>{
@@ -621,7 +663,9 @@ export function openInstrument({slot,source,target,onApply,onPreview,onAudition,
           v.name=namedVoice(v,name).name
           edited()
           refresh()
-          picker.selectedOptions[0].textContent=instrumentName(v.name)
+          const label=instrumentName(v.name)
+          picker.selectedOptions[0].textContent=(pool?'Slot '+String(picker.selectedIndex+1).padStart(2,'0')+' · ':'')+label
+          if(pool)$('.ie-song-bank select').selectedOptions[0].textContent=pool.current.number+' · '+label
         }
       }
       title.onkeydown=e=>{
@@ -701,7 +745,11 @@ export function openInstrument({slot,source,target,onApply,onPreview,onAudition,
       undo:()=>history(undo,redo), redo:()=>history(redo,undo),
       reset:()=>change(()=>{draft[side]=structuredClone(original[side]);pane=-1;idx=0}),
       close, open:()=>file.click(),
-      save:()=>run(()=>onEncode(namedVoice(v)),'Exporting .fui…'),
+      save:()=>run(()=>{
+        const patch=namedVoice(v)
+        if(getBank&&side==='target')patch.name=patch.name.replace(/(?:-|\s)link[:_]ch[1-8]ins\d+/g,'')
+        return onEncode(patch)
+      },'Exporting .fui…'),
       apply:()=>run(async()=>{
         await onEncode(voice())
         dialog.close()
@@ -830,9 +878,9 @@ export function openInstrument({slot,source,target,onApply,onPreview,onAudition,
       </div>
       <div class="fm-operators">${ops}</div>
       ${opll?`<div class="fm-patch"><span>${isRom?'ROM · '+pad(v.opllPreset)+'  '+programs[v.opllPreset]:'00 · Custom patch'}</span>
-        ${!isRom&&draft.customPriority?`<label class="fm-priority" title="Shared preset 00 priority by channel. 1 wins during overlaps.&#10;${draft.customPriority.map(n=>'FM'+n).join(' → ')}">FM${channel+1} Priority
+        ${!isRom&&draft.customPriority&&!channelSettings?`<label class="fm-priority" title="Shared preset 00 priority by channel. 1 wins during overlaps.&#10;${draft.customPriority.map(n=>'FM'+n).join(' → ')}">FM${channel+1} Priority
           <select aria-label="FM${channel+1} Custom priority" data-priority>${options(draft.customPriority.map((_,i)=>String(i+1)),draft.customPriority.indexOf(channel+1))}</select></label>`:
-          `<button class="ie-copy"${locked(!isRom)}>Copy to 00</button>`}</div>
+          isRom?`<button class="ie-copy"${locked(!isRom)}>Copy to 00</button>`:''}</div>
         <div class="ie-tags">${entry('note','NOTE','Original') }${entry('vol','VOL','0–15')}${entry('noteoff','OFF','self')}${entry('link','LINK','ch5ins3')}</div>`:''}
       <div class="ie-used">${list.map(({list:items,data,label},i)=>items.map(([k,name,lo,hi],j)=>{
         const m=data[k]

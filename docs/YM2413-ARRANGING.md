@@ -117,3 +117,21 @@ Start with the [v76 project](../out/09-Ramp-Run/Ramp-Run-v76.vgms.zip). Solo the
 **Trigger the second snare layer once.** The first FM2 attack starts at sample 16,444 and its first block lasts just five samples. The Snare Attack variant starts on B3 with Wave 08 → 04 and ARP 0, −4. The continuation has its own fixed B3 and ARP −10 with volume 15, 14, 11, 7, 3, 0 followed by silence. FM9 links to the attack slot only and plays 15 → 04 on G3 for 11 ticks. Check for 28 aligned attacks on FM9. Linking all 56 continuation blocks would retrigger the body.
 
 **Keep the hats distinct.** Both hats use G3, Wave 06 → 04 → 04 and ARP 0, 58, 59. The closed hat uses a silent lead-in when space permits and volume 0, 14, 7, 0. The open hat has an eleven-step envelope. Test successive hits on FM2 so a preceding kick or snare contributes its real chip state.
+
+## Sharing a patch with an echo
+
+In Convert, switch to B and pick the echo channel. Select the numbered slot that plays the phrase. In **Song bank**, choose the lead instrument by its song-wide number and name. The list shows every channel using that instrument. The previous instrument stays in the list as **Unused** if it has no other references. **Make unique** gives the selected slot a separate copy before a local edit or FUI import.
+
+Editing a shared patch changes its operators, preset, performance macros and name everywhere it is used. The timing, pitch curves, track gain and slot trims remain local. FM9 keeps its own trigger link. The A chip keeps its original voices. Older projects expose the same bank on load and store explicit references on the first assignment. Identical parameter values alone never link two instruments.
+
+**Channel settings** controls register ownership. For example, `P00 · FM6 · #2 · FOLLOW` gives FM6 second priority. If an active higher-priority custom voice takes over preset 00, Follow keeps the borrowed patch through the echo's remaining gate. Resume lets the echo reclaim its own patch when the higher-priority voice releases. A new attack can use its own patch again. Ownership and instrument identity are separate. Set both the bank assignment and the channel policy when a delayed voice should track a lead.
+
+For automation, read `instrumentBank` and `voices[slot].instrumentId` from the song view. Send `{"op":"assignInstrument","slot":"ch6ins1","instrumentId":"7"}` with the ID from this song, or use `"copy"` to detach. Use `{"op":"channelFollow","channel":6,"enabled":true}` for every current slot on FM6. The `customPriority` operation takes a permutation of channels 1 through 9, highest first.
+
+## URANUS listening reference
+
+Compare the original, v3 and the manually adjusted v35 from 13.12 to 18.62 seconds. Match levels separately for FM5 alone and for the full mix. The sustained note at 14.03 seconds exposes the difference. The operator multipliers changed from 1/5 to 3/2 and the modulator TL from 13 to 17. The modulator also gained a decay stage. The volume and arpeggio macros stayed the same.
+
+Listen for the bright attack giving way to a rounder sustain. In a 100 ms window 600 ms into this note, the share of FM5 energy above 2 kHz was about 35% in the original, 73% in v3 and 34% in v35. At 1.5 s the values were 21%, 69% and 8%. Check the late tail and the space it leaves for the rhythm parts. A single spectrum at the attack can miss the change entirely.
+
+For the snare, start from Lavalite's white noise and the short CLUSTER hat technique. FM2 uses a silent preparation tick, Wave 06 → 04 → 04 and ARP 0, 58, 59. FM9 adds a single audible tick at C♯4. EasyDizzy uses a different sound with two fixed pitches and a longer body. Keep both recipes available.

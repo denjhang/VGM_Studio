@@ -1,4 +1,4 @@
-import {openInstrument,voiceEdits,instrumentName,instrumentFilename} from './instrument.js'
+import {openInstrument,voiceEdits,instrumentName,instrumentFilename,songInstruments,movePriority} from './instrument.js'
 import {rememberSong,restoreSong,rememberInstrument,preferredInstrument,lastChannel,versionChain} from './session.js'
 import {Transport,listen,volume,silence,pressChip} from './audio.js'
 import {fixedNoteMidi} from './opll.js'
@@ -164,9 +164,13 @@ t.neighborUrl=()=>{
 function updateCursor(){
  if(S.view&&!$('#studio').hidden){
    const p=t.position
-   if(p===S.lastPosition&&t.mode===S.lastMode&&S.lastTempo===S.tempo)return
+   const moved=p!==S.lastPosition||(!S.lastPlaying&&!!t.src)
+   S.lastPlaying=!!t.src
+   if(!t.src)playingChoice=null
+   if(!moved&&t.mode===S.lastMode&&S.lastTempo===S.tempo&&!deferredFollow)return
    S.lastPosition=p;S.lastMode=t.mode;S.lastTempo=S.tempo
    updateTrackNames(p)
+   if(moved||deferredFollow)followInspector(S.trackSlots[S.ch])
    if(t.src)roll.follow(true,p)
    roll.cursor()
    $('#clock').textContent=stamp(p/(t.mode==='target'?S.tempo:1))
@@ -178,6 +182,22 @@ function animate(){updateCursor();requestAnimationFrame(animate)}
 setInterval(()=>{if(t.src)updateCursor()},180)
 function mainSlot(i,p=t.position){
  return slotAt(S.view.channels[i].notes,p)
+}
+// A manual choice stays usable until the next patch change during playback.
+// While stopped, only a new seek or playback start resumes following.
+let playingChoice=null,deferredFollow=false
+const activeInstrumentControl='#inspector :is(#preset,#instrumentSlot,#instrumentGain,#instrument,#test,[data-slot]):is(:active,:open)'
+function followInspector(slot){
+ deferredFollow=false
+ if(!slot||slot===playingChoice)return
+ playingChoice=null
+ if(slot===S.slot||editor())return
+ if(S.busy||document.querySelector(activeInstrumentControl)){
+   deferredFollow=true
+   return
+ }
+ S.slot=slot
+ refreshInstrument()
 }
 function updateTrackNames(position){
  // Keep the mixer controls and any open instrument draft intact during playback.
@@ -228,7 +248,10 @@ function channel(i,toggle=false,keep=false,at=t.position){
  }
  if(keep&&!toggle&&S.channels.includes(i))S.ch=i
  else Object.assign(S,selectChannels(S.channels,S.ch,i,toggle))
- S.slot=preferredInstrument(S,mainSlot(S.ch,at));S.selected.clear()
+ playingChoice=null
+ const current=mainSlot(S.ch,at)
+ S.slot=editor()?preferredInstrument(S,current):current
+ S.selected.clear()
  roll.fit();drawTracks();inspect();roll.paint()
  followVoice()
 }
@@ -240,7 +263,10 @@ function choose(n,append,ch=S.ch){
  if(n){
    if(S.selected.has(n.index))S.selected.delete(n.index)
    else S.selected.add(n.index)
-   if(!editor())S.slot=n.slot
+   if(!editor()){
+     S.slot=n.slot
+     playingChoice=t.src?mainSlot(S.ch):null
+   }
    else if(+editor().dataset.channel!==S.ch)S.slot=preferredInstrument(S,n.slot)
  }
  inspect();roll.paintPiano()
@@ -257,7 +283,88 @@ const gainText=steps=>(steps>0?'+':'')+steps
 function mixFader(id,label,steps){
  return `<label>${label}<input aria-label="${label}" type="range" id="${id}" min="-15" max="15" value="${steps}"><output for="${id}">${gainText(steps)}</output></label>`
 }
+let assigning=false
+function currentBank(){
+ return !S.archive&&t.mode==='target'?songInstruments(S.view,S.slot):null
+}
+async function assignInstrument(id){
+ const bank=currentBank(),slot=S.slot
+ if(!bank||assigning||id===bank.id||S.busy)return
+ const item=bank.rows.find(row=>row.id===id)
+ if(!item&&id!=='copy')return
+ const action=item?'Assign '+item.name:'Make '+bank.current.name+' unique'
+ assigning=true
+ try{
+   await commit([{op:'assignInstrument',slot,instrumentId:id}],action+' · FM'+(S.ch+1))
+ }finally{assigning=false}
+}
+function channelSettings(box){
+ const ch=S.ch+1,order=S.view.customPriority||[1,2,3,4,5,6,7,8,9]
+ const rank=order.indexOf(ch)+1
+ const slots=Object.keys(S.view.voices).filter(k=>k.startsWith('ch'+ch+'ins'))
+ const held=slots.filter(k=>S.view.followSlots?.includes(k)).length
+ const mode=!held?'RESUME':held===slots.length?'FOLLOW':'MIXED'
+ const conflict=S.view.warnings?.find(w=>typeof w==='string'&&w.includes('preset 00'))
+ const result=conflict?.match(/sample (\d+), FM(\d+) over FM(\d+)/)
+ const warning=result?'Overlap at '+stamp(Number(result[1]))+' · FM'+result[2]+' takes priority over FM'+result[3]:conflict
+ const above=order.slice(0,rank-1).map(i=>'FM'+i).join(', ')
+ const hint=!above?'First priority while using preset 00.':
+   mode==='FOLLOW'?'Follow the winning patch until key-off.':
+   mode==='RESUME'?'Restore this patch when higher priorities release.':'Individual slots have different overlap rules.'
+ box.innerHTML=`<div class="row"><b>Channel settings</b><code>P00 · FM${ch} · #${rank} · ${mode}</code></div>
+   <div class="priorityControls">
+    <label title="1 has first choice of custom preset 00">Priority<select aria-label="FM${ch} Custom priority">${order.map((_,i)=>`<option value="${i}" ${i+1===rank?'selected':''}>${i+1}</option>`).join('')}</select></label>
+    <label>Overlap<select aria-label="FM${ch} overlap behavior">${mode==='MIXED'?'<option selected disabled>Mixed</option>':''}<option value="RESUME" ${mode==='RESUME'?'selected':''}>Resume</option><option value="FOLLOW" ${mode==='FOLLOW'?'selected':''}>Follow</option></select></label>
+   </div>
+   <small title="${order.map(i=>'FM'+i).join(' → ')}">${above?'Below '+above+'. ':''}${hint}</small>
+   ${warning?`<div class="priorityWarning">${esc(warning)}</div>`:''}`
+ const [priority,overlap]=box.querySelectorAll('select')
+ priority.onchange=()=>{
+   const channels=movePriority(order,ch,+priority.value)
+   commit([{op:'customPriority',channels}],'P00 · '+channels.map(n=>'FM'+n).join(' > '))
+ }
+ overlap.onchange=()=>commit([{op:'channelFollow',channel:ch,enabled:overlap.value==='FOLLOW'}],
+   'P00 · FM'+ch+' · '+overlap.value)
+}
+function pickInstrument(slot){
+ if(!S.view.voices[slot]||editor())return
+ playingChoice=t.src?mainSlot(S.ch):null
+ S.slot=slot
+ rememberInstrument(S)
+ if(S.selected.size){
+   S.selected.clear()
+   inspect();roll.paintPiano()
+ }else refreshInstrument()
+}
+// Update the existing controls without rebuilding the note editor or refetching registers.
+function refreshInstrument(){
+ const row=env(),v=row?.target,select=$('#instrumentSlot')
+ if(S.channels.length===1)$('#pianoTitle').textContent='FM '+(S.ch+1)+' · '+label(S.slot)
+ if(!select||!v)return
+ const pool=currentBank()
+ select.value=pool?pool.id:S.slot
+ select.title=pool?pool.current.label:label(S.slot)
+ if(pool){
+   $('#poolUsage').textContent=(pool.shared?'Shared · ':'Used by ')+pool.current.usage
+   $('#poolUsage').classList.toggle('shared',pool.shared)
+ }
+ $('#instrumentOrigin').textContent=S.archive?'Listen only':origins[row.origin]||'YM2413'
+ for(const b of document.querySelectorAll('#inspector [data-slot]')){
+   const active=b.dataset.slot===S.slot
+   b.classList.toggle('on',active)
+   b.setAttribute('aria-pressed',String(active))
+ }
+ if(S.archive)return
+ const wave=v.macros[3].val
+ $('#presetWave').textContent=wave.length?'WAVE '+wave.slice(0,8).join(' → '):''
+ $('#preset').value=String(presetsPending.get(S.slot)??v.opllPreset)
+ $('#instrumentGraph').innerHTML=graph(v)
+ const gain=$('#instrumentGain')
+ gain.value=S.instrumentGain?.[S.slot]??0
+ gain.nextElementSibling.textContent=gainText(+gain.value)
+}
 function inspect(){
+ const pool=currentBank()
  const el=$('#inspector'), row=env(), v=row?.target, i=S.ch, ns=selected(), n=ns[0],slots=Object.keys(S.view.voices).filter(k=>k.startsWith('ch'+(i+1)+'ins'))
  for(const note of notes())if((note.added||note.sourceChannel)&&!slots.includes(note.slot))slots.push(note.slot)
  if(S.slot&&!slots.includes(S.slot))slots.push(S.slot)
@@ -265,26 +372,29 @@ function inspect(){
  const volumeFx=t.mode==='target'&&visible().find(n=>n.volumeCurve?.length)
  const title=$('#pianoTitle')
  title.classList.toggle('multi',S.channels.length>1)
- if(S.channels.length===1)title.textContent='FM '+(i+1)+' · '+label(S.slot)
- else{
+ if(S.channels.length>1){
    title.innerHTML=S.channels.map(ch=>`<button style="--ch:${colors[ch]}" title="Edit FM ${ch+1}" aria-pressed="${ch===i}">${ch+1}</button>`).join('')
    title.querySelectorAll('button').forEach((b,j)=>b.onclick=e=>channel(S.channels[j],e.ctrlKey||e.metaKey,true))
  }
  el.style.setProperty('--ch',colors[i])
  el.innerHTML=`<div class="ipart">
  <div class="row"><b>Instrument</b><div class="spacer"></div><span class="chip" style="color:var(--ch)">FM ${i+1}</span></div>
- ${!v?'<p class="muted">No instrument on this channel.</p>':`<div class="pairedNames">${['source','target'].map(side=>`<div class="${t.mode===side?'active':''}" title="${esc(label(S.slot,side))}"><b>${side==='source'?'A YM2151':'B YM2413'}</b>${esc(label(S.slot,side))}</div>`).join('')}</div>
- <div class="row"><small>${S.archive?'Listen only':origins[row.origin]||'YM2413'}</small><div class="spacer"></div>
- <div class="slots">${slots.map((k,j)=>`<button data-slot="${esc(k)}" title="${esc(label(k))}" class="${k===S.slot?'on':''}">${String(j+1).padStart(2,'0')}</button>`).join('')}</div></div>
- ${S.archive?'<p class="muted archiveInfo">Audio archive only. The roll shows original notes.</p>':`<label>YM2413 preset <span class="mono">${v.macros[3].val.length?'WAVE '+v.macros[3].val.slice(0,8).join(' → '):''}</span></label>
- <select id="preset" title="Switch preset and clear the existing WAVE macro">${presets.map((p,j)=>`<option value="${j}" ${j===v.opllPreset?'selected':''}>${String(j).padStart(2,'0')} &nbsp; ${p}</option>`).join('')}</select>
- ${graph(v)}
+ ${!v?'<p class="muted">No instrument on this channel.</p>':`
+ <div class="row slotRow"><small id="instrumentOrigin"></small><div class="spacer"></div>
+ <div class="slots">${slots.map((k,j)=>`<button data-slot="${esc(k)}" title="${esc(label(k))}">${String(j+1).padStart(2,'0')}</button>`).join('')}</div></div>
+ ${pool?`<select id="instrumentSlot" aria-label="Song instrument">${pool.rows.map(r=>`<option value="${r.id}">${esc(r.label)}</option>`).join('')}</select>
+ <div class="row bankUsage"><small id="poolUsage"></small><button id="copyInstrument" title="Create an independent instrument for this slot">Make unique</button></div>`:
+ `<select id="instrumentSlot" aria-label="FM${i+1} instrument">${slots.map(k=>`<option value="${esc(k)}">${esc(label(k))}</option>`).join('')}</select>`}
+ ${S.archive?'<p class="muted archiveInfo">Audio archive only. The roll shows original notes.</p>':`<label for="preset">YM2413 preset <span class="mono" id="presetWave"></span></label>
+ <select id="preset" title="Switch preset and clear the existing WAVE macro">${presets.map((p,j)=>`<option value="${j}">${String(j).padStart(2,'0')} &nbsp; ${p}</option>`).join('')}</select>
+ <div id="instrumentGraph"></div>
  <div class="row"><button class="wide" id="instrument">${icon('sliders')} ${S.archive?'View instrument':'Edit instrument'}</button><button id="test" title="Audition" style="margin-top:10px">${icon('play')}</button></div>`}`}
  </div>
  <div class="ipart mixLevels" ${S.archive?'hidden':''}>
  <div class="row"><b>YM2413 mix</b><div class="spacer"></div><small>Steps · FM ${i+1}</small></div>
  ${v?mixFader('instrumentGain','Instrument gain',S.instrumentGain?.[S.slot]??0):''}
  ${mixFader('gain','Track gain',S.gain[i])}</div>
+ ${pool?'<div class="ipart priorityPanel"></div>':''}
  <div class="ipart"><div class="row"><b>Note</b><div class="spacer"></div><small>${ns.length?ns.length+' selected':visible().length+' notes'}</small></div>
  ${volumeFx&&!n?.volumeCurve?.length?`<button class="wide" id="findVolumeFx">Volume FX · ${stamp(volumeFx.baseStart/S.tempo)} ↗</button>`:''}
  ${n?`${expressionInfo(n)}
@@ -296,21 +406,26 @@ function inspect(){
  <p class="info" id="registers"></p>`:`${firstFx?`<button class="wide" id="findFx">View ${name(pitch(firstFx))} · ${effectNames[firstFx.effects[0].type]} ↗</button>`:''}<p class="muted" style="margin:10px 0">Click a note to inspect pitch and registers. Drag to move or transpose. Double-click empty space to add a note.</p>`}</div>
  <div class="ipart"><h3>Chip mapping</h3><div class="row"><span class="chip">YM2151</span> → <span class="chip">YM2413</span></div><p class="muted" style="margin-top:8px">4 → 2 operators · 8 → 9 channels<br>DT2 and D2R have no direct equivalent.</p>
  ${S.candidate&&!S.archive&&S.version===1?'<button class="wide" id="autoMix">Apply reference mix</button>':''}</div>`
- if(S.archive)el.querySelectorAll('input,select,#lower,#raise,#del').forEach(el=>el.disabled=true)
- el.querySelectorAll('[data-slot]').forEach(b=>b.onclick=()=>{S.slot=b.dataset.slot;rememberInstrument(S);S.selected.clear();inspect();roll.paintPiano();followVoice()})
+ if(S.archive)el.querySelectorAll('input,select:not(#instrumentSlot),#lower,#raise,#del').forEach(el=>el.disabled=true)
+ refreshInstrument()
+ el.querySelectorAll('[data-slot]').forEach(b=>b.onclick=()=>pickInstrument(b.dataset.slot))
+ if(pool){
+   $('#instrumentSlot').onchange=e=>assignInstrument(e.target.value)
+   $('#copyInstrument').onclick=()=>assignInstrument('copy')
+   channelSettings(el.querySelector('.priorityPanel'))
+ }else if(v)$('#instrumentSlot').onchange=e=>pickInstrument(e.target.value)
  if(v&&!S.archive){
-   if(presetsPending.has(S.slot))$('#preset').value=String(presetsPending.get(S.slot))
    $('#preset').onchange=e=>choosePreset(S.slot,+e.target.value)
    $('#instrument').onclick=editInstrument
    $('#test').onclick=()=>audition(n?pitch(n):60)
  }
- function bindGain(id,op,title){
+ function bindGain(id,apply){
    const input=$('#'+id)
    input.oninput=()=>input.nextElementSibling.textContent=gainText(+input.value)
-   input.onchange=()=>commit([{...op,steps:+input.value}],title)
+   input.onchange=()=>apply(+input.value)
  }
- if(v)bindGain('instrumentGain',{op:'instrumentGain',slot:S.slot},'Adjust instrument gain · '+label(S.slot,'target'))
- bindGain('gain',{op:'gain',channel:i+1},'Adjust FM'+(i+1)+' track gain')
+ if(v)bindGain('instrumentGain',steps=>commit([{op:'instrumentGain',slot:S.slot,steps}],'Adjust instrument gain · '+label(S.slot,'target')))
+ bindGain('gain',steps=>commit([{op:'gain',channel:i+1,steps}],'Adjust FM'+(i+1)+' track gain'))
  if($('#findFx'))$('#findFx').onclick=()=>findExpression(firstFx)
  if($('#findVolumeFx'))$('#findVolumeFx').onclick=()=>findExpression(volumeFx)
  if(n){
@@ -401,7 +516,8 @@ async function editInstrument(settings={}){
  openInstrument({...codec,slot,...env(),initialSide:t.mode,onSide:switchChip,readOnly:S.archive,tickRate:S.view.tickRate,
  settings,channel:ch,customPriority:S.view.customPriority??[1,2,3,4,5,6,7,8,9],
  getFixedMidi:()=>S.view.voices[slot]?.fixedMidi,
- choices:side=>[...new Set([...S.view.channels[ch].notes.map(n=>n.slot),slot])]
+ getBank:()=>songInstruments(S.view,slot),onAssign:assignInstrument,channelSettings,
+ choices:side=>[...new Set([...Object.keys(S.view.voices).filter(k=>k.startsWith('ch'+(ch+1)+'ins')),...S.view.channels[ch].notes.map(n=>n.slot),slot])]
    .filter(k=>S.view.voices[k]?.[side]).map(k=>({slot:k,label:label(k,side)})),
  onSelect:async(next,settings)=>{
    const panel=editor()
@@ -413,7 +529,12 @@ async function editInstrument(settings={}){
  },
  isSolo:()=>!!t.instrumentSolo,
  onSolo:()=>t.soloInstrument(S.view,ch,t.instrumentSolo?null:slot),
- onClose:()=>{if(!editor())clearInstrumentSolo()},
+ onClose:()=>{
+   if(editor()||assigning)return
+   clearInstrumentSolo()
+   playingChoice=null
+   if(!S.busy&&song===S.id)followInspector(mainSlot(S.ch))
+ },
  onPreview:voice=>{
    if(S.id===song&&!S.archive)t.previewVoice(S.view,slot,voice)
  },onApply:async change=>{
@@ -511,8 +632,15 @@ async function renameInstruments(ops,name){
  Object.assign(S,data)
  rememberSong(S)
  for(const {slot,side,name} of ops){
-   const row=S.view.voices[slot]
-   row[side]={...row[side],name}
+   const row=S.view.voices[slot],id=row.instrumentId
+   const item=side==='target'&&S.view.instrumentBank?.[id]
+   if(!item){row[side]={...row[side],name};continue}
+   item.name=data.bankNames?.[id]??name
+   for(const key of item.slots){
+     const dest=S.view.voices[key]
+     const link=dest.target.name.match(/(?:-|\s)link[:_]ch[1-8]ins\d+/)?.[0]||''
+     dest.target={...dest.target,name:item.name.replace(/(?:-|\s)link[:_]ch[1-8]ins\d+/g,'')+link}
+   }
  }
  updateVersions()
  drawTracks();inspect();controls()
@@ -546,7 +674,10 @@ async function load(id,reset=true,version=null){
    if(reset){
      S.ch=lastChannel(S.id,channelCount(t.mode));S.channels=[S.ch]
    }
-   if(reset||!env())S.slot=preferredInstrument(S,mainSlot(S.ch))
+   if(reset||!env()){
+     playingChoice=null
+     S.slot=mainSlot(S.ch)
+   }
    if(t.instrumentSolo)t.soloInstrument(S.view,S.ch,S.slot)
    if(reset)roll.fit()
    $('#title').textContent=S.name.slice(3)

@@ -19,6 +19,50 @@ class ProjectTests(unittest.TestCase):
         self.enterContext(patch.dict(p.SONGS))
         self.enterContext(patch.dict(p.LOCK))
 
+    def test_song_bank_share_edit_detach_and_round_trip(self):
+        sid = "01"
+        original = p.snapshot(sid, p.history(sid))
+        slots = [k for k in original["view"]["voices"] if k.endswith("ins1") and k[2] != "9"]
+        first, echo = slots[:2]
+        def edit(*ops):
+            p.action(sid, dict(revision=p.history(sid)["revision"], ops=list(ops)))
+            return p.snapshot(sid, p.history(sid))
+        def assign(instrument):
+            return edit(dict(op="assignInstrument",slot=echo,instrumentId=instrument))
+        ident = original["view"]["voices"][first]["instrumentId"]
+        saved = original["view"]["voices"][echo]["instrumentId"]
+        shared = assign(ident)
+        self.assertEqual(shared["view"]["instrumentBank"][saved]["slots"], [])
+        self.assertCountEqual(shared["view"]["instrumentBank"][ident]["slots"], [first,echo])
+        self.assertNotIn("target",p.current(p.history(sid))["voices"][echo])
+        self.assertEqual(shared["view"]["voices"][echo]["source"],original["view"]["voices"][echo]["source"])
+        self.assertEqual(shared["view"]["voices"][first]["target"],shared["view"]["voices"][echo]["target"])
+        with patch.object(p, "cli", side_effect=AssertionError("rename must not compile")):
+            renamed = edit(dict(op="rename",slot=echo,side="target",name="FM6 Glass"))
+        self.assertEqual(renamed["uid"],shared["uid"])
+        self.assertTrue(renamed["view"]["voices"][first]["target"]["name"].startswith("Glass"))
+        changed = edit(dict(op="voice",slot=first,target={"op":{"0":{"mult":9}}}),
+                       dict(op="channelFollow",channel=int(echo[2]),enabled=True),
+                       dict(op="instrumentGain",slot=echo,steps=-2))
+        self.assertIn(echo,changed["view"]["followSlots"])
+        self.assertNotIn(first,changed["view"]["followSlots"])
+        self.assertEqual(changed["view"]["voices"][echo]["target"]["op"][0]["mult"],9)
+        self.assertEqual(changed["instrumentGain"],{echo:-2})
+        cloned = assign("copy")
+        self.assertNotEqual(cloned["view"]["voices"][echo]["instrumentId"],ident)
+        self.assertTrue(cloned["view"]["voices"][echo]["target"]["name"].startswith("Glass 2"))
+        detached = edit(dict(op="voice",slot=echo,target={"op":{"0":{"mult":1}}}))
+        self.assertEqual(detached["view"]["voices"][first]["target"]["op"][0]["mult"],9)
+        self.assertEqual(assign(saved)["view"]["voices"][echo]["instrumentId"],saved)
+        with self.assertRaises(ValueError):
+            assign("999999")
+        h = p.history(sid)
+        self.assertEqual(p.snapshot(sid,h,original["version"])["view"],original["view"])
+        p.import_music(p.bundle(sid,h,changed["version"]), "Bank", True)
+        restored = p.snapshot(sid,p.history(sid))
+        self.assertEqual(restored["view"]["instrumentBank"],changed["view"]["instrumentBank"])
+        self.assertEqual(restored["uid"],changed["uid"])
+
     def test_incremental_history_and_label_only_saves(self):
         import sqlite3
         import edit_history

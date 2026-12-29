@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {Transport,CompositionPlayer,pressVoice,instrumentSpans} from './audio.js'
-import {envelope,voiceEdits,instrumentName,namedVoice,importedVoice,libraryMatches,instrumentFilename} from './instrument.js'
+import {envelope,voiceEdits,instrumentName,namedVoice,importedVoice,libraryMatches,instrumentFilename,songInstruments} from './instrument.js'
 import {readFileSync} from 'node:fs'
 
 let clock
@@ -257,6 +257,27 @@ test('a newer patch gesture survives an older commit, seek and target handoff',a
   t.confirmVoice('tom',latest)
   assert.equal(t.voiceDraft,null)
   t.pause()
+})
+
+test('song bank previews reach the echo but leave an identical independent patch alone',()=>{
+  const t=player(),messages=[]
+  const target={name:'Drive Lead',opllPreset:10,op:[{},{tl:0}],macros:[{}, {val:[]}, {}, {val:[14,10]}]}
+  const slots=['ch5ins1','ch6ins1','ch7ins1']
+  const view={
+    instrumentBank:{7:{name:'Drive Lead',slots:slots.slice(0,2)},8:{name:'Drive Lead 2',slots:slots.slice(2)},9:{name:'Old echo',slots:[]}},
+    voices:Object.fromEntries(slots.map((slot,i)=>[slot,{target,instrumentId:i===2?'8':'7'}])),
+    channels:slots.map((slot,i)=>({notes:[{slot,start:100+i*20,end:160+i*20}]}))
+  }
+  const bank=songInstruments(view,'ch6ins1')
+  assert.equal(bank.current.label,'07 · Drive Lead')
+  assert.equal(bank.current.usage,'FM5, FM6')
+  assert.equal(bank.rows[1].label,'08 · Drive Lead 2')
+  assert.equal(bank.rows[2].label,'09 · Old echo')
+  assert.equal(bank.rows[2].usage,'Unused')
+  assert.equal(instrumentFilename({...target,name:'FM6 Drive Lead'}),'Drive Lead.fui')
+  t.voiceDraft={slot:slots[1],voice:target}
+  t.sendVoice({speed:1,live:{port:{postMessage:m=>messages.push(m)}}},view)
+  assert.deepEqual(messages[0].spans,[[100,160],[120,180],[]])
 })
 
 test('fixed-note preview uses the actual clamped pitch when leaving an over-range ARP',()=>{

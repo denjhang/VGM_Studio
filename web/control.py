@@ -53,10 +53,14 @@ def main():
     song = call("song", id=sid, **params)
     view = song.pop("view")
     voices = view["voices"]
+    if cmd in ("summary", "voices"):
+        song["instrumentBank"] = view.get("instrumentBank", {})
+        song["customPriority"] = view.get("customPriority", list(range(1, 10)))
+        song["followSlots"] = view.get("followSlots", [])
     if cmd == "summary":
         song["timeBase"] = view["timeBase"]
         song["warnings"] = view.get("warnings", [])
-        song["voices"] = {k: {"name": v["target"]["name"], "origin": v["origin"],
+        song["voices"] = {k: {"name": v["target"]["name"], "origin": v["origin"], "instrumentId":v.get("instrumentId"),
                                    "preset": v["target"]["opllPreset"]} for k, v in voices.items()}
     if cmd == "voices":
         song["voices"] = {args.slot: voices[args.slot]} if args.slot else voices
