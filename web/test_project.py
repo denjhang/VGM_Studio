@@ -435,6 +435,27 @@ class ProjectTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "linked"):
             p.edit_note(state, {"9:0": {"link": "4:1"}}, "9:0", {"deleted": True}, 5000)
 
+    def test_noise_library_round_trip_and_timing(self):
+        import build_instruments as bank
+        records = json.loads((bank.ROOT / "index.json").read_bytes())
+        for path, voice in bank.noise_inputs():
+            record, = [r for r in records if any(s["path"] == path for s in r["sources"])]
+            loaded = bank.fui(bank.ROOT / record["file"])
+            self.assertEqual(bank.signature(voice), bank.signature(loaded))
+            self.assertEqual(loaded["macros"][0]["val"], record["volume"])
+            self.assertEqual(loaded["macros"][1]["val"], record["arpeggio"])
+            self.assertEqual(record["primeSilentTick"], bank.NOISE[path][1])
+        sid, slot = "03", "ch6ins2"
+        tick = bank.fui(bank.ROOT / "YM2413/WN Tick.fui")
+        for enabled in (True, False):
+            op = dict(op="voice", slot=slot, target=tick, primeSilentTick=enabled)
+            p.action(sid, dict(revision=p.history(sid)["revision"], ops=[op]))
+            view = p.snapshot(sid, p.history(sid))["view"]
+            self.assertEqual(view["voices"][slot].get("primeSilentTick", False), enabled)
+            hits = [n for n in view["channels"][5]["notes"] if n["slot"] == slot]
+            self.assertTrue(hits)
+            self.assertEqual(any("triggerStart" in n for n in hits), enabled)
+
     def test_target_variants_keep_the_source_score(self):
         sid = "03"
         base = p.initial()

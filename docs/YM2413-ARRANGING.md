@@ -20,6 +20,8 @@ For the first pass, use existing FUI sequences and ROM presets. Leave the custom
 
 ## Build drums from patch changes
 
+For a noise hit, audition the [saved white noise kit](../instruments/README.md#reuse-the-white-noise-kit) on the destination channel first. Start with the four FM2 articulations from *Quadrant 2* v221. Keep their fixed pitch, Wave, arpeggio and gate together. Adjust the volume envelope first. Compare adjacent hits because the previous instrument can affect the next attack. Record the donor version and promote approved variations into the library so the next arrangement can use them.
+
 Keep the hit time and accent. Choose the target kit's pitch, patch order, attenuation envelope and gate together. An imported FM sweep can turn a noise transient into a whistle. Begin with a fixed note for hats. Add pitch steps only when the kit needs them for its texture. A controlled snare or kick envelope can still use pitch changes.
 
 | Listening correction | Decision retained in v37 | Check |
@@ -94,4 +96,24 @@ Compare adjacent ordinary and fifth phrases, then compare the grouped leads with
 
 * On FM4, switching 11 to 13 moved the strongest bass peaks to 122, 144 and 163 Hz. The 10 to 09 combination restored the source peaks near 98, 116 and 131 Hz. Check several pitches after the first macro tick.
 * Compare FM5, FM6 and FM8 separately. The source carrier already doubles the register frequency. An additional +12 arpeggio pushed all three Lead B voices up an octave. Keep the carrier fixed while matching the upper harmonics. In v8 the modulator uses multiplier 1, TL 9, half-wave mode and feedback 2.
-* The FM2 snare uses the 08 to 04 switch from Zoom Up. Its pitch macro falls four semitones from B3 to G3. FM9 triggers once per attack and adds the 15 to 04 body from v5. Both layers peak near 194 Hz. The first source block can last only a few samples, so triggering the second layer on every block would repeat the attack.
+* In v8 the FM2 snare uses the 08 to 04 switch from Zoom Up. Its pitch macro falls four semitones from B3 to G3. FM9 triggers once per attack and adds the 15 to 04 body from v5. Both layers peak near 194 Hz.
+
+## Layering the lead and snare in Ramp Run v76
+
+Start with the [v76 project](../out/09-Ramp-Run/Ramp-Run-v76.vgms.zip). Solo the parts first, then check them together at the same playback position. All nine channels use melodic mode.
+
+| Section | FM5 custom modulator / carrier multipliers | FM6 ROM layer | FM8 |
+| --- | --- | --- | --- |
+| A, opening | 3 / 2 | 07 Trumpet, volume macro 13 | Echo A |
+| B, about 00:18 | 1 / 1 | 15 → 06 | Echo B |
+| C, about 00:30 | 2 / 1 | 10 → 09 | Echo C |
+
+**Give each part a job.** FM5 supplies the lead and has first priority on patch 00. Use FM6 to fill gaps in the lead spectrum without competing for the shared registers. Test the shortest notes on their own. In B, 24 of the 68 FM6 notes end within one tick at 60 Hz. Only the first preset can contribute to those attacks.
+
+**Recheck the echo after every lead edit.** FM8 has a separate saved instrument for each section. Copy the lead's operator settings, waveform, feedback and macros while keeping the echo timing, name and gain. Priority resolves overlaps only. A stale patch can still be heard when the lead rests. Compare the eight custom registers at each FM5 attack and check the exposed FM8 tails. Recheck the loop boundary.
+
+**Balance by section.** Match the lead and its two layers before adjusting the accompaniment. Compare FM1, FM3 and FM7 as a group and individually. In this arrangement FM7 was the loudest guitar. Lowering it by two steps and the other guitars by one left room for the lead. A separate one-step lift on Synth Lead A kept B and C at their previous levels. Remeasure after changing the operators.
+
+**Trigger the second snare layer once.** The first FM2 attack starts at sample 16,444 and its first block lasts just five samples. The Snare Attack variant starts on B3 with Wave 08 → 04 and ARP 0, −4. The continuation has its own fixed B3 and ARP −10 with volume 15, 14, 11, 7, 3, 0 followed by silence. FM9 links to the attack slot only and plays 15 → 04 on G3 for 11 ticks. Check for 28 aligned attacks on FM9. Linking all 56 continuation blocks would retrigger the body.
+
+**Keep the hats distinct.** Both hats use G3, Wave 06 → 04 → 04 and ARP 0, 58, 59. The closed hat uses a silent lead-in when space permits and volume 0, 14, 7, 0. The open hat has an eleven-step envelope. Test successive hits on FM2 so a preceding kick or snare contributes its real chip state.

@@ -2,21 +2,21 @@
 
 VGM Studio turns a chip register log into an editable music project. Open a YM2151 track, follow its notes in the piano roll, and compare the original with a YM2413 arrangement at the same point in the song.
 
-[Windows x64](https://github.com/denjhang/VGM_Studio/releases/download/v0.5.4/VGM-Studio-v0.5.4-windows-x64.zip) | [Release notes](https://github.com/denjhang/VGM_Studio/releases/tag/v0.5.4) | [Ramp Run VGM](https://github.com/denjhang/VGM_Studio/releases/download/v0.5.4/Ramp-Run-v8.vgm) | [Editable project](https://github.com/denjhang/VGM_Studio/releases/download/v0.5.4/Ramp-Run-v8.vgms.zip) | [12 YM2413 instruments](https://github.com/denjhang/VGM_Studio/releases/download/v0.5.4/Ramp-Run-v8-instruments.zip)
+[Windows x64](https://github.com/denjhang/VGM_Studio/releases/download/v0.5.5/VGM-Studio-v0.5.5-windows-x64.zip) | [Release notes](https://github.com/denjhang/VGM_Studio/releases/tag/v0.5.5) | [Ramp Run VGM](https://github.com/denjhang/VGM_Studio/releases/download/v0.5.5/Ramp-Run-v76.vgm) | [Editable project](https://github.com/denjhang/VGM_Studio/releases/download/v0.5.5/Ramp-Run-v76.vgms.zip) | [21 YM2413 instruments](https://github.com/denjhang/VGM_Studio/releases/download/v0.5.5/Ramp-Run-v76-instruments.zip)
 
-![Ramp Run v8 with FM5 and its two delays in the piano roll and Synth Lead B open in the instrument editor](docs/images/vgm-studio-ramp-run-v8.jpg)
+![Ramp Run v76 with FM5, FM6 and FM8 in the piano roll and the FM8 echo open in the instrument editor](docs/images/vgm-studio-ramp-run-v76.jpg)
 
-## Ramp Run in v0.5.4
+## Ramp Run in v0.5.5
 
-Open **09 Ramp Run** and press **Space**. Use **A** for the YM2151 source and **B** for the YM2413 arrangement. A clean Windows installation includes all eight versions of Ramp Run.
+Open **09 Ramp Run** and press **Space**. Press **A** for the YM2151 source and **B** for the YM2413 arrangement. The Windows build includes all 76 versions of Ramp Run.
 
-- At **00:18**, compare **v7** and **v8**. FM5 switches to a brighter custom lead. Ctrl-click FM6 and FM8 to see both delays alongside it.
-- Solo FM2 and FM9. Compare the noise layer in **v6** with the second snare body in **v7** and **v8**.
-- Hover over the version number to see its ancestry. Editing a saved version creates a new branch and keeps the original intact.
+- **Hear the three lead parts.** Solo FM5, then add FM6 and FM8. FM5 has first priority on the custom patch. FM6 starts with Trumpet 07, switches to 15 → 06 near 00:18 and uses 10 → 09 from 00:30. FM8 echoes the matching FM5 patch at a lower level.
+- **Compare the snare layers.** Solo FM2, then add FM9. The short FM2 hit and longer FM9 body share 28 attacks. Compare v8 and v76 to hear the lower, shorter FM2 sound.
+- **Reuse the hats.** In the YM2413 instrument editor, open **Library** and search for **White Noise**. The eight results include both Ramp Run hats and the four noise articulations from Quadrant 2.
 
 The Windows archive also includes editable snapshots of **08 Quadrant 2 v221** and **02 Zoom Up v154** in the `examples` folder. Choose **Open VGM / Project** and select a `.vgms.zip` file without unpacking it.
 
-### Previous release
+[Previous release with Ramp Run v8](https://github.com/denjhang/VGM_Studio/releases/tag/v0.5.4)
 
 [Windows x64](https://github.com/denjhang/VGM_Studio/releases/download/v0.5.3/VGM-Studio-v0.5.3-windows-x64.zip) | [Release notes](https://github.com/denjhang/VGM_Studio/releases/tag/v0.5.3) | [HURRY UP! VGM](https://github.com/denjhang/VGM_Studio/releases/download/v0.5.3/Hurry-Up-v7.vgm) | [Editable project](https://github.com/denjhang/VGM_Studio/releases/download/v0.5.3/Hurry-Up-v7.vgms.zip) | [10 YM2413 instruments](https://github.com/denjhang/VGM_Studio/releases/download/v0.5.3/Hurry-Up-v7-instruments.zip)
 
@@ -36,7 +36,7 @@ Choose **Open VGM / Project** in the song menu and open a `.vgms.zip` file intac
 | 06 Tutorial | v30 | [Project](out/06-Tutorial/Tutorial-v30.vgms.zip) · [VGM](out/06-Tutorial/Tutorial-v30.vgm) |
 | 07 HURRY UP! | v7 | [Project](out/07-Hurry-Up/Hurry-Up-v7.vgms.zip) · [VGM](out/07-Hurry-Up/Hurry-Up-v7.vgm) |
 | 08 Quadrant 2 | v221 | [Project](out/08-Quadrant-2/Quadrant-2-v221.vgms.zip) · [VGM](out/08-Quadrant-2/Quadrant-2-v221.vgm) |
-| 09 Ramp Run | v8 | [Project](out/09-Ramp-Run/Ramp-Run-v8.vgms.zip) · [VGM](out/09-Ramp-Run/Ramp-Run-v8.vgm) |
+| 09 Ramp Run | v76 | [Project](out/09-Ramp-Run/Ramp-Run-v76.vgms.zip) · [VGM](out/09-Ramp-Run/Ramp-Run-v76.vgm) |
 
 In **Zoom Up**, listen to the FM5 guitar from 00:50.44 to 00:54.17. The four notes in this phrase are one volume step louder than in v153. In **Quadrant 2**, the closing phrase returns to guitar A on FM5. Its FM6 echo and FM8 double also return to their A instruments, keeping the custom patch consistent across the loop.
 

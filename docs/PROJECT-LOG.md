@@ -289,3 +289,17 @@ The [project](../out/08-Quadrant-2/Quadrant-2-v221.vgms.zip) and [VGM](../out/08
 ### 09 Ramp Run v8
 
 The [project](../out/09-Ramp-Run/Ramp-Run-v8.vgms.zip), [VGM](../out/09-Ramp-Run/Ramp-Run-v8.vgm) and [12 Furnace voices](../out/09-Ramp-Run/YM2413-v8/) accompany the v0.5.4 Windows build. The loop starts at sample 8,254 of 1,831,242. Version 4 corrected the bass, v5 restored the lead octave, and v6 and v7 explored the snare layers. Version 8 brightens the second synth lead and both delays. All pitch and key writes match v7.
+
+## 2026-12-29 — Carry proven sounds into the next project
+
+Start each arrangement by auditioning the closest saved instrument in the new channel's actual note sequence. Keep the patch order, fixed pitch, arpeggio, volume, gate and pre-roll together. Compare the attack and tail with the original before changing one parameter at a time. Record the source version and slot when adding a successful variation to the library. Keep experimental edits in the song until reviewed.
+
+The [white noise kit](../instruments/README.md#reuse-the-white-noise-kit) adds eight voices from Paradise v173, CLUSTER v7, Quadrant 2 v221 and Ramp Run v8. For short and long noise hits, audition all four FM2 variants from Quadrant 2 first. WN Tick, WN Snap, WN Mid and WN Low switch from ROM patch 06 to 04 while the key stays down. Their pitch and decay differ. Studio can use a gap before a hit for the silent first tick. The library now has 156 voices across both chips.
+
+### 09 Ramp Run v76 in VGM Studio v0.5.5
+
+The [editable project](../out/09-Ramp-Run/Ramp-Run-v76.vgms.zip), [YM2413 VGM](../out/09-Ramp-Run/Ramp-Run-v76.vgm) and [21 Furnace instruments](../out/09-Ramp-Run/YM2413-v76/) preserve the hand-tuned lead and drum layers. The Windows build includes versions 1 through 76. The loop still starts at sample 8,254 of 1,831,242 at 44.1 kHz.
+
+Versions 34 and 35 brought the 14 → 10 electric guitar from Quadrant 2 to FM1, FM3 and FM7. Version 44 restored the v42 lead and lowered those channels by one, one and two steps respectively. Version 46 freed FM6 from patch 00. Version 56 raised only the first FM5 instrument by one step. After further manual edits through v75, v76 matched each FM8 patch to its FM5 counterpart. The 132 attacks on each channel retain their original timing. The shared patch needed 22 register writes, down from 144 in v75.
+
+Keep the FM2 snare attack, its continuation and the linked FM9 body as three separate slots. The [arranging guide](YM2413-ARRANGING.md#layering-the-lead-and-snare-in-ramp-run-v76) explains why the first block needs its own trigger and how to check the echo after editing a lead.

@@ -317,8 +317,13 @@ export function selectPreset(v,preset){
 // the acknowledged snapshot, even if it restores the value at editor open.
 export function instrumentWriter(original,apply,onError){
   let saved=original,latest=original,running,timer,failed=false
-  const diff=next=>Object.fromEntries(['source','target','customPriority'].filter(k=>
-    JSON.stringify(next[k])!==JSON.stringify(saved[k])).map(k=>[k,next[k]]))
+  const diff=next=>{
+    const patch=Object.fromEntries(['source','target','customPriority'].filter(k=>
+      JSON.stringify(next[k])!==JSON.stringify(saved[k])).map(k=>[k,next[k]]))
+    if(next.primeSilentTick!==saved.primeSilentTick)
+      Object.assign(patch,{target:next.target,primeSilentTick:next.primeSilentTick})
+    return patch
+  }
   async function drain(){
     while(!timer){
       const next=latest,patch=diff(next)
@@ -360,12 +365,12 @@ export function movePriority(order,channel,index){
   return next
 }
 
-export function openInstrument({slot,source,target,onApply,onPreview,onAudition,onDecode,onEncode,onLibrary,tickRate=60,standalone=false,initialSide,readOnly=false,onSide,customPriority,
+export function openInstrument({slot,source,target,onApply,onPreview,onAudition,onDecode,onEncode,onLibrary,tickRate=60,standalone=false,initialSide,readOnly=false,onSide,customPriority,primeSilentTick=false,
   choices,onSelect,isSolo,onSolo,onClose,channel,settings={},getFixedMidi}) {
   const dock=document.querySelector(standalone?'#creation':'.workspace')
   const old=dock.querySelector('.ie-dialog[open]')
   if(old&&!old.dismiss())return
-  const original={source,target}
+  const original={source,target,primeSilentTick}
   if(customPriority)original.customPriority=customPriority
   let draft=structuredClone(original)
   let side=source&&initialSide==='source'?'source':target?'target':'source', pane=settings.pane??-1, idx=settings.idx??0, busy=false, octave=settings.octave??4, invalid=false
@@ -644,12 +649,17 @@ export function openInstrument({slot,source,target,onApply,onPreview,onAudition,
     }
     if(!picker)title.onblur=()=>{typing=false;title.value=instrumentName(v.name)}
     const file=$('input[type=file]')
-    function loadVoice(decoded,filename){
+    function loadVoice(decoded,filename,entry){
       const imported=importedVoice(decoded,filename)
       if(!standalone && imported.type!==v.type) throw Error('Instrument type mismatch. Switch to the matching chip before importing.')
       if(!standalone && imported.type===13 && !programs[imported.opllPreset]) throw Error('Conversion supports only YM2413 melodic mode.')
       if(!standalone) delete imported.originalFuiBase64
-      change(()=>{draft[side]=imported;pane=-1;idx=0})
+      change(()=>{
+        draft[side]=imported
+        if(!standalone&&side==='target'&&typeof entry?.primeSilentTick==='boolean')
+          draft.primeSilentTick=entry.primeSilentTick
+        pane=-1;idx=0
+      })
     }
     file.onchange=()=>{
       const f=file.files[0]
@@ -671,6 +681,8 @@ export function openInstrument({slot,source,target,onApply,onPreview,onAudition,
             const patches=item.wave?.length?' · '+item.wave.join(' → '):''
             const option=new Option(item.name+patches,item.file)
             option.title=[item.name,...item.aliases].join(' / ')
+            if(item.volume)option.title+='\nVolume '+item.volume.join(' ')+'\nArpeggio '+item.arpeggio.join(' ')+
+              '\n'+item.sources.map(s=>s.path).join('\n')
             return option
           })
           list.replaceChildren(...(options.length?options:[new Option('No matches','')]))
@@ -680,7 +692,7 @@ export function openInstrument({slot,source,target,onApply,onPreview,onAudition,
         input.oninput()
         load.onclick=()=>run(async()=>{
           const filename=list.value
-          loadVoice(await onLibrary(filename),filename)
+          loadVoice(await onLibrary(filename),filename,bank.find(item=>item.file===filename))
         })
         box.hidden=false
         button.setAttribute('aria-expanded','true')

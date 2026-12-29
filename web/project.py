@@ -390,6 +390,12 @@ def snapshot(sid, h, version=None):
     base = build(sid, s)
     timing, groups = analysis(sid)
     view = expression.musical_view(view_for(base), groups)
+    # Pre-roll is a slot setting, independent of the macros stored in a FUI.
+    # Return it to the editor so undoing a library load restores the old timing.
+    primed = {k for k, row in s["voices"].items() if row.get("primeSilentTick")}
+    if primed:
+        view = dict(view, voices={k: dict(row, primeSilentTick=True) if k in primed else row
+                                  for k, row in view["voices"].items()})
     if s.get("names"):
         voices = view["voices"].copy()
         for slot, fields in s["names"].items():

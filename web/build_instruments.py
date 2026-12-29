@@ -17,6 +17,24 @@ ROM = ["Custom", "Violin", "Guitar", "Piano", "Flute", "Clarinet", "Oboe", "Trum
 TAG = re.compile(r"-(noteoff|note|vol|link)[:_](.*?)(?=-(?:noteoff|note|vol|link)[:_]|$)")
 POINTS = {"31": "Grass Maze", "33": "Oily Way"}
 
+# Pinned, auditioned releases only. A song's latest working version may be a trial.
+# Each source identifies the exported FUI, original slot and silent pre-roll policy.
+NOISE = {
+    "out/03-Paradise/YM2413-v173/White Noise SD.fui": ("ch6ins2", False),
+    "out/05-CLUSTER/YM2413/White Noise Hat - v7.fui": ("ch2ins2", False),
+    "out/08-Quadrant-2/YM2413-v221/WN Mid.fui": ("ch2ins1", True),
+    "out/08-Quadrant-2/YM2413-v221/WN Low.fui": ("ch2ins2", True),
+    "out/08-Quadrant-2/YM2413-v221/WN Tick.fui": ("ch2ins3", True),
+    "out/08-Quadrant-2/YM2413-v221/WN Snap.fui": ("ch2ins4", True),
+    "out/09-Ramp-Run/YM2413-v8/Closed Hat.fui": ("ch2ins2", True),
+    "out/09-Ramp-Run/YM2413-v8/Open Hat.fui": ("ch2ins4", False),
+}
+
+
+def noise_inputs():
+    for path in NOISE:
+        yield path, fui(p.ROOT / path)
+
 
 def inputs():
     # Skip version snapshots and automatic per-slot ROM guesses.
@@ -39,6 +57,7 @@ def inputs():
     for key, pair in p.view_for(p.build("01", state))["voices"].items():
         for side in ("source", "target"):
             yield f"01/v4/{key}/{side}", pair[side]
+    yield from noise_inputs()
 
 
 def signature(v):
@@ -134,6 +153,8 @@ def catalog(items):
              for s, counts in {"31": [2,2,3,2,4,2,2,2,1], "33": [2,0,2,4,3,1,2,2,1]}.items()}
     labels = {s: dict(zip(slots[s], LABELS[s], strict=True)) for s in POINTS}
     def label(path, v):
+        if path in NOISE:
+            return TAG.split(v["name"], maxsplit=1)[0]
         if path.startswith("01/v4/"):
             return v["name"].split("-", 1)[1].replace(" · ", " - ")
         if path.split("/")[0] in POINTS:
@@ -163,6 +184,14 @@ def catalog(items):
         if chip == "YM2413":
             data.update(preset=v["opllPreset"], wave=v["macros"][3]["val"],
                         custom=v["opllPreset"] == 0 or 0 in v["macros"][3]["val"])
+            for source in data["sources"]:
+                if source["path"] in NOISE:
+                    slot, prime = NOISE[source["path"]]
+                    source.update(slot=slot)
+                    data.update(primeSilentTick=prime, volume=v["macros"][0]["val"],
+                                arpeggio=v["macros"][1]["val"])
+                    aliases.append("White Noise " + name.removeprefix("WN ").removeprefix("White Noise "))
+            data["aliases"] = sorted(set(aliases) - {name})
         records.append((data, v))
     counts = Counter((r["chip"], r["name"]) for r, _ in records)
     for data, v in records:

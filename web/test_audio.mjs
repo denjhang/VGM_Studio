@@ -479,6 +479,29 @@ test('library resolves aliases and exact patch sequences, including the Arsys cu
   assert.equal(instrumentFilename({name:'Brass',type:33,opllPreset:0}),'Brass.fui')
 })
 
+test('released noise instruments keep their source, envelope and pre-roll on load and undo',async()=>{
+  const bank=JSON.parse(readFileSync(new URL('../instruments/index.json',import.meta.url)))
+  const noise=libraryMatches(bank,13,'white noise')
+  const q=noise.filter(e=>e.sources.some(s=>s.path.includes('08-Quadrant-2/YM2413-v221')))
+  assert.deepEqual(q.map(e=>e.name),['WN Low','WN Mid','WN Snap','WN Tick'])
+  for(const e of q){
+    assert.deepEqual(e.wave,[6,4,4])
+    assert.equal(e.primeSilentTick,true)
+    assert.ok(e.sources.some(s=>s.slot.startsWith('ch2ins')))
+  }
+  const tick=q.find(e=>e.name==='WN Tick')
+  assert.deepEqual(tick.arpeggio,[0,58,59])
+  assert.deepEqual(tick.volume,[0,14,9,0])
+  const {instrumentWriter}=await import('./instrument.js')
+  const target={name:'WN Tick-note:G3-noteoff:4',opllPreset:6}
+  const original={target,primeSilentTick:false}
+  const changes=[]
+  const writer=instrumentWriter(original,change=>changes.push(voiceEdits({voices:{hit:{target}}},'hit',change)),assert.fail)
+  await writer.push({target,primeSilentTick:tick.primeSilentTick})
+  await writer.push(original)
+  assert.deepEqual(changes,[true,false].map(primeSilentTick=>[{op:'voice',slot:'hit',target,primeSilentTick}]))
+})
+
 test('renames send labels only and reuse both chips across revisions',async()=>{
   const target={name:'Noise-note:F8',opllPreset:14}
   const view={voices:{hit:{target}}}
