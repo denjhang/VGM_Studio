@@ -317,3 +317,29 @@ The [project](../out/11-Lavalite/Lavalite-v120.vgms.zip), [YM2413 VGM](../out/11
 FM5 carries the opening guitar. FM7 and FM8 repeat its line with median delays of about 82 ms and 165 ms. V55 moved FM7 to ROM combinations, v62 set the FM7 and FM8 track trims to +4 and +1, and v63 gave only the first 28 FM7 notes the softer double from Quadrant 2. Keep the 14 → 10 patch sequence and the 13 → 15 volume sequence together. The FUI reader holds the final volume by default. This can repeat identical register writes without changing the effective patch or level.
 
 FM6 uses the 13 → 15 bass selected by ear after the v66 experiment. It plays the return guitar from 35.55 to 43.26 seconds. The 171 bass notes keep their own pitch macro. The guitar returns to FM5 at the loop transition. For the snare, FM9 supplies a short 13 → 04 attack while FM4 brings in 06 → 04 → 04 noise on the next tick.
+
+### 12 Gargoyle v4
+
+Check hand-tuned instruments in the latest approved projects before designing a new patch. Match the lead and echo parts by their onset delays. In Gargoyle, FM8 follows FM5 by about 64 ms and FM6 by 343 ms. Ramp Run uses similar delays with FM6 and FM8 in the opposite roles.
+
+| Gargoyle part | Instrument from Lavalite v120 | Adaptation |
+| --- | --- | --- |
+| FM5 Drive A and FM6 echo | FM5 Drive Lead | Keep the custom patch and use the original pitch register. |
+| FM5 Drive B and FM6 echo | FM6 Drive Lead Return | Keep the custom patch and use a −12 semitone instrument macro. |
+| FM8 guitar doubles | FM7 EG Soft | Keep 14 → 10 with volume 13 → 15. Match each lead's pitch macro. |
+
+FM5 has priority on the shared patch. FM6 follows it and FM8 uses ROM pairs on all four parts. The two other FM5 sounds retain their v3 settings. The v4 register trace preserves all 1,532 source attacks and 52 linked FM9 attacks. Check the latter against the FM2 snare attack slot, which is separate from its continuation blocks.
+
+### 12 Gargoyle v39
+
+Keep three roles distinct when revising a layered lead. FM5 owns the custom patch. FM6 echoes its latest settings about 343 ms later. FM8 adds a complementary ROM pair about 64 ms after the lead. Compare the saved FM6 operators with FM5 after manual edits, since simultaneous playback can hide a stale echo patch.
+
+V39 keeps the hand-edited v38 Drive B multipliers (2 and 5) and copies them to the FM6 echo. FM8 uses 14 → 10 on both guitars, 07 → 09 from Woo!! on brass, and 13 → 09 on Glass Lead. For the fast brass phrase, 02 → 01 introduced a percussive attack and the temporary single 07 lost the extra layer. The v5 volume curves remain intact.
+
+### 12 Gargoyle v102 and Studio v0.5.7
+
+The [editable snapshot](../out/12-Gargoyle/Gargoyle-v102.vgms.zip), [VGM](../out/12-Gargoyle/Gargoyle-v102.vgm), [VGZ](../out/12-Gargoyle/Gargoyle-v102.vgz) and [23 instruments](../out/12-Gargoyle/YM2413-v102) capture the hand edits through v102.
+
+When changing a preset, check the arpeggio macro separately. In v67 all three keyboard voices used Harpsichord, but FM7 still played two octaves above FM3. V68 lowered only FM7. All 117 paired attacks keep the source timing and the small tuning difference where the chip can represent it. V102 retains the -24 semitone macro on FM1, FM3 and FM7. The hand-tuned WAVE sequences now switch 14 to 12 on FM1 and FM7 and 01 to 03 on FM3. Inspect the active macro when comparing these sounds, since the preset selector alone does not show the sequence.
+
+Each published VGM should have a matching standalone VGZ on the same release page. Compress the exact published bytes, including the loop and GD3 metadata. Check that decompression reproduces the VGM and verify the uploaded digest. The first eleven releases now carry all 15 matching VGZ files. The v0.5.7 page also links to each of them and provides the 102 Gargoyle revisions in one VGZ archive.
