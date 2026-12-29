@@ -1,5 +1,13 @@
 # VGM Studio project log
 
+## 2026-12-30 — Shared song instruments and legacy project checks
+
+The YM2413 song bank uses a stable instrument ID for each patch. Channel slots keep routing and level settings. A shared patch can serve both a lead and a delayed echo without putting a channel number into the instrument name. Explicit sharing preserves independent variations, including entries whose parameters happen to be identical.
+
+The v0.6.0 migration preserved 990 edit records across 39 histories, including gaps in version numbering and each parent revision. Two reference tracks without edit histories also compiled unchanged. The 112 portable snapshots retained their source and target VGM bytes. Paradise v3 through v5 predate the held-arpeggio default. Their original target logs match only with the old behavior, which is now explicit in those projects. For unmarked imports, accept a different arpeggio default only when the entire target VGM matches.
+
+The release includes EasyDizzy v6 and URANUS v36. Keep FM9 snare routing on the slot when sharing patches. In URANUS, FM5 carries the hand-edited lead, FM6 supplies the echo and FM7 doubles the lead with a softer patch pair.
+
 ## 2026-12-26 — Start YM2413 conversions with the hand-tuned library
 
 The [Oily Way audition folder](../out/Spindizzy_II/33%20Oily%20Way/ins/) contains **85 hand-picked FUI files** at its top level. The author auditioned all 210 ordered pairs of different ROM patches (15 × 14). The files retain 73 distinct opening pairs, including variations in articulation. Of the 85 files, 83 have two Wave steps and two have three. The [audition index](opll-patch-corpus.json) records all 137 rejected pairs. Keep this collection separate from the song exports in `from_fur/`.

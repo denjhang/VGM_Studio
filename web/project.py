@@ -869,12 +869,16 @@ def import_music(data, title, archive=False):
     """Validate with libvgm before registering an OPM file. Never unpack archive paths."""
     from logview import unpack
     saved = None
+    legacy_render = None
     if archive:
         try:
             with zipfile.ZipFile(io.BytesIO(data)) as z:
                 check(z.getinfo("project.json").file_size <= 8*1024*1024)
                 check(z.getinfo("source.vgm").file_size <= 32*1024*1024)
                 saved = json.loads(z.read("project.json"))
+                if ("holdArp" not in saved and "target.vgm" in z.namelist()
+                        and z.getinfo("target.vgm").file_size <= 32*1024*1024):
+                    legacy_render = z.read("target.vgm")
                 data = z.read("source.vgm")
                 check(saved["format"] == SCHEMA and digest(data) == saved["source"], "Project source mismatch")
                 title = str(saved.get("title", title))
@@ -938,7 +942,18 @@ def import_music(data, title, archive=False):
             for steps in state.get("instrumentGain", {}).values():
                 integer(steps, -15, 15)
             check(type(state["channelGain"]) is list and len(state["channelGain"]) == 9)
-            voices = view_for(build(sid, state))["voices"]
+            compiled = build(sid, state)
+            # Some early snapshots predate the held-arpeggio default. Trust
+            # the alternate behavior only on an exact register-log match.
+            if legacy_render and hold and (compiled / "target.vgm").read_bytes() != legacy_render:
+                trial = copy.deepcopy(state)
+                for voice in trial.get("instrumentBank", trial["voices"]).values():
+                    voice.setdefault("holdArp", False)
+                if trial != state:
+                    alternate = build(sid, trial)
+                    if (alternate / "target.vgm").read_bytes() == legacy_render:
+                        state, compiled = trial, alternate
+            voices = view_for(compiled)["voices"]
             check(isinstance(state.get("names", {}), dict))
             for slot, fields in state.get("names", {}).items():
                 check(slot in voices and isinstance(fields, dict))

@@ -452,6 +452,26 @@ class ProjectTests(unittest.TestCase):
         self.assertTrue(sid.startswith("u"))
         self.assertEqual(p.version_file(sid, p.history(sid)).read_bytes(), expected)
 
+    def test_unmarked_snapshot_uses_embedded_vgm_to_recover_arp_behavior(self):
+        import io
+        import zipfile
+        bundle = p.ROOT / "out/02-Zoom-Up/Zoom-Up-v154.vgms.zip"
+        data = io.BytesIO()
+        with zipfile.ZipFile(bundle) as src, zipfile.ZipFile(data, "w") as dst:
+            saved = json.loads(src.read("project.json"))
+            saved.pop("holdArp", None)
+            saved["song"] = "unknown"
+            saved["state"] = p.song_bank.expand(saved["state"])
+            expected = src.read("target.vgm")
+            dst.writestr("project.json", p.pack(saved))
+            dst.writestr("source.vgm", src.read("source.vgm"))
+            dst.writestr("target.vgm", expected)
+        p.SONGS.pop("02")
+        sid = p.import_music(data.getvalue(), "Legacy", True)["id"]
+        h = p.history(sid)
+        self.assertTrue(any(v.get("holdArp") is False for v in p.current(h)["voices"].values()))
+        self.assertEqual(p.version_file(sid, h).read_bytes(), expected)
+
     def test_zip_and_custom_import(self):
         original = p.SONGS.pop('01').read_bytes()
         sid = p.import_music(gzip.compress(original), "Test")["id"]

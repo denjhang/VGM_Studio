@@ -2,15 +2,28 @@
 
 VGM Studio turns a chip register log into an editable music project. Open a YM2151 track, follow its notes in the piano roll, and compare the original with a YM2413 arrangement at the same point in the song.
 
-## [Gargoyle in v0.5.8](https://github.com/denjhang/VGM_Studio/releases/tag/v0.5.8)
+## [Shared song instruments in v0.6.0](https://github.com/denjhang/VGM_Studio/releases/tag/v0.6.0)
 
-[Windows x64](https://github.com/denjhang/VGM_Studio/releases/download/v0.5.8/VGM-Studio-v0.5.8-windows-x64.zip) | **[Gargoyle VGZ](https://github.com/denjhang/VGM_Studio/releases/download/v0.5.8/Gargoyle-v104.vgz)** | [VGM](https://github.com/denjhang/VGM_Studio/releases/download/v0.5.8/Gargoyle-v104.vgm) | [Editable project](https://github.com/denjhang/VGM_Studio/releases/download/v0.5.8/Gargoyle-v104.vgms.zip) | [23 YM2413 instruments](https://github.com/denjhang/VGM_Studio/releases/download/v0.5.8/Gargoyle-v104-instruments.zip)
+[Windows x64](https://github.com/denjhang/VGM_Studio/releases/download/v0.6.0/VGM-Studio-v0.6.0-windows-x64.zip) | [16 upgraded project snapshots](https://github.com/denjhang/VGM_Studio/releases/download/v0.6.0/VGM-Studio-v0.6.0-upgraded-projects.zip) | [SHA-256 checksums](https://github.com/denjhang/VGM_Studio/releases/download/v0.6.0/SHA256SUMS.txt)
 
-![Gargoyle v104 with the FM5 Drive B modulator decay set to 1 and the pitch and volume curves on the piano roll](docs/images/vgm-studio-gargoyle-v104.jpg)
+![URANUS v36 with Chime Pluck selected in the song bank and FM5 set to priority 1](docs/images/vgm-studio-song-bank.jpg)
 
-Solo **FM5** in **12 Gargoyle** and listen from **00:16.54**. The first sustained Drive B note starts at 00:16.62. Compare v102, v103 and v104 in the version menu. The modulator decay rate (OP1 DR) changes from 3 to 0 to 1. The notes, gain, FM6 echo and FM8 double keep their v102 settings.
+**Share an instrument between channels.** In **14 URANUS**, open the FM6 instrument editor and select **07 · Chime Pluck** from **Song bank** to use the FM5 lead on its echo. The two channels now share the patch and its macros. Their notes, timing and channel levels stay independent. Choose **Make unique** before adjusting only the echo.
 
-The Windows package includes all 104 editable revisions. The standalone project opens at v104. To compare the same revisions in a VGM player, download the [VGZ collection for v1 through v104](https://github.com/denjhang/VGM_Studio/releases/download/v0.5.8/Gargoyle-v1-v104-VGZ.zip).
+**Decide who controls preset 00.** Priority 1 wins when two custom instruments overlap. With **Follow**, the echo keeps using the winning patch until key-off. With **Resume**, it can reclaim its own patch when the higher-priority part finishes.
+
+### Two playable projects
+
+| Track | Listen | Edit | Furnace instruments | All revisions |
+| --- | --- | --- | --- | --- |
+| 13 EasyDizzy v6 | [VGZ](https://github.com/denjhang/VGM_Studio/releases/download/v0.6.0/EasyDizzy-v6.vgz) · [VGM](https://github.com/denjhang/VGM_Studio/releases/download/v0.6.0/EasyDizzy-v6.vgm) | [Project](https://github.com/denjhang/VGM_Studio/releases/download/v0.6.0/EasyDizzy-v6.vgms.zip) | [31 FUI files](https://github.com/denjhang/VGM_Studio/releases/download/v0.6.0/EasyDizzy-v6-instruments.zip) | [6 VGZ files](https://github.com/denjhang/VGM_Studio/releases/download/v0.6.0/EasyDizzy-v1-v6-VGZ.zip) |
+| 14 URANUS v36 | [VGZ](https://github.com/denjhang/VGM_Studio/releases/download/v0.6.0/URANUS-v36.vgz) · [VGM](https://github.com/denjhang/VGM_Studio/releases/download/v0.6.0/URANUS-v36.vgm) | [Project](https://github.com/denjhang/VGM_Studio/releases/download/v0.6.0/URANUS-v36.vgms.zip) | [20 FUI files](https://github.com/denjhang/VGM_Studio/releases/download/v0.6.0/URANUS-v36-instruments.zip) | [36 VGZ files](https://github.com/denjhang/VGM_Studio/releases/download/v0.6.0/URANUS-v1-v36-VGZ.zip) |
+
+In **EasyDizzy**, solo FM2 and add FM9 to hear how the two snare layers fit together. In **URANUS**, compare v35 and v36 with FM5 and FM7 soloed. FM7 adds a soft guitar double using patches 14 and 10. Add FM6 for the echo.
+
+The Windows package includes all 42 editable revisions of these two songs. The snapshot collection covers tracks 01 through 14, with two versions each of Ramp Run and Gargoyle. Extract the outer ZIP and open an intact `.vgms.zip` file in Studio. Earlier releases remain available below.
+
+**Compatibility.** The upgrade keeps existing patches independent until you choose to share them. Checks across 990 saved revisions and 112 portable projects confirmed byte-identical VGM output. Three early Paradise snapshots needed their original arpeggio behavior. Studio now checks the embedded VGM when that setting is missing.
 
 ### Earlier releases on YM2413
 
@@ -18,6 +31,7 @@ Each link in the right column downloads the VGZ from its original release page. 
 
 | Release | VGZ downloads |
 | --- | --- |
+| [v0.5.8](https://github.com/denjhang/VGM_Studio/releases/tag/v0.5.8) | [Gargoyle v104](https://github.com/denjhang/VGM_Studio/releases/download/v0.5.8/Gargoyle-v104.vgz) |
 | [v0.5.7](https://github.com/denjhang/VGM_Studio/releases/tag/v0.5.7) | [Gargoyle v102](https://github.com/denjhang/VGM_Studio/releases/download/v0.5.7/Gargoyle-v102.vgz) |
 | [v0.5.6](https://github.com/denjhang/VGM_Studio/releases/tag/v0.5.6) | [Lavalite v120](https://github.com/denjhang/VGM_Studio/releases/download/v0.5.6/Lavalite-v120.vgz) / [Split Up v30](https://github.com/denjhang/VGM_Studio/releases/download/v0.5.6/Split-Up-v30.vgz) |
 | [v0.5.5](https://github.com/denjhang/VGM_Studio/releases/tag/v0.5.5) | [Ramp Run v76](https://github.com/denjhang/VGM_Studio/releases/download/v0.5.5/Ramp-Run-v76.vgz) |
@@ -30,6 +44,16 @@ Each link in the right column downloads the VGZ from its original release page. 
 | [v0.3.0](https://github.com/denjhang/VGM_Studio/releases/tag/v0.3.0) | [Zoom Up v32](https://github.com/denjhang/VGM_Studio/releases/download/v0.3.0/Zoom-Up-v32.vgz) |
 | [v0.2.0](https://github.com/denjhang/VGM_Studio/releases/tag/v0.2.0) | [Zoom Up v24](https://github.com/denjhang/VGM_Studio/releases/download/v0.2.0/Zoom-Up-v24.vgz) |
 | [v0.1.0](https://github.com/denjhang/VGM_Studio/releases/tag/v0.1.0) | [Arsys Logo v4](https://github.com/denjhang/VGM_Studio/releases/download/v0.1.0/Arsys-Logo-v4.vgz) |
+
+## [Gargoyle in v0.5.8](https://github.com/denjhang/VGM_Studio/releases/tag/v0.5.8)
+
+[Windows x64](https://github.com/denjhang/VGM_Studio/releases/download/v0.5.8/VGM-Studio-v0.5.8-windows-x64.zip) | **[Gargoyle VGZ](https://github.com/denjhang/VGM_Studio/releases/download/v0.5.8/Gargoyle-v104.vgz)** | [VGM](https://github.com/denjhang/VGM_Studio/releases/download/v0.5.8/Gargoyle-v104.vgm) | [Editable project](https://github.com/denjhang/VGM_Studio/releases/download/v0.5.8/Gargoyle-v104.vgms.zip) | [23 YM2413 instruments](https://github.com/denjhang/VGM_Studio/releases/download/v0.5.8/Gargoyle-v104-instruments.zip)
+
+![Gargoyle v104 with the FM5 Drive B modulator decay set to 1 and the pitch and volume curves on the piano roll](docs/images/vgm-studio-gargoyle-v104.jpg)
+
+Solo **FM5** in **12 Gargoyle** and listen from **00:16.54**. The first sustained Drive B note starts at 00:16.62. Compare v102, v103 and v104 in the version menu. The modulator decay rate (OP1 DR) changes from 3 to 0 to 1. The notes, gain, FM6 echo and FM8 double keep their v102 settings.
+
+The Windows package includes all 104 editable revisions. The standalone project opens at v104. To compare the same revisions in a VGM player, download the [VGZ collection for v1 through v104](https://github.com/denjhang/VGM_Studio/releases/download/v0.5.8/Gargoyle-v1-v104-VGZ.zip).
 
 ## [Gargoyle in v0.5.7](https://github.com/denjhang/VGM_Studio/releases/tag/v0.5.7)
 
