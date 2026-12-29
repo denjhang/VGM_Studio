@@ -303,3 +303,17 @@ The [editable project](../out/09-Ramp-Run/Ramp-Run-v76.vgms.zip), [YM2413 VGM](.
 Versions 34 and 35 brought the 14 → 10 electric guitar from Quadrant 2 to FM1, FM3 and FM7. Version 44 restored the v42 lead and lowered those channels by one, one and two steps respectively. Version 46 freed FM6 from patch 00. Version 56 raised only the first FM5 instrument by one step. After further manual edits through v75, v76 matched each FM8 patch to its FM5 counterpart. The 132 attacks on each channel retain their original timing. The shared patch needed 22 register writes, down from 144 in v75.
 
 Keep the FM2 snare attack, its continuation and the linked FM9 body as three separate slots. The [arranging guide](YM2413-ARRANGING.md#layering-the-lead-and-snare-in-ramp-run-v76) explains why the first block needs its own trigger and how to check the echo after editing a lead.
+
+### 10 Split Up v30
+
+The [project](../out/10-Split-Up/Split-Up-v30.vgms.zip) branches from v29. Only the FM2 hat changes. The 11 to 04 transition in v29 produced an audible chirp. Start with WN Tick from Quadrant 2 and use the audible first tick from CLUSTER's White Noise Hat to keep the attack on time on a busy channel. WN Hat uses fixed G3, Wave `06 04 04`, Arpeggio `0 58 59` and Volume `13 13 8 0 0 0` at 60 Hz without pre-roll.
+
+Across 189 hits, the first 100 ms measured about 2 dB quieter than v29. The second tick's spectral flatness rose from 0.366 to 0.482 against 0.471 on the YM2151. The snare register writes are unchanged. Residual FM2 state shifted the combined snare level by about +0.02 dB.
+
+### 11 Lavalite v120
+
+The [project](../out/11-Lavalite/Lavalite-v120.vgms.zip), [YM2413 VGM](../out/11-Lavalite/Lavalite-v120.vgm) and [31 instruments](../out/11-Lavalite/YM2413-v120) capture the last manual edits to Synth Bass and Drive Lead Return. The version history in the Windows package preserves the earlier experiments.
+
+FM5 carries the opening guitar. FM7 and FM8 repeat its line with median delays of about 82 ms and 165 ms. V55 moved FM7 to ROM combinations, v62 set the FM7 and FM8 track trims to +4 and +1, and v63 gave only the first 28 FM7 notes the softer double from Quadrant 2. Keep the 14 → 10 patch sequence and the 13 → 15 volume sequence together. The FUI reader holds the final volume by default. This can repeat identical register writes without changing the effective patch or level.
+
+FM6 uses the 13 → 15 bass selected by ear after the v66 experiment. It plays the return guitar from 35.55 to 43.26 seconds. The 171 bass notes keep their own pitch macro. The guitar returns to FM5 at the loop transition. For the snare, FM9 supplies a short 13 → 04 attack while FM4 brings in 06 → 04 → 04 noise on the next tick.

@@ -2,6 +2,22 @@
 
 VGM Studio turns a chip register log into an editable music project. Open a YM2151 track, follow its notes in the piano roll, and compare the original with a YM2413 arrangement at the same point in the song.
 
+## [Lavalite in v0.5.6](https://github.com/denjhang/VGM_Studio/releases/tag/v0.5.6)
+
+[Windows x64](https://github.com/denjhang/VGM_Studio/releases/download/v0.5.6/VGM-Studio-v0.5.6-windows-x64.zip) | [Lavalite VGM](https://github.com/denjhang/VGM_Studio/releases/download/v0.5.6/Lavalite-v120.vgm) | [Editable project](https://github.com/denjhang/VGM_Studio/releases/download/v0.5.6/Lavalite-v120.vgms.zip) | [31 YM2413 instruments](https://github.com/denjhang/VGM_Studio/releases/download/v0.5.6/Lavalite-v120-instruments.zip)
+
+![Lavalite v120 at 00:37.51 with FM5 and FM6 in the piano roll and the return guitar in the instrument editor](docs/images/vgm-studio-lavalite-v120.jpg)
+
+Open **11 Lavalite** and press **Space**. Use **A** for the original YM2151 and **B** for the YM2413 arrangement. The Windows build includes all 120 versions.
+
+- **Listen to the guitar layers.** Solo FM5, then add FM7 and FM8. The two echoes arrive about 82 ms and 165 ms later. Compare v62 and v63 near 00:04 to hear the softer FM7 attack.
+- **Follow FM6.** Compare the bass in v66 and v120. The final patch switches from 13 to 15. At 00:35.55 FM6 takes the custom guitar while FM5 plays short plucked notes. Ctrl-click both tracks to follow them together.
+- **Isolate the snare.** FM9 supplies the attack and FM4 plays the noise tail. All nine channels stay in melodic mode.
+
+The archive also includes **10 Split Up v30** in `examples`. Choose **Open VGM / Project** and select the intact `.vgms.zip` file. [Split Up VGM](https://github.com/denjhang/VGM_Studio/releases/download/v0.5.6/Split-Up-v30.vgm) · [Project](https://github.com/denjhang/VGM_Studio/releases/download/v0.5.6/Split-Up-v30.vgms.zip) · [13 instruments](https://github.com/denjhang/VGM_Studio/releases/download/v0.5.6/Split-Up-v30-instruments.zip)
+
+### Previous downloads
+
 [Windows x64](https://github.com/denjhang/VGM_Studio/releases/download/v0.5.5/VGM-Studio-v0.5.5-windows-x64.zip) | [Release notes](https://github.com/denjhang/VGM_Studio/releases/tag/v0.5.5) | [Ramp Run VGM](https://github.com/denjhang/VGM_Studio/releases/download/v0.5.5/Ramp-Run-v76.vgm) | [Editable project](https://github.com/denjhang/VGM_Studio/releases/download/v0.5.5/Ramp-Run-v76.vgms.zip) | [21 YM2413 instruments](https://github.com/denjhang/VGM_Studio/releases/download/v0.5.5/Ramp-Run-v76-instruments.zip)
 
 ![Ramp Run v76 with FM5, FM6 and FM8 in the piano roll and the FM8 echo open in the instrument editor](docs/images/vgm-studio-ramp-run-v76.jpg)
@@ -37,6 +53,8 @@ Choose **Open VGM / Project** in the song menu and open a `.vgms.zip` file intac
 | 07 HURRY UP! | v7 | [Project](out/07-Hurry-Up/Hurry-Up-v7.vgms.zip) · [VGM](out/07-Hurry-Up/Hurry-Up-v7.vgm) |
 | 08 Quadrant 2 | v221 | [Project](out/08-Quadrant-2/Quadrant-2-v221.vgms.zip) · [VGM](out/08-Quadrant-2/Quadrant-2-v221.vgm) |
 | 09 Ramp Run | v76 | [Project](out/09-Ramp-Run/Ramp-Run-v76.vgms.zip) · [VGM](out/09-Ramp-Run/Ramp-Run-v76.vgm) |
+| 10 Split Up | v30 | [Project](out/10-Split-Up/Split-Up-v30.vgms.zip) · [VGM](out/10-Split-Up/Split-Up-v30.vgm) |
+| 11 Lavalite | v120 | [Project](out/11-Lavalite/Lavalite-v120.vgms.zip) · [VGM](out/11-Lavalite/Lavalite-v120.vgm) |
 
 In **Zoom Up**, listen to the FM5 guitar from 00:50.44 to 00:54.17. The four notes in this phrase are one volume step louder than in v153. In **Quadrant 2**, the closing phrase returns to guitar A on FM5. Its FM6 echo and FM8 double also return to their A instruments, keeping the custom patch consistent across the loop.
 
