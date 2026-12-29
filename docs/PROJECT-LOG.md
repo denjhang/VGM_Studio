@@ -343,3 +343,9 @@ The [editable snapshot](../out/12-Gargoyle/Gargoyle-v102.vgms.zip), [VGM](../out
 When changing a preset, check the arpeggio macro separately. In v67 all three keyboard voices used Harpsichord, but FM7 still played two octaves above FM3. V68 lowered only FM7. All 117 paired attacks keep the source timing and the small tuning difference where the chip can represent it. V102 retains the -24 semitone macro on FM1, FM3 and FM7. The hand-tuned WAVE sequences now switch 14 to 12 on FM1 and FM7 and 01 to 03 on FM3. Inspect the active macro when comparing these sounds, since the preset selector alone does not show the sequence.
 
 Each published VGM should have a matching standalone VGZ on the same release page. Compress the exact published bytes, including the loop and GD3 metadata. Check that decompression reproduces the VGM and verify the uploaded digest. The first eleven releases now carry all 15 matching VGZ files. The v0.5.7 page also links to each of them and provides the 102 Gargoyle revisions in one VGZ archive.
+
+### 12 Gargoyle v104
+
+The [v104 project](../out/12-Gargoyle/Gargoyle-v104.vgms.zip) changes only the FM5 Drive B modulator decay rate. OP1 DR went from 3 in v102 to 0 in v103 and settled at 1 in v104. The FM6 echo and FM8 double keep their v102 settings.
+
+[VGZ](../out/12-Gargoyle/Gargoyle-v104.vgz) | [VGM](../out/12-Gargoyle/Gargoyle-v104.vgm) | [23 YM2413 instruments](../out/12-Gargoyle/YM2413-v104)
