@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ROM PCM · YM2413 listening room</title>
+<link rel="icon" href="data:,"><link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header><div class="shell">
+  <div class="brand"><svg viewBox="0 0 38 30" width="38" height="30" fill="none" stroke="currentColor" stroke-width="4"><path d="M2 11v8m7-13v18m7-23v28m7-20v12m7-16v20m6-14v8"/></svg>VGM Studio</div>
+  <div class="mono">YM2413 &nbsp; / &nbsp; ROM PCM</div>
+  <a href="metrics.csv" download>Metrics CSV ↓</a>
+</div></header>
+<main class="shell">
+<div class="intro"><h1>ROM PCM <span>Listening room</span></h1><span class="mono">01–15 ROM ONLY &nbsp;·&nbsp; 44.1 kHz MONO</span></div>
+<div class="workspace">
+<aside>
+  <div class="over">Test signals</div>
+  <div class="banks" role="group" aria-label="SoundFont">
+    <button data-bank="fluid">Fluid R3 GM</button><button data-bank="sgm">SGM-V2.01</button>
+  </div>
+  <div class="banks" id="sections" role="group" aria-label="Instrument group">
+    <button id="pitched">Instruments</button><button id="percussion">Drum kit</button>
+  </div>
+  <nav id="signals"></nav><select id="mobile" aria-label="Test signal"></select>
+  <div id="kitPanel" hidden>
+    <div class="over" id="kitTitle">Hear all 10 hits</div>
+    <select id="kitMode" aria-label="Drum kit recording"></select>
+    <audio id="kitAudio" controls preload="metadata"></audio>
+    <a id="kitFile" target="_blank">Open kit WAV ↗</a>
+  </div>
+</aside>
+<section class="main">
+  <div class="line title"><h2 id="title"></h2><select id="profile" aria-label="Encoding profile"></select></div>
+  <div id="meta"></div>
+  <div class="band">
+    <div class="rates" id="drumOptions" hidden>
+      <button data-drum="drumLite">Drum Lite</button><button data-drum="drum">Drum Full</button>
+      <button data-drum="eco6000">Economy 6 kHz</button>
+      <a id="drumCheck" target="_blank">6 kHz → Lite 44.1 → Full 44.1 ↗</a>
+    </div>
+    <div class="rates">
+      <select id="family" aria-label="Encoding family"></select>
+      <button data-rate="44100" hidden>44.1 kHz</button>
+      <button data-rate="16000">16 kHz</button><button data-rate="11025">11.025 kHz</button>
+      <button data-rate="8000">8 kHz</button><button data-rate="6000">6 kHz</button>
+      <button id="sweep">▶ All rates</button>
+      <button id="baseline">P25</button>
+    </div>
+    <div id="strategy"></div>
+  </div>
+  <div class="scope">
+    <div class="waveLabel"><span>A &nbsp; SF2 REFERENCE</span><span id="clock"></span></div>
+    <canvas id="waveA" aria-label="Reference peak envelope"></canvas>
+    <div class="waveLabel refB"><span>B &nbsp; YM2413 REPLAY</span><span id="quality"></span></div>
+    <canvas id="waveB" aria-label="YM2413 peak envelope"></canvas>
+    <div id="cursor"></div>
+  </div>
+  <div class="transport">
+    <button id="a" class="play">▶ &nbsp;Play A</button><button id="b" class="play">▶ &nbsp;Play B</button>
+    <button id="ab">A → B</button><button id="before">P25 → B</button><button id="stop" aria-label="Stop">■</button>
+    <label><input id="repeat" type="checkbox">Loop</label>
+    <label><input id="match" type="checkbox" checked>Match levels</label>
+  </div>
+  <div class="meters" id="metrics"></div>
+  <div class="line exports"><span id="state" role="status"></span><div id="downloads"></div></div>
+  <div class="line listen"><span id="treble"></span><a id="trio" target="_blank">P25 → Economy → Smooth · 8 kHz ↗</a></div>
+  <details id="native"><summary>Native players · original levels</summary>
+    <div class="players"><label>A<audio id="rawA" controls preload="metadata"></audio></label>
+    <label>B<audio id="rawB" controls preload="metadata"></audio></label>
+    <label id="ratePlayer">All rates<audio id="rawRates" controls preload="metadata"></audio></label></div>
+    <div class="line listen"><a id="pair">Open the balanced A → B WAV</a><a id="sequence" target="_blank"></a></div>
+  </details>
+</section>
+</div>
+<section class="compare">
+  <div class="line"><h2>Size &amp; fidelity</h2><span>Choose a row to audition that export.</span></div>
+  <p id="drumInfo" hidden>Drum Lite and Drum Full use the original waveform at 44.1 kHz. The lower rates use filtered targets and lose some cymbal detail. Drum Lite spends fewer bytes on the decay. The 4–16 kHz level difference compares replay and SF2 power. High-band SNR also measures waveform error in that band.</p>
+  <p>All rates plays the current encoding family from highest to lowest input rate at a shared gain. Only Fixed grid also limits the register schedule to that rate. Smooth favors low noise and Economy searches for longer holds. The replay WAVs are unfiltered.</p>
+  <div class="scroll"><table><thead><tr><th>Profile</th><th>VGZ / min</th><th>VGM / min</th><th>Writes / s</th><th>4–16 kHz</th><th>Low SNR</th><th>SNR</th><th>Attack</th><th>Release</th><th>Spectral</th></tr></thead><tbody id="versions"></tbody></table></div>
+  <p>Treble is the replay power at 4–16 kHz relative to the reference at 30–2,000 Hz. Low SNR compares both signals at 30–2,000 Hz. Both measurements use the sustain from 0.25 to 2.30 s for clean electric guitars and the full duration for other clips. Lower treble can also mean fewer original harmonics. The other SNR columns use the full-band SF2 signal. <a href="treble.csv" download>Band measurements ↓</a></p>
+</section>
+<section class="compare" id="details"></section>
+<footer>
+  <h2>Playback notes</h2>
+  <div class="notes">
+    <p><strong>Signal path</strong> A is dry TinySoundFont output. B is the untouched WAV from playing the exported VGM in libvgm with emu2413. The VGM and VGZ playbacks match sample for sample. The mix reference is stored at half gain.</p>
+    <p><strong>Monitoring</strong> With matched levels, the player applies constant gain to each side. Both plots show absolute peaks at a shared input scale. Turn off matching to hear raw levels. Use A, B, Space and Esc for playback.</p>
+    <p><strong>Limits</strong> Multiple writes can share a VGM tick. Dense playback exceeds the bus budget of a physical YM2413. The encoder follows emu2413 timing. MAME and Nuked produce different signals. No hardware recording was used.</p>
+  </div>
+</footer>
+</main>
+<script src="listen.js"></script><script src="app.js"></script>
+</body></html>

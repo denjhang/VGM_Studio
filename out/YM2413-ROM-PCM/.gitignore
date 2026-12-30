@@ -1,0 +1,23 @@
+# Keep a small reference set from the full local matrix.
+!/.gitignore
+*.vgm
+!/nine/adaptive.vgm
+!/nine/dense.vgm
+!/fluid-piano/eco6000.vgm
+!/sgm-guitar/p25.vgm
+!/sgm-guitar/eco8000.vgm
+!/sgm-guitar/smooth8000.vgm
+!/sgm-bass/adaptive.vgm
+!/sgm-snare/eco6000.vgm
+!/sgm-snare/drumLite.vgm
+!/sgm-snare/drum.vgm
+!/sgm-closedhat/drumLite.vgm
+!/sgm-kick/drumLite6000.vgm
+!/nine/balanced-ab.wav
+!/sgm-guitar/p25-eco-smooth.wav
+!/sgm-snare/drum-check.wav
+!/sgm-closedhat/drum-check.wav
+!/metrics.csv
+!/treble.csv
+!/verification.json
+!/verification-drums.json
