@@ -1,6 +1,6 @@
 """Tick-accurate ROM-only OPLL scores, VGM/VGZ round trips and live-core playback.
 
-Pass a list of frames, each with the same 1..9 lanes. Each lane is a tuple
+Use an integer 45..400 Hz IRQ rate and frames with the same 1..9 lanes. Each lane is a tuple
 (ROM patch, base Hz before multipliers, attenuation, key on). Leave the gate
 high for a legato patch change. A retrigger needs a low gate on a prior tick.
 Include any desired release frames in the score.
@@ -26,6 +26,13 @@ RATE = 44_100
 UNIT = CLOCK / (72 * 2**19)
 GAIN = 1024  # live_trace volume for one YM2413 in a default-gain VGM
 HEADER = 0x100
+MIN_HZ, MAX_HZ = 45, 400
+
+
+def check_hz(hz):
+    if not isinstance(hz, (int, np.integer)) or not MIN_HZ <= hz <= MAX_HZ:
+        raise ValueError('Expected an integer IRQ rate from 45 to 400 Hz')
+    return int(hz)
 
 
 def pitch(freq):
@@ -42,8 +49,9 @@ def pitch(freq):
 
 
 def _score(hz, frames):
-    if hz not in (60, 120) or not len(frames) or not 1 <= len(frames[0]) <= 9:
-        raise ValueError('Expected a nonempty 60 or 120 Hz score of 1..9 lanes')
+    check_hz(hz)
+    if not len(frames) or not 1 <= len(frames[0]) <= 9:
+        raise ValueError('Expected a nonempty score of 1..9 lanes')
     lanes = len(frames[0])
     state = {}
     events = []
@@ -82,6 +90,7 @@ def _play(words, lanes):
 
 def render(hz, frames):
     """Render candidate frames to raw float32 [lanes, samples] without file I/O."""
+    hz = check_hz(hz)
     events, lanes = _score(hz, frames)
     return _play(_words(hz, events), lanes)
 
@@ -103,6 +112,10 @@ def _vgm(hz, events):
 
 def _audit(data, hz, lanes, count):
     """Independently inspect serialized commands, including ticks without writes."""
+    hz = check_hz(hz)
+    if struct.unpack_from('<I', data, 0x24)[0] != hz:
+        raise ValueError('Interrupt rate in VGM header does not match the score')
+    remainder = 0
     pos = 0x34 + struct.unpack_from('<I', data, 0x34)[0]
     waits = Counter()
     state = {}
@@ -136,7 +149,9 @@ def _audit(data, hz, lanes, count):
         if data[pos] != 0x61:
             raise ValueError('Unexpected VGM command')
         wait, = struct.unpack_from('<H', data, pos + 1)
-        expected = 735 if hz == 60 else 367 + tick % 2
+        # Unlike the exporter's difference of floors, carry the fractional
+        # sample remainder across ticks and check absolute position as well.
+        expected, remainder = divmod(RATE + remainder, hz)
         if wait != expected or samples != tick * RATE // hz:
             raise ValueError(f'Off-grid interrupt at tick {tick}')
         waits[str(wait)] += 1
@@ -165,6 +180,7 @@ def _trace(path):
 
 def export(base, hz, frames):
     """Write .vgm, .vgz and mono .wav, with audits from both libvgm imports."""
+    hz = check_hz(hz)
     base = Path(base).resolve()
     base.parent.mkdir(exist_ok=True, parents=True)
     events, lanes = _score(hz, frames)

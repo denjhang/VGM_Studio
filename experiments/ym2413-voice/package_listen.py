@@ -24,8 +24,8 @@ def read(name):
     return path.read_bytes()
 
 
-def select_media(report, comparison):
-    """Follow the two checked inventories. Never glob uploaded or scratch files."""
+def select_media(report, comparison, experiment=None, clarity=None):
+    """Follow only the checked inventories. Never glob uploaded or scratch files."""
     original, revised = report["items"], comparison["items"]
     indexed = {}
     for base, group in comparison["groups"].items():
@@ -40,10 +40,33 @@ def select_media(report, comparison):
     check = comparison["check"]
     if not check["ok"] or check["pairs"] != len(takes) or check["pcm_mismatches"]:
         raise ValueError("Regenerate the complete replay check before packaging")
+    if experiment:
+        groups = {f"{v['language']}-{v['variant']}" for v in original.values()}
+        for group, rates in experiment["groups"].items():
+            if group not in groups:
+                raise ValueError(f"Unknown flow experiment group: {group}")
+            for rate, pair in rates.items():
+                for version in ("control", "flow"):
+                    name = pair[version]
+                    if name not in takes:
+                        if name != f"{group}-{version}-{rate}":
+                            raise ValueError(f"Invalid flow experiment filename: {name}")
+                        takes[name] = experiment["items"][name]
+                    if str(takes[name]["hz"]) != rate:
+                        raise ValueError(f"Mismatched flow experiment rate: {name}")
+                name = f"{group}-clear-{rate}"
+                if clarity and name in clarity["items"]:
+                    candidate = clarity["items"][name]
+                    reference = takes[pair["flow"]]
+                    if (candidate.get("method") != "clear" or any(
+                            candidate[k] != reference[k] for k in
+                            ("hz", "lanes", "language", "variant", "kind"))):
+                        raise ValueError(f"Mismatched clarity take: {name}")
+                    takes[name] = candidate
     media, inline = {}, {}
     audio = set()
     for key, item in takes.items():
-        if not re.fullmatch(r"(zh|en|vocal|sweep|held|vowel)-[a-z-]+-(60|120)", key):
+        if not re.fullmatch(r"(zh|en|vocal|sweep|held|vowel)-[a-z-]+-[1-9][0-9]*", key):
             raise ValueError(f"Invalid experiment take: {key}")
         if not item["roundtrip_ok"] or not item["timing_ok"]:
             raise ValueError(f"Failed replay checks for {key}")
@@ -75,7 +98,7 @@ def substitute(text, pattern, replacement):
     return updated
 
 
-def offline_page(report, comparison, inline):
+def offline_page(report, comparison, inline, experiment=None, clarity=None):
     """Keep the Studio UI, replacing network-only operations for file URLs."""
     html = read("index.html").decode("utf-8")
     html = substitute(html, r' *<button data-tab="encode">.*?</button>', "")
@@ -86,7 +109,7 @@ def offline_page(report, comparison, inline):
     # A classic deferred script works on file:// without CORS or a web server.
     # The monitor and Web Audio decoder need bytes. Normal WAV and PNG playback
     # can use relative URLs, so only quiz audio is duplicated in this script.
-    assets = dict(report=report, comparison=comparison,
+    assets = dict(report=report, comparison=comparison, experiment=experiment, clarity=clarity,
                   bytes={name: base64.b64encode(data).decode("ascii")
                          for name, data in sorted(inline.items())})
     payload = "const offline = " + json.dumps(assets, separators=(",", ":"), allow_nan=False)
@@ -110,13 +133,13 @@ function localDownload(path) {
     js = substitute(js, r"const data = await fetch\(player\.src\).*?await data\.arrayBuffer\(\)\)",
                     "buffer = await context.decodeAudioData(localBytes('audio/'+activeFile+'.wav'))")
     js = substitute(js, r"a\.href = url\b", "a.href = localDownload(url)")
-    js = substitute(js, r"\$\('listen'\)\.hidden = tab === 'encode'.*?(?=  const matches = )",
+    js = substitute(js, r"\$\('listen'\)\.hidden = tab === 'encode'.*?(?=  const isFlow = )",
                     "$('listen').hidden = false\n  showNotice('')\n")
-    js = substitute(js, r"// The encoder always returns.*?Promise\.all\(\[fetch.*?(?=\.then\(\(\[data,extra\])",
-                    "Promise.all([offline.report,offline.comparison])")
+    js = substitute(js, r"// The encoder always returns.*?Promise\.all\(\[fetch.*?(?=\.then\(\(\[data,extra,experiment,clarity\])",
+                    "Promise.all([offline.report,offline.comparison,offline.experiment,offline.clarity])")
     js = substitute(js, r"if \(take==='encode'\) state.tab='encode'", "")
-    js = substitute(js, r"history\.replaceState\(null,'','\?take='\+encodeURIComponent\(stem\)\)",
-                    "location.replace('#take='+encodeURIComponent(stem))")
+    js = substitute(js, r"history\.replaceState\(null,'','\?take='\+encodeURIComponent\(link\)\)",
+                    "location.replace('#take='+encodeURIComponent(link))")
     js = substitute(js, r"new URLSearchParams\(location\.search\)",
                     "new URLSearchParams(location.hash.slice(1) || location.search)")
     js = substitute(js, r"(?<=\.catch\(error => showNotice\(')[^']+(?='\)\))",
@@ -127,7 +150,21 @@ function localDownload(path) {
             "offline.js": payload.encode(), "style.css": read("style.css")}
 
 
-def quick_start(report, comparison):
+def quick_start(report, comparison, experiment=None, clarity=None):
+    extra = ""
+    if experiment and experiment.get("groups"):
+        extra = (
+            "- The last tab compares a baseline with a revision aimed at reducing\n"
+            "  watery artifacts. Available interrupt rates depend on the selected\n"
+            "  experiment. A/B plays the baseline first. See audio/flow.json.\n"
+        )
+        if clarity and clarity.get("items"):
+            extra += (
+                "  Where a third version is available, select it to compare the\n"
+                "  previous revision with the fricative-preserving version. See\n"
+                "  audio/clarity.json. The Mandarin waveform examples also offer\n"
+                "  short source-aligned listening excerpts for hao, shi and jie.\n"
+            )
     return f"""# YM2413 Voice Lab | Offline listening edition
 
 1. Extract the entire ZIP to one folder. Keep the audio folder beside index.html.
@@ -146,12 +183,12 @@ def quick_start(report, comparison):
 - The second tab uses formant trajectories. The third tab plays vowels.
   Select a steady vowel set and use the quiz button for randomized excerpts.
   A close spectral match alone cannot establish speech intelligibility.
-- The keyboard displays the register pitch before instrument multipliers.
+{extra}- The keyboard displays the register pitch before instrument multipliers.
   Use the frame arrows to step through the actual VGM writes.
 
 ## Contents
 
-There are {len(report['items'])} original takes and {len(comparison['items'])} comparison takes.
+The main set has {len(report['items'])} original takes and {len(comparison['items'])} comparison takes.
 Each has a WAV replay, a PNG spectrogram and equivalent VGM and VGZ streams.
 Reference signals and channel solos have WAV and PNG files. All are under
 audio/. If the browser opens a file instead of downloading it, use Save As or
@@ -170,10 +207,18 @@ def build(target):
     files = {name: read(name) for name in REPORTS}
     report = json.loads(files["results.json"])
     comparison = json.loads(files["audio/comparison.json"])
-    media, inline = select_media(report, comparison)
+    experiment = None
+    if (ROOT / "audio/flow.json").is_file():
+        files["audio/flow.json"] = read("audio/flow.json")
+        experiment = json.loads(files["audio/flow.json"])
+    clarity = None
+    if experiment and (ROOT / "audio/clarity.json").is_file():
+        files["audio/clarity.json"] = read("audio/clarity.json")
+        clarity = json.loads(files["audio/clarity.json"])
+    media, inline = select_media(report, comparison, experiment, clarity)
     files.update(media)
-    files.update(offline_page(report, comparison, inline))
-    files["README.md"] = quick_start(report, comparison)
+    files.update(offline_page(report, comparison, inline, experiment, clarity))
+    files["README.md"] = quick_start(report, comparison, experiment, clarity)
     target.parent.mkdir(parents=True, exist_ok=True)
     with ZipFile(target, "x") as archive:
         for name, data in sorted(files.items()):
@@ -185,8 +230,8 @@ def build(target):
     with ZipFile(target) as archive:
         if set(archive.namelist()) != files.keys() or archive.testzip():
             raise ValueError("Archive verification failed")
-    print(f"{target}: {len(files)} files, {len(report['items'])} original and "
-          f"{len(comparison['items'])} comparison takes, {target.stat().st_size:,} bytes")
+    print(f"{target}: {len(files)} files, {sum(k.endswith('.vgm') for k in media)} takes, "
+          f"{target.stat().st_size:,} bytes")
 
 
 if __name__ == "__main__":

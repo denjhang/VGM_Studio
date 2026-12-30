@@ -17,13 +17,14 @@ def evaluate(x, y, hz, *, prefix_samples=0):
     in the same number of samples from centers 5 to 44 samples away on each
     side. excess_ppm is their signed difference. p95_step is the 95th
     percentile across boundaries of maximum absolute curvature / AC RMS.
-    Pass the original prefix length for odd-length 120 Hz preparations.
+    Pass the original prefix length to preserve fractional-sample IRQ phase.
     """
     x, y = np.asarray(x, float), np.asarray(y, float)[:len(x)]
-    if hz not in (60, 120) or x.ndim != 1 or x.shape != y.shape:
-        raise ValueError('Expected aligned mono signals at 60 or 120 Hz')
-    tick = round(prefix_samples * hz / 44100)
-    if tick * 44100 // hz != prefix_samples:
+    if not isinstance(hz, (int, np.integer)) or not 45 <= hz <= 400 or x.ndim != 1 or x.shape != y.shape:
+        raise ValueError('Expected aligned mono signals at an integer rate of 45..400 Hz')
+    hz = int(hz)
+    tick = (prefix_samples * hz + 44099) // 44100
+    if prefix_samples < 0 or tick * 44100 // hz != prefix_samples:
         raise ValueError('Prefix must end on an interrupt')
     # Omit the onset, the padded last interval and the release.
     n = len(x) * hz // 44100

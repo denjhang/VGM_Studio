@@ -30,12 +30,12 @@ def alternatives(frames, hz, first, count, delta=2):
     size = len(frames[0])
     options = np.array(list(product(range(d), repeat=size)))
     index = np.arange(size)
-    def level(row, j):
-        return max(0,min(15,row[2]+j-delta))
+    def adjust(row, j):
+        p,f,v,gate=row
+        return p,f,max(0,min(15,v+j-delta)),gate
     trials = []
     for odd, even in product(range(d), repeat=2):
-        trials.append([[ (p,f,level(row,odd if (i-first)%2 else even),gate)
-                          for row in frame for p,f,_,gate in [row] ]
+        trials.append([[adjust(row,odd if (i-first)%2 else even) for row in frame]
                        if first<=i<first+count else frame for i,frame in enumerate(frames)])
     result=[]
     batch=9//size
@@ -45,9 +45,7 @@ def alternatives(frames, hz, first, count, delta=2):
     signals=np.concatenate(result).reshape(d,d,size,-1)
     starts=np.arange(first,first+count+1)*SR//hz
     base=signals[delta,delta].sum(0).astype(float)
-    previous=np.tile(base[starts[0]-2:starts[0]],(len(options),1))
-    table=[]
-    for i,(a,b) in enumerate(zip(starts,starts[1:])):
+    def transition(i,a,b,previous):
         bank=signals if i%2==0 else signals.swapaxes(0,1)
         # After the first three samples the output is independent of the
         # preceding volume. Use a complete rendered tick for the fit error.
@@ -64,12 +62,15 @@ def alternatives(frames, hz, first, count, delta=2):
         local=((body[:,3:]-z[3:])**2).sum(1)
         local+=4*((np.diff(body[:,3:],axis=1)-np.diff(z[3:]))**2).sum(1)
         cost=local[None,:]+((first3-z[:3])**2).sum(2)
-        table.append((loss,cost,first3,body))
-        previous=body[:,-2:]
+        return loss,cost,body[:,-2:].copy()
     def solve(weight):
+        # Keep only backpointers. Storing every transition matrix for a
+        # long three-channel recording would cost several gigabytes.
         best=np.zeros(len(options))
         links=[]
-        for loss,cost,_,_ in table:
+        previous=np.tile(base[starts[0]-2:starts[0]],(len(options),1))
+        for i,(a,b) in enumerate(zip(starts,starts[1:])):
+            loss,cost,previous=transition(i,a,b,previous)
             m=best[:,None]+cost+loss*weight
             links.append(m.argmin(0))
             best=m.min(0)
@@ -81,10 +82,9 @@ def alternatives(frames, hz, first, count, delta=2):
         predicted=base.copy()
         for i,(a,b) in enumerate(zip(starts,starts[1:])):
             v,w=path[i:i+2]
-            out[first+i]=[(p,f,level(row,j),gate) for row,j in zip(frames[first+i],options[w])
-                          for p,f,_,gate in [row]]
-            predicted[a:a+3]=table[i][2][v,w]
-            predicted[a+3:b]=table[i][3][w,3:]
+            out[first+i]=[adjust(row,j) for row,j in zip(frames[first+i],options[w])]
+            bank=signals if i%2==0 else signals.swapaxes(0,1)
+            predicted[a:b]=bank[options[v],options[w],index,a:b].sum(0,dtype=float)
         return out,predicted
     return solve
 

@@ -121,7 +121,8 @@ def main():
         minimum=min(v['rms_db'] for v in rows)
         for row in rows:
             row['play_gain']=round(10**((minimum-row['rms_db'])/20),7)
-    check=json.loads(subprocess.check_output(['node',HERE/'clean_check.mjs']))
+    # The optional variable-rate catalog is verified independently at build time.
+    check=json.loads(subprocess.check_output(['node',HERE/'clean_check.mjs',*ORIGINAL,*records]))
     report=dict(check=check,weight=WEIGHT,groups=groups,items=records)
     tmp=target.with_suffix('.part')
     tmp.write_text(json.dumps(report,indent=2)+'\n',encoding='utf-8')

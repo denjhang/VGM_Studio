@@ -29,7 +29,7 @@ function decodeTake(buffer, audit) {
       const hi=regs[32+c], p=regs[48+c]>>4, on=Boolean(hi&16)
       const fnum=regs[16+c]+((hi&1)<<8), block=(hi>>1)&7, level=15-(regs[48+c]&15)
       const freq=clock*fnum*2**block/(72*524288)
-      const note=Math.round(69+12*Math.log2(freq/440))
+      const note=fnum ? Math.round(69+12*Math.log2(freq/440)) : null
       const prev=runs.at(-1)
       if (prev && prev.on===on && prev.p===p) prev.n++
       else {
@@ -119,11 +119,12 @@ function makeMonitor(mount, rack, detail, audio) {
     track.frames[i].forEach((s,c)=>{
       const row=rows[c], color=accents[c]
       row.querySelector('b').textContent='通道 '+(c+1)+'　'+romLabel(s.p)
-      row.querySelector('span').textContent=(s.on && isFinite(s.note)?noteName(s.note)+' · '+s.freq.toFixed(1)+' Hz':'已松键')+'　音量 '+s.level
+      const pitch=s.note===null ? '停振 · 0 Hz' : noteName(s.note)+' · '+s.freq.toFixed(1)+' Hz'
+      row.querySelector('span').textContent=(s.on ? pitch : s.note===null ? '已松键 · 0 Hz' : '已松键')+'　音量 '+s.level
       row.title='F-number '+s.fnum+'，Block '+s.block+'，音量 '+s.level+' / 15'
       const canvas=row.querySelector('canvas')
-      piano(canvas,s.on?s.note:-1,color,s.level)
-      canvas.style.opacity=s.on?(s.level===0?.61:1):.45
+      piano(canvas,s.on && s.note!==null ? s.note : -1,color,s.level)
+      canvas.style.opacity=s.on && s.note!==null ? (s.level===0?.61:1) : .45
     })
   }
   function loop(){
@@ -205,20 +206,188 @@ const methods = {
 let report, item, stem, raf, activeFile
 let comparison, pairNext, pairReturn
 const versions={original:'原版',level:'只修音量',refine:'联合精修',pace:'60 Hz 节奏'}
+// Keep the optional experiment independent of the 60/120 Hz comparisons.
+// A control can reuse a legacy take, so it has its own link and listening gain.
+const flow = {groups:new Map(), links:new Map(), stats:{}, version:'flow'}
+const flowLabels = {control:'基线', flow:'去水声版', clear:'保留擦音'}
+const regularSummary = $('edgeInfo').querySelector('summary').textContent
+const regularMetric = $('edgeStat').title
+const regularPair = $('pair').title
+const flowHint = () => item.kind === 'score'
+  ? '保持元音的共振峰轨迹，平滑气声起伏，停顿处把频率归零。'
+  : flow.version === 'clear'
+    ? (item.timbre_edits
+      ? 'WAV 直转。只在检测到的清辅音段内调整音量、音高和 ROM 组合，保持按键时序。'
+      : 'WAV 直转。只在检测到的清辅音段内调整音量，保持音高、音色和按键时序。')
+    : flow.version === 'control'
+      ? 'WAV 直转基线。用相同通道数和中断频率比较水声与字头。'
+      : 'WAV 直转。连续跟踪频谱峰值，减少元音中忽强忽弱的高频。'
+function loadFlow(data, clarity) {
+  if (!data?.groups) return
+  flow.stats = {...data.stats}
+  const all = {...report.items, ...comparison?.items, ...data.items}
+  for (const [key, group] of Object.entries(data.groups)) {
+    const rates = new Map()
+    for (const [rate, names] of Object.entries(group)) {
+      const hz = Number(rate), a = all[names.control], b = all[names.flow]
+      if (!Number.isInteger(hz) || hz <= 0 || !a || !b || a.hz !== hz || b.hz !== hz) continue
+      if (!clips[b.language] || !methods[b.kind]?.[b.variant]) continue
+      const entry = {names:{control:names.control, flow:names.flow}, control:a, flow:b}
+      const clearName = key+'-clear-'+hz
+      const clear = clarity?.items?.[clearName]
+      if (clear?.method === 'clear' && clear.timing_ok && clear.roundtrip_ok &&
+          ['hz','language','kind','variant','lanes'].every(field => clear[field] === b[field])) {
+        entry.names.clear = clearName
+        entry.clear = clear
+        flow.stats[clearName] = {...clear.diagnostics, ...clarity.stats?.[clearName]}
+        // Reuse the existing playback gains. The newer report adds matched
+        // consonant measurements to both of the earlier versions.
+        for (const name of [names.control,names.flow]) {
+          const consonants = clarity.stats?.[name]?.consonants
+          if (consonants) flow.stats[name] = {...flow.stats[name], consonants}
+        }
+        flow.links.set(clearName, {key,hz,version:'clear'})
+      }
+      rates.set(hz, entry)
+      flow.links.set(key+'-control-'+hz, {key,hz,version:'control'})
+      flow.links.set(names.flow, {key,hz,version:'flow'})
+    }
+    if (rates.size) {
+      const {language,kind,variant} = rates.values().next().value.flow
+      flow.groups.set(key, {language,kind,variant,rates})
+    }
+  }
+  $('flowTab').hidden = !flow.groups.size
+}
+function enterFlow(key, hz, version='flow') {
+  if (!flow.groups.has(key)) key = flow.groups.has('zh-two') ? 'zh-two' : flow.groups.keys().next().value
+  const {rates} = flow.groups.get(key)
+  if (!rates.has(hz)) hz = Math.min(...rates.keys())
+  Object.assign(flow, {key,hz,version})
+  state.source = false
+  state.solo = 0
+}
+function rateButtons(rates, hz) {
+  const box = $('rates')
+  if (box.dataset.rates !== rates.join(',')) {
+    box.replaceChildren(...rates.map(rate => {
+      const button = document.createElement('button')
+      button.dataset.hz = rate
+      button.textContent = rate+' Hz'
+      return button
+    }))
+    box.dataset.rates = rates.join(',')
+  }
+  select('rates', 'hz', hz)
+}
+function flowSelectors() {
+  const group = flow.groups.get(flow.key)
+  const languages = [...new Set([...flow.groups.values()].map(g => g.language))]
+  const choices = [...flow.groups].filter(([,g]) => g.language === group.language)
+  options('clip', languages.map(k => [k, clips[k][0]]), group.language)
+  options('variant', choices.map(([id,g]) => [id, g.variant==='fit' ? '三通道均衡拟合' : methods[g.kind][g.variant][0]]), flow.key)
+  $('clipChoice').hidden = languages.length < 2
+  rateButtons([...group.rates.keys()].sort((a,b) => a-b), flow.hz)
+  const selected = group.rates.get(flow.hz)
+  if (!selected[flow.version]) flow.version = 'flow'
+  stem = selected.names[flow.version]
+  item = selected[flow.version]
+}
+function flowMetrics(name, take) {
+  return {...take.diagnostics, ...take.flow, ...flow.stats[name]}
+}
+function consonantTable(takes) {
+  const sounds = item.language === 'zh' ? {x:'好',sh:'世',j:'界'} : {h:'Hello 中的 h'}
+  const rows = []
+  for (const [id,label] of Object.entries(sounds)) {
+    for (const [version,name] of Object.entries(takes.names)) {
+      const data = flow.stats[name]?.consonants?.[id]
+      if (!data || !Number.isFinite(data.level_db) || !Number.isFinite(data.upper_db)) continue
+      rows.push('<tr class="'+(name===stem?'current':'')+'"><th>'+label+' · '+flowLabels[version]+
+        '</th><td>'+data.level_db.toFixed(1)+'</td><td>'+data.upper_db.toFixed(1)+'</td></tr>')
+    }
+  }
+  if (!rows.length) return ''
+  return '<h3>'+item.hz+' Hz · 辅音与原声的电平差</h3><table>'+
+    heading(['片段与版本','总体差值（dB）','4–11 kHz 差值（dB）'])+rows.join('')+'</table>'+
+    '<p>匹配整句电平后，负值表示该片段比原声弱，正值表示更强。只测辅音内部的短窗口，局部试听还包含前后过渡。</p>'
+}
+function showFlow() {
+  const {rates} = flow.groups.get(flow.key)
+  const {control,clear} = rates.get(flow.hz)
+  const qualifier = versions[control.method] || (!control.method && '原版')
+  $('versions').innerHTML = '<button data-version="control">基线'+(qualifier?' · '+qualifier:'')+
+    '</button><button data-version="flow">去水声版</button>'+
+    (clear ? '<button data-version="clear">保留擦音</button>' : '')
+  select('versions','version',flow.version)
+  const instruction = flow.version==='clear' ? '先听去水声版，再听保留擦音版' : '先听基线，再听去水声版'
+  $('pair').title = '同一中断频率下，'+instruction
+  const fields = [['flutter','频带起伏误差','dB'], ['leak','谱外能量','%']]
+  const current = flowMetrics(stem,item)
+  const fmt = (m,k,unit) => Number.isFinite(m[k]) ? m[k].toFixed(2)+' '+unit : '—'
+  $('edgeStat').textContent = fields.filter(([k]) => Number.isFinite(current[k]))
+    .map(([k,label,unit]) => label+' '+fmt(current,k,unit)).join(' · ')
+  $('edgeStat').title = '仅对比同一素材，数值越低越好。水声是否减轻请以试听为准。'
+  const rows = [...rates].sort(([a],[b]) => a-b).flatMap(([hz,pair]) =>
+    Object.keys(pair.names).map(id => ({
+      name:pair.names[id], label:hz+' Hz · '+flowLabels[id],
+      metrics:flowMetrics(pair.names[id],pair[id]), take:pair[id]
+    })))
+  const columns = fields.filter(([k]) => rows.some(r => Number.isFinite(r.metrics[k])))
+  const details = $('edgeInfo')
+  details.querySelector('summary').textContent = '查看各中断频率下的去水声对照'
+  const notes = columns.length
+    ? '频带起伏误差比较相邻分析窗口间的频带强弱变化。谱外能量统计回放中落在原声弱频区的能量占比。两项只在同一素材内比较，越低越好。'
+    : '这组只根据音素轨迹合成，没有对应的原始录音。请对照两版的停顿和辅音，听气声是否连贯。'
+  const hasClear = [...rates.values()].some(pair => pair.clear)
+  const guide = hasClear ? '选中“保留擦音”后，A/B 先放去水声版，再放保留擦音版。选中其他版本时，A/B 从基线切换到去水声版。' :
+    'A/B 连播先放同频率的基线，再放去水声版。'
+  details.querySelector('div').innerHTML = '<p>'+flowHint()+' '+guide+'匹配电平仅改变试听音量。</p>'+
+    consonantTable(rates.get(flow.hz))+
+    '<table>'+heading(['版本',...columns.map(([,label])=>label),'音色切换','寄存器写入'])+
+    rows.map(r => '<tr class="'+(r.name===stem?'current':'')+'"><th>'+r.label+'</th>'+
+      [...columns.map(([k,,unit])=>fmt(r.metrics,k,unit)),r.take.held_switches,asNumber(r.take.writes)]
+        .map(s => '<td>'+s+'</td>').join('')+'</tr>').join('')+'</table>'+
+    '<p>'+notes+'音色切换只统计按住键时的切换。最终效果请以试听为准。</p>'+
+    '<div class="reportLinks"><a target="_blank" href="audio/flow.json">去水声实验数据 ↗</a>'+
+    (hasClear ? '<a target="_blank" href="audio/clarity.json">保留擦音数据 ↗</a>' : '') + '</div>'
+}
 function matchLevels() {
   const old=item.baseline || stem
-  const stats=item.diagnostics || comparison?.groups[old]?.original
-  player.volume=$('matched').checked && !state.source && !state.solo && stats ? stats.play_gain : 1
+  const stats=state.tab==='flow' ? flow.stats[stem] : item.diagnostics || comparison?.groups[old]?.original
+  player.volume=$('matched').checked && !state.source && !state.solo && Number.isFinite(stats?.play_gain)
+    ? Math.max(0,Math.min(1,stats.play_gain)) : 1
 }
 function showComparison(base, source) {
   const group=comparison?.groups[base]
-  const enabled=Boolean(group && !source && !state.solo)
+  const enabled=Boolean((state.tab==='flow' || group) && !source && !state.solo)
   $('comparison').hidden=$('edgeInfo').hidden=!enabled
+  $('matched').checked=currentSession().matched ?? true
   matchLevels()
   if(!enabled) return
+  $('pair').title = state.tab==='flow' ? '按顺序播放同一中断频率下的基线和去水声版' : regularPair
+  if(state.tab==='flow') return showFlow()
+  $('edgeStat').title=regularMetric
+  $('edgeInfo').querySelector('summary').textContent=regularSummary
   const buttons=Object.keys(versions).filter(k=>k==='original'||group.takes[k])
   $('versions').innerHTML=buttons.map(k=>'<button data-version="'+k+'">'+versions[k]+'</button>').join('')
   select('versions','version',item.method||'original')
+  if (state.tab==='wave') {
+    const key=item.language+'-'+item.variant
+    const pair=flow.groups.get(key)?.rates.get(item.hz)
+    for (const version of ['flow','clear']) {
+      if (!pair?.[version]) continue
+      const button=document.createElement('button')
+      button.textContent=flowLabels[version]+' ›'
+      button.title='打开同一段 WAV 的去水声实验，保持通道数和中断频率'
+      button.onclick=()=>{
+        enterFlow(key,item.hz,version)
+        state.tab='flow'
+        display()
+      }
+      $('versions').append(button)
+    }
+  }
   const m=item.diagnostics||group.original
   $('edgeStat').textContent='换帧尖峰 '+m.excess_ppm.toFixed(1)+' ppm'
   const extras=state.tab==='wave'?['波形相关','频谱相似度']:[]
@@ -252,31 +421,35 @@ function endPair(){
   pairNext=null
   $('pair').textContent='A/B 连播'
   $('pair').setAttribute('aria-pressed','false')
-  player.loop=$('loop').getAttribute('aria-pressed')==='true'
+  updateLoop()
 }
-$('matched').onchange=matchLevels
+const currentSession = () => state.tab === 'flow' ? flow : state
+const firstVersion = () => state.tab === 'flow' ? (pairReturn==='clear' ? 'flow' : 'control') : 'original'
+$('matched').onchange=()=>{currentSession().matched=$('matched').checked;matchLevels()}
 $('versions').onclick=e=>{
   if(e.target.dataset.version){
-    endPair(); state.version=e.target.dataset.version; display()
+    currentSession().version=e.target.dataset.version
+    display()
   }
 }
 $('pair').onclick=()=>{
   if(pairNext){player.pause();endPair();return}
-  pairReturn=item.method||'original'
-  pairNext=item.method||'level'
+  pairReturn=state.tab==='flow' ? flow.version : item.method||'original'
+  pairNext=state.tab==='flow' ? (pairReturn==='clear' ? 'clear' : 'flow') : item.method||'level'
   $('pair').textContent='停止连播'
   $('pair').setAttribute('aria-pressed','true')
   player.pause(); player.loop=false
-  state.version='original';display(true)
-  player.currentTime=0; play()
+  currentSession().version=firstVersion();display(true)
+  player.currentTime=cutStart(); play()
 }
-player.addEventListener('ended',()=>{
+function advancePair(){
   if(!pairNext) return
   if(pairNext==='done'){endPair();return}
-  state.version=pairNext;pairNext='done'
-  display(true);play()
-})
-const method = key => methods[state.tab]?.[key] || [key, '']
+  currentSession().version=pairNext;pairNext='done'
+  display(true);player.currentTime=cutStart();play()
+}
+player.addEventListener('ended',advancePair)
+const method = key => methods[state.tab==='flow' ? item.kind : state.tab]?.[key] || [key, '']
 const asNumber = n => n.toLocaleString('zh-CN')
 function options(id, pairs, value) {
   $(id).replaceChildren(...pairs.map(([key,label]) => new Option(label,key)))
@@ -314,35 +487,49 @@ function display(keepPair=false) {
   showNotice('')
   if (tab === 'encode') {
     player.pause()
+    encoderReady ||= configureEncoder()
     history.replaceState(null,'','?take=encode')
     return
   }
   $('encoded').querySelector('audio')?.pause()
-  const matches = Object.entries(report.items).filter(([,v]) => v.kind === tab && v.hz === hz)
-  const languages = Object.keys(clips).filter(k => matches.some(([,v]) => v.language === k))
-  if (!languages.includes(state.clip)) state.clip = languages[0]
-  const entries = matches.filter(([,v]) => v.language === state.clip)
-  if (!entries.length) return showNotice('该中断频率下暂无结果。请切换频率或重新生成试听文件。')
-  const keys = [...new Set([...Object.keys(methods[tab]), ...entries.map(([,v]) => v.variant)])]
-    .filter(k => entries.some(([,v]) => v.variant === k))
-  if (!keys.includes(state.variant)) state.variant = keys[0]
-  const pair = entries.find(([,v]) => v.variant === state.variant)
-  stem = comparison?.groups[pair[0]]?.takes[state.version] || pair[0]
-  item = comparison?.items[stem] || pair[1]
-  history.replaceState(null,'','?take='+encodeURIComponent(stem))
-  const {clip, variant} = state
-  const source = state.source && tab === 'wave'
+  const isFlow = tab === 'flow'
+  $('listen').classList.toggle('flowSession', isFlow)
+  let baseTake
+  if (isFlow) {
+    flowSelectors()
+  } else {
+    const matches = Object.entries(report.items).filter(([,v]) => v.kind === tab && v.hz === hz)
+    const languages = Object.keys(clips).filter(k => matches.some(([,v]) => v.language === k))
+    if (!languages.includes(state.clip)) state.clip = languages[0]
+    const entries = matches.filter(([,v]) => v.language === state.clip)
+    if (!entries.length) return showNotice('该中断频率下暂无结果。请切换频率或重新生成试听文件。')
+    const keys = [...new Set([...Object.keys(methods[tab]), ...entries.map(([,v]) => v.variant)])]
+      .filter(k => entries.some(([,v]) => v.variant === k))
+    if (!keys.includes(state.variant)) state.variant = keys[0]
+    const pair = entries.find(([,v]) => v.variant === state.variant)
+    baseTake = pair[0]
+    stem = comparison?.groups[baseTake]?.takes[state.version] || baseTake
+    item = comparison?.items[stem] || pair[1]
+    options('clip', languages.map(k => [k, clips[k][0]]), state.clip)
+    options('variant', keys.map(k => [k, method(k)[0]]), state.variant)
+    $('clipChoice').hidden = languages.length < 2
+    rateButtons([60,120], hz)
+  }
+  const link = isFlow && flow.version==='control' ? flow.key+'-control-'+flow.hz : stem
+  history.replaceState(null,'','?take='+encodeURIComponent(link))
+  const {language:clip, variant} = item
+  const source = state.source && item.kind === 'wave'
+  $('cuts').hidden = item.kind!=='wave' || clip!=='zh'
+  if ($('cuts').hidden) cut = 'all'
+  updateCut()
   state.solo = !source && item.solos && state.solo <= item.lanes ? state.solo : 0
   $('solo').hidden = source || !item.solos
   if (item.solos) options('solo', [['0','混音'],...item.solos.map((_,i)=>[String(i+1),'通道 '+(i+1)])],String(state.solo))
-  options('clip', languages.map(k => [k, clips[k][0]]), clip)
-  options('variant', keys.map(k => [k, method(k)[0]]), variant)
-  $('clipChoice').hidden = languages.length < 2
-  $('listenTo').hidden = tab !== 'wave'
-  select('rates', 'hz', hz)
+  $('listenTo').hidden = item.kind !== 'wave'
   select('listenTo', 'audio', source ? 'source' : 'chip')
   $('title').textContent = clips[clip][1] + (variant === 'glide' ? ' · A' : '')
-  $('summary').textContent = tab === 'vowels' ? '对照持续按键和重新触发的差别，再听元音间的连续过渡。'
+  $('summary').textContent = isFlow ? flowHint()
+    : tab === 'vowels' ? '对照持续按键和重新触发的差别，再听元音间的连续过渡。'
     : tab === 'score' ? '根据语音合成器记录的音高、音量和共振峰，驱动三个旋律通道。'
     : clip === 'sweep' ? '三路声音各自改变频率，检验芯片能否同时跟上三条轨迹。'
     : clip === 'vocal' ? '合成元音的基频和共振峰连续变化，适合比较泛音跟踪效果。'
@@ -357,10 +544,13 @@ function display(keepPair=false) {
   if ($('startQuiz')) $('startQuiz').onclick = startQuiz
   const file = source ? clip + '-source' : state.solo ? item.solos[state.solo-1] : stem
   const base = 'audio/' + file
-  showComparison(pair[0],source)
+  showComparison(baseTake,source)
   if (!source && item.method==='level') $('description').textContent='只修音量。保留原版每路音色、音高和按键，逐帧微调音量，减轻咔咔声。'
   if (!source && item.method==='refine') $('description').textContent='联合精修。挑选音高和音色时先检查换帧波形，再优化整句音量。'
   if (!source && item.method==='pace') $('description').textContent='用 120 Hz 中断保留 60 Hz 的节奏，在部分中间帧微调音量。'
+  if (isFlow && !source) $('description').textContent = flowLabels[flow.version] +
+    ' · '+item.hz+' Hz。A/B 连播'+((pairNext ? pairReturn : flow.version)==='clear' ?
+      '先听去水声版，再听保留擦音版。' : '先听基线，再听去水声版。')
   if (state.solo) $('description').textContent = '当前独听 VGZ 回放中的一个通道，增益与混音保持一致。下方评分对应完整混音。'
   downloadLinks($('files'), file, source || state.solo ? {wav:base+'.wav'} : {wav:base+'.wav',vgm:base+'.vgm',vgz:base+'.vgz'})
   monitor(item, 'audio/'+stem+'.vgm', source, state.solo)
@@ -374,7 +564,10 @@ function display(keepPair=false) {
   $('total').textContent = '—'
   player.src = base + '.wav'
   progress()
-  if (playing) play()
+  if (!keepPair && (playing || cut!=='all')) {
+    if (cut!=='all') player.currentTime = cutStart()
+    play()
+  }
 }
 
 const metrics = values => '<div class="metrics">' + values.map(([n,label]) =>
@@ -437,6 +630,53 @@ function analysisPanel(v) {
   return html+'</section>'
 }
 
+// Cuts use source time. A chip replay includes its own preparation interval.
+const cuts = {hao:[.27,.47], shi:[.66,.91], jie:[1.07,1.29]}
+let cut = 'all', cutTimer
+const cutOffset = () => state.source ? 0 : (item.prefix || 0)/report.rate
+const cutStart = () => cut==='all' ? 0 : cutOffset()+cuts[cut][0]
+const cutEnd = () => cutOffset()+cuts[cut][1]
+const looping = () => $('loop').getAttribute('aria-pressed')==='true'
+function updateLoop() {
+  player.loop = !pairNext && cut==='all' && looping()
+}
+function updateCut() {
+  clearTimeout(cutTimer)
+  select('cutOptions','cut',cut)
+  updateLoop()
+  const band = $('cutBand')
+  band.hidden = cut==='all' || !player.duration
+  if (!band.hidden) {
+    band.style.left = 100*cutStart()/player.duration+'%'
+    band.style.width = 100*(cutEnd()-cutStart())/player.duration+'%'
+  }
+}
+function checkCut() {
+  clearTimeout(cutTimer)
+  if (cut==='all' || player.paused || player.seeking || !player.readyState) return
+  const remaining = cutEnd()-player.currentTime
+  if (remaining > 0) {
+    cutTimer=setTimeout(checkCut,Math.max(5,remaining*1000))
+  } else if (pairNext) {
+    player.pause()
+    advancePair()
+  } else if (looping()) {
+    player.currentTime=cutStart()
+  } else {
+    player.pause()
+    player.currentTime=cutEnd()
+  }
+}
+for (const e of ['playing','pause','seeked','timeupdate']) player.addEventListener(e, checkCut)
+$('cutOptions').onclick = e => {
+  if (!e.target.dataset.cut) return
+  cut = e.target.dataset.cut
+  endPair()
+  updateCut()
+  player.currentTime = cutStart()
+  play()
+}
+
 function progress() {
   const t = player.currentTime || 0
   $('seek').value = t
@@ -457,13 +697,15 @@ function playingState() {
   update()
 }
 async function play() {
+  if (cut!=='all' && (player.currentTime < cutStart() || player.currentTime >= cutEnd()-.002))
+    player.currentTime = cutStart()
   try { await player.play();showNotice('') }
   catch (error) {
     if (error.name !== 'AbortError') {
       const paired=!!pairNext
       endPair()
-      if(paired && state.version==='original' && error.name==='NotAllowedError'){
-        state.version=pairReturn
+      if(paired && currentSession().version===firstVersion() && error.name==='NotAllowedError'){
+        currentSession().version=pairReturn
         display()
       }
       showNotice(error.name==='NotAllowedError' ? '浏览器需要你在页面上点击播放。' : '播放失败，请重试。'+error.name)
@@ -471,6 +713,7 @@ async function play() {
   }
 }
 player.onloadedmetadata = () => {
+  updateCut()
   $('play').disabled = false
   $('seek').max = player.duration
   $('total').textContent = player.duration.toFixed(2)
@@ -486,25 +729,52 @@ player.onloadedmetadata = () => {
 player.onerror = () => showNotice('无法载入选中的 WAV 文件。')
 player.onplay = player.onpause = player.onended = playingState
 player.onseeked = progress
-$('seek').oninput = () => { player.currentTime = Number($('seek').value); progress() }
+$('seek').oninput = () => {
+  if (cut!=='all') { cut='all'; updateCut() }
+  player.currentTime = Number($('seek').value)
+  progress()
+}
 $('play').onclick = () => player.paused ? play() : player.pause()
-$('restart').onclick = () => { player.currentTime = 0; play() }
-$('loop').onclick = () => { player.loop = !player.loop; $('loop').setAttribute('aria-pressed',String(player.loop)) }
+$('restart').onclick = () => { player.currentTime = cutStart(); play() }
+$('loop').onclick = () => { $('loop').setAttribute('aria-pressed',String(!looping())); updateLoop() }
 $('tabs').onclick = e => {
   const tab = e.target.dataset.tab
   if (!report || !tab || state.tab === tab) return
+  if (tab === 'flow') {
+    if (!flow.groups.size) return
+    enterFlow(state.clip+'-'+state.variant, state.hz)
+    state.tab = tab
+    display()
+    return
+  }
   if (tab === 'vowels') state.previous = state.clip
   if (state.clip === 'vowel' && tab !== 'encode') state.clip = state.previous || 'zh'
+  if (state.tab === 'flow') state.solo = 0
+  if (state.tab !== 'flow' || tab !== 'wave') state.variant = ''
   state.tab = tab
   state.source = false
-  state.variant = ''
   display()
 }
 $('solo').onchange = e => { state.solo = Number(e.target.value); display() }
-$('clip').onchange = e => { state.clip = e.target.value; state.solo=0; display() }
-$('variant').onchange = e => { state.variant = e.target.value; state.source = false; display() }
+$('clip').onchange = e => {
+  if (state.tab === 'flow') {
+    const candidates = [...flow.groups].filter(([,v]) => v.language === e.target.value)
+    const choice = candidates.find(([,v]) => v.variant === item.variant) || candidates[0]
+    enterFlow(choice[0],flow.hz,flow.version)
+  } else {
+    state.clip = e.target.value
+    state.solo = 0
+  }
+  display()
+}
+$('variant').onchange = e => {
+  if (state.tab === 'flow') enterFlow(e.target.value,flow.hz,flow.version)
+  else state.variant = e.target.value
+  state.source = false
+  display()
+}
 $('rates').onclick = e => {
-  if (e.target.dataset.hz) { state.hz = Number(e.target.dataset.hz); state.source = false; display() }
+  if (e.target.dataset.hz) { currentSession().hz = Number(e.target.dataset.hz); state.source = false; display() }
 }
 $('listenTo').onclick = e => {
   if (e.target.dataset.audio) { state.source = e.target.dataset.audio === 'source'; display() }
@@ -613,7 +883,105 @@ function showSpectrum(canvas, pcm, audio) {
   redraw()
 }
 
-let localURLs = {}
+// Keep only one file/rate/channel combination in memory. Replacing the
+// selection and converting successfully releases all older object URLs.
+const conversions = new Map()
+let encoderReady
+function validateRate(input) {
+  // The example button skips the required file field. Check its rate too.
+  if (input.type !== 'number') return true
+  const valid = /^[0-9]{2,3}$/.test(input.value) && input.valueAsNumber >= 45 && input.valueAsNumber <= 400
+  $('hzWarning').hidden = valid
+  input.setAttribute('aria-invalid',String(!valid))
+  input.setCustomValidity(valid ? '' : $('hzWarning').textContent)
+  return valid
+}
+async function configureEncoder() {
+  // A running older server can serve this newer static page.
+  const form = $('encoder'), fieldset = form.querySelector('fieldset')
+  fieldset.disabled = true
+  try {
+    const response = await fetch('/capabilities.json')
+    const capabilities = response.ok ? await response.json() : null
+    const clear = capabilities?.modes?.includes('clear')
+    $('encoderUpgrade').hidden = clear || !['8746','8747'].includes(location.port) ||
+      !(response.ok || response.status === 404)
+    if (!capabilities?.flow && !clear) return
+    const input = document.createElement('input')
+    Object.assign(input, {type:'number',name:'hz',min:'45',max:'400',step:'1',
+      required:true,inputMode:'numeric',defaultValue:'60',value:'60'})
+    input.setAttribute('aria-describedby','hzHint hzWarning')
+    input.oninput = input.oninvalid = () => validateRate(input)
+    form.elements.namedItem('hz').replaceWith(input)
+    $('hzHint').hidden = $('hzUnit').hidden = false
+    const mode = form.elements.namedItem('mode')
+    if (clear) mode.add(new Option('联合精修','refine'),0)
+    mode.add(new Option('去水声版','flow'),0)
+    if (clear) mode.add(new Option('保留擦音','clear'),0)
+    mode.value = clear ? 'clear' : 'flow'
+    form.elements.namedItem('lanes').value = '2'
+  } catch {
+    // Keep the original frequency selector if capabilities are unavailable.
+  } finally {
+    fieldset.disabled = false
+  }
+}
+function rememberConversion(file, name, mode, label, result) {
+  const audit = result.audit
+  const urls = {}
+  let pcm
+  for (const ext of ['wav','vgm','vgz']) {
+    const bytes = Uint8Array.from(atob(result[ext]), ch => ch.charCodeAt(0))
+    urls[ext] = URL.createObjectURL(new Blob([bytes], {type:ext==='wav' ? 'audio/wav' : 'application/octet-stream'}))
+    if (ext==='wav') pcm = new Int16Array(bytes.buffer,44)
+  }
+  $('encoded').querySelector('audio')?.pause()
+  for (const [key,entry] of conversions) {
+    if (key!==mode && entry.file===file && entry.audit.hz===audit.hz && entry.audit.lanes===audit.lanes) continue
+    Object.values(entry.urls).forEach(url => URL.revokeObjectURL(url))
+    conversions.delete(key)
+  }
+  conversions.set(mode,{file,name,label,audit,urls,pcm})
+}
+function previewConversion(mode, replay=false) {
+  const {name,label,audit:v,urls,pcm} = conversions.get(mode)
+  const target = $('encoded')
+  const part = selector => target.querySelector(selector)
+  const old = part('audio')
+  old?.pause()
+  target.innerHTML = '<h2>芯片回放 · '+label+'</h2><p id="conversionFile" class="note"></p>'+
+    '<div id="conversionHistory" role="group" aria-label="切换已转换的版本"></div>'+
+    '<audio controls aria-label="试听转换结果"></audio><div class="downloads"></div>' +
+    matchStats(v) + '<p class="note">'+v.lanes+' 通道 · '+v.hz+' Hz · '+asNumber(v.writes)+' 次写入 · 每帧最多 '+v.max_writes+' 次</p>'
+  $('conversionFile').textContent = name
+  const history = $('conversionHistory')
+  history.hidden = conversions.size < 2
+  history.textContent = '同一录音对比'
+  for (const [key,entry] of conversions) {
+    const b = document.createElement('button')
+    b.textContent = entry.label
+    b.setAttribute('aria-pressed',String(key===mode))
+    b.onclick = () => previewConversion(key,true)
+    history.append(b)
+  }
+  const measures = []
+  if (Number.isFinite(v.level_edits)) measures.push('辅音段音量调整 '+v.level_edits+' 次')
+  if (v.timbre_edits) measures.push('音色或音高调整 '+v.timbre_edits+' 次')
+  if (Number.isFinite(v.flutter)) measures.push('频带起伏误差 '+v.flutter.toFixed(2)+' dB')
+  if (Number.isFinite(v.leak)) measures.push('谱外能量 '+v.leak.toFixed(2)+'%')
+  if (measures.length) target.insertAdjacentHTML('beforeend','<p class="note">'+measures.join(' · ')+'</p>')
+  const audio = part('audio')
+  audio.src = urls.wav
+  if (old) audio.volume = old.volume
+  target.classList.add('finished')
+  target.insertAdjacentHTML('beforeend','<div class="facts"></div><div class="monitors"><div><p>芯片回放频谱 · 0–6 kHz · 点击跳转</p><canvas width="900" height="280" aria-label="转换结果频谱"></canvas></div><div class="rack"></div></div><div class="paths"></div>')
+  showSpectrum(part('canvas'),pcm,audio)
+  makeMonitor(part('.facts'),part('.rack'),part('.paths'),audio)(v, urls.vgm)
+  downloadLinks(part('.downloads'),name.replace(/\.wav$/i,'')+'-ym2413-'+mode+'-'+v.hz+'-'+v.lanes+'ch', urls)
+  if (replay) audio.play().catch(error => {
+    if (error.name!=='AbortError') $('progress').textContent = '已切换到所选版本，请点击播放。'
+  })
+}
 function encodeError(message) {
   const errors = {
     'Use a nonempty WAV at 4 to 384 kHz.': '请选择有内容的 WAV 文件，采样率为 4 至 384 kHz。',
@@ -623,6 +991,8 @@ function encodeError(message) {
     'Use this local server directly.': '请直接从本地服务打开试听页。',
     'Use only hz, lanes and mode once each.': '转换参数重复或无效，请刷新页面后重试。',
     'Use 60 or 120 Hz, 1 to 3 lanes and a listed mode.': '请选择 60 或 120 Hz、1 至 3 个通道和列表内的合成方案。',
+    'Expected an integer IRQ rate from 45 to 400 Hz': '请输入 45 至 400 之间的整数频率，单位为 Hz。',
+    'Use 1 to 3 lanes and a listed mode.': '请选择 1 至 3 个通道和列表内的合成方案。',
     'Choose a WAV file no larger than 10 MiB.': '请选择不超过 10 MiB 的 WAV 文件。',
     'An encoding job is running. Try again when it finishes.': '已有转换任务正在运行，请稍后再试。',
     'The WAV body is empty or incomplete.': 'WAV 文件为空或不完整。',
@@ -638,13 +1008,19 @@ $('encoder').onsubmit = async event => {
   const example = event.submitter?.id === 'example'
   let input = $('wav').files[0]
   const form = event.currentTarget
+  const rate = form.elements.namedItem('hz')
+  if (!validateRate(rate)) {
+    rate.focus()
+    return
+  }
   const params = new URLSearchParams(new FormData(form))
+  const modeTitle = form.elements.namedItem('mode').selectedOptions[0].textContent
   if (!example && (!input || input.size > 10*1024*1024)) {
     $('progress').textContent = '请选择不超过 10 MiB 的 PCM 格式 WAV 文件。'
     return
   }
   form.querySelector('fieldset').disabled = true
-  $('progress').textContent = '正在本机转换，较长的录音可能需要几分钟…'
+  $('progress').textContent = '正在本机转换 · '+modeTitle+' · '+params.get('hz')+' Hz · '+params.get('lanes')+' 通道。较长的录音可能需要几分钟…'
   try {
     if (example) {
       const sample = await fetch('audio/zh-source.wav')
@@ -654,35 +1030,30 @@ $('encoder').onsubmit = async event => {
     const r = await fetch('/encode?'+params, {method:'POST',body:input})
     const result = await r.json()
     if (!r.ok) throw Error(encodeError(result.error))
-    $('encoded').querySelector('audio')?.pause()
-    Object.values(localURLs).forEach(url => URL.revokeObjectURL(url))
-    localURLs = {}
-    for (const ext of ['wav','vgm','vgz']) {
-      const bytes = Uint8Array.from(atob(result[ext]), ch => ch.charCodeAt(0))
-      localURLs[ext] = URL.createObjectURL(new Blob([bytes], {type:ext==='wav' ? 'audio/wav' : 'application/octet-stream'}))
-    }
-    const v = result.audit
-    $('encoded').innerHTML = '<h2>芯片回放</h2><audio controls aria-label="试听转换结果"></audio><div class="downloads"></div>' +
-      matchStats(v) + '<p class="note">'+v.lanes+' 通道 · '+v.hz+' Hz · '+asNumber(v.writes)+' 次写入 · 每帧最多 '+v.max_writes+' 次</p>'
-    $('encoded').querySelector('audio').src = localURLs.wav
-    $('encoded').classList.add('finished')
-    $('encoded').insertAdjacentHTML('beforeend','<div class="facts"></div><div class="monitors"><div><p>芯片回放频谱 · 0–6 kHz · 点击跳转</p><canvas width="900" height="280" aria-label="转换结果频谱"></canvas></div><div class="rack"></div></div><div class="paths"></div>')
-    const part = selector => $('encoded').querySelector(selector)
-    const raw=Uint8Array.from(atob(result.wav),ch=>ch.charCodeAt(0))
-    showSpectrum(part('canvas'),new Int16Array(raw.buffer,44),part('audio'))
-    makeMonitor(part('.facts'),part('.rack'),part('.paths'),part('audio'))(v, localURLs.vgm)
-    downloadLinks($('encoded').querySelector('.downloads'), input.name.replace(/\.wav$/i,'')+'-ym2413-'+v.hz, localURLs)
-    $('progress').textContent = '转换完成。请在转换下一段录音前下载这些文件。'
+    const mode = params.get('mode')
+    rememberConversion(example ? 'example' : input, input.name, mode, modeTitle, result)
+    previewConversion(mode)
+    $('progress').textContent = '转换完成。保持录音、频率和通道数不变，换个方案再转即可对比。切换录音或参数前请先下载文件。'
   } catch (error) { $('progress').textContent = /[\u4e00-\u9fff]/.test(error.message) ? error.message : '转换失败。请检查本地服务是否正常运行。' }
   finally { form.querySelector('fieldset').disabled = false }
 }
 Promise.all([fetch('results.json').then(r=>r.json()),
-  fetch('audio/comparison.json').then(r=>r.ok?r.json():null).catch(()=>null)]).then(([data,extra]) => {
+  fetch('audio/comparison.json').then(r=>r.ok?r.json():null).catch(()=>null),
+  fetch('audio/flow.json').then(r=>r.ok?r.json():null).catch(()=>null),
+  fetch('audio/clarity.json').then(r=>r.ok?r.json():null).catch(()=>null)]).then(([data,extra,experiment,clarity]) => {
   report = data
   comparison = extra
-  const take = new URLSearchParams(location.search).get('take')
+  loadFlow(experiment,clarity)
+  let take = new URLSearchParams(location.search).get('take')
+  if (take && !flow.links.has(take)) take = take.replace('-clear-','-flow-')
   if (take==='encode') state.tab='encode'
-  if (Object.hasOwn(report.items,take)||Object.hasOwn(comparison?.items||{},take)) {
+  if (flow.links.has(take)) {
+    const {key,hz,version} = flow.links.get(take)
+    enterFlow(key,hz,version)
+    const base = flow.groups.get(key).rates.get(hz).control
+    Object.assign(state, {tab:'flow',clip:base.language,variant:base.variant,
+      hz:[60,120].includes(hz) ? hz : 60, version:versions[base.method] ? base.method : 'original'})
+  } else if (Object.hasOwn(report.items,take)||Object.hasOwn(comparison?.items||{},take)) {
     const {kind,language,hz,variant,method}=report.items[take]||comparison.items[take]
     Object.assign(state,{tab:kind,clip:language,hz,variant,version:method||'original'})
   }

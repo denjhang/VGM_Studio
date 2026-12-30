@@ -1,0 +1,4108 @@
+{
+  "check": {
+    "core_sha256": "bbe8eec031353d6b3a7716e5e2e97b1aa013a79b50745fa97dc4bc85d45d7541",
+    "pairs": 147,
+    "ticks": 26784,
+    "writes": 88657,
+    "samples": 11977691,
+    "max_lanes": 3,
+    "max_writes_per_tick": 9,
+    "files_by_hz": {
+      "60": 57,
+      "90": 13,
+      "97": 3,
+      "120": 61,
+      "180": 13
+    },
+    "pcm_mismatches": 0,
+    "ok": true
+  },
+  "stats": {
+    "zh-two-clear-60": {
+      "irq_ppm": 40.7,
+      "nearby_ppm": 7.81,
+      "excess_ppm": 32.89,
+      "p95_step": 0.3067,
+      "rms_db": -14.0989,
+      "flutter": 2.492,
+      "leak": 0.613,
+      "gap_db": -34.8,
+      "gap_ac_db": -39.99,
+      "motion": {
+        "vowels": {
+          "flux": 0.0924,
+          "high_band_step_db": 2.727,
+          "peak_share": 0.7316
+        },
+        "fricatives": {
+          "flux": 0.215,
+          "high_band_step_db": 0.3857,
+          "peak_share": 0.4578
+        }
+      },
+      "source_motion": {
+        "vowels": {
+          "flux": 0.0647,
+          "high_band_step_db": 0.6129,
+          "peak_share": 0.4339
+        },
+        "fricatives": {
+          "flux": 0.1823,
+          "high_band_step_db": 0.7236,
+          "peak_share": 0.241
+        }
+      },
+      "play_gain": 0.6422217,
+      "consonants": {
+        "x": {
+          "level_db": -0.15,
+          "upper_db": -3.43,
+          "band_error_db": 3.51,
+          "peak_share": 0.559,
+          "source_peak_share": 0.189
+        },
+        "sh": {
+          "level_db": -1.45,
+          "upper_db": -2.69,
+          "band_error_db": 3.796,
+          "peak_share": 0.57,
+          "source_peak_share": 0.262
+        },
+        "j": {
+          "level_db": -0.89,
+          "upper_db": -1.01,
+          "band_error_db": 4.339,
+          "peak_share": 0.505,
+          "source_peak_share": 0.181
+        }
+      }
+    },
+    "zh-two-refine-60": {
+      "consonants": {
+        "x": {
+          "level_db": -6.6,
+          "upper_db": -2.39,
+          "band_error_db": 8.344,
+          "peak_share": 0.556,
+          "source_peak_share": 0.189
+        },
+        "sh": {
+          "level_db": -2.4,
+          "upper_db": -19.04,
+          "band_error_db": 8.902,
+          "peak_share": 0.637,
+          "source_peak_share": 0.262
+        },
+        "j": {
+          "level_db": -5.83,
+          "upper_db": -6.65,
+          "band_error_db": 7.343,
+          "peak_share": 0.518,
+          "source_peak_share": 0.181
+        }
+      }
+    },
+    "zh-two-flow-60": {
+      "consonants": {
+        "x": {
+          "level_db": -2.6,
+          "upper_db": -6.95,
+          "band_error_db": 4.664,
+          "peak_share": 0.436,
+          "source_peak_share": 0.189
+        },
+        "sh": {
+          "level_db": -2.19,
+          "upper_db": -5.97,
+          "band_error_db": 5.621,
+          "peak_share": 0.649,
+          "source_peak_share": 0.262
+        },
+        "j": {
+          "level_db": -5.51,
+          "upper_db": -7.56,
+          "band_error_db": 6.654,
+          "peak_share": 0.656,
+          "source_peak_share": 0.181
+        }
+      }
+    },
+    "zh-two-clear-120": {
+      "irq_ppm": 66.29,
+      "nearby_ppm": 16.36,
+      "excess_ppm": 49.93,
+      "p95_step": 0.2316,
+      "rms_db": -15.1594,
+      "flutter": 2.558,
+      "leak": 0.879,
+      "gap_db": -30.47,
+      "gap_ac_db": -46.0,
+      "motion": {
+        "vowels": {
+          "flux": 0.1207,
+          "high_band_step_db": 2.4306,
+          "peak_share": 0.7317
+        },
+        "fricatives": {
+          "flux": 0.2346,
+          "high_band_step_db": 0.4853,
+          "peak_share": 0.3707
+        }
+      },
+      "source_motion": {
+        "vowels": {
+          "flux": 0.0647,
+          "high_band_step_db": 0.6129,
+          "peak_share": 0.4339
+        },
+        "fricatives": {
+          "flux": 0.1823,
+          "high_band_step_db": 0.7236,
+          "peak_share": 0.241
+        }
+      },
+      "play_gain": 0.7256213,
+      "consonants": {
+        "x": {
+          "level_db": -0.46,
+          "upper_db": -3.14,
+          "band_error_db": 3.562,
+          "peak_share": 0.354,
+          "source_peak_share": 0.189
+        },
+        "sh": {
+          "level_db": -0.08,
+          "upper_db": -1.67,
+          "band_error_db": 3.448,
+          "peak_share": 0.469,
+          "source_peak_share": 0.262
+        },
+        "j": {
+          "level_db": 0.71,
+          "upper_db": 2.89,
+          "band_error_db": 5.291,
+          "peak_share": 0.485,
+          "source_peak_share": 0.181
+        }
+      }
+    },
+    "zh-two-refine-120": {
+      "consonants": {
+        "x": {
+          "level_db": -2.81,
+          "upper_db": -1.97,
+          "band_error_db": 5.699,
+          "peak_share": 0.507,
+          "source_peak_share": 0.189
+        },
+        "sh": {
+          "level_db": -1.77,
+          "upper_db": -9.54,
+          "band_error_db": 7.987,
+          "peak_share": 0.638,
+          "source_peak_share": 0.262
+        },
+        "j": {
+          "level_db": -3.83,
+          "upper_db": -3.2,
+          "band_error_db": 7.516,
+          "peak_share": 0.499,
+          "source_peak_share": 0.181
+        }
+      }
+    },
+    "zh-two-flow-120": {
+      "consonants": {
+        "x": {
+          "level_db": -0.69,
+          "upper_db": -5.2,
+          "band_error_db": 4.064,
+          "peak_share": 0.317,
+          "source_peak_share": 0.189
+        },
+        "sh": {
+          "level_db": -1.48,
+          "upper_db": -7.49,
+          "band_error_db": 5.998,
+          "peak_share": 0.525,
+          "source_peak_share": 0.262
+        },
+        "j": {
+          "level_db": -4.37,
+          "upper_db": -3.83,
+          "band_error_db": 7.067,
+          "peak_share": 0.55,
+          "source_peak_share": 0.181
+        }
+      }
+    },
+    "zh-two-clear-90": {
+      "irq_ppm": 54.91,
+      "nearby_ppm": 10.46,
+      "excess_ppm": 44.45,
+      "p95_step": 0.25,
+      "rms_db": -15.3497,
+      "flutter": 2.533,
+      "leak": 0.738,
+      "gap_db": -34.49,
+      "gap_ac_db": -48.23,
+      "motion": {
+        "vowels": {
+          "flux": 0.1205,
+          "high_band_step_db": 2.1753,
+          "peak_share": 0.7495
+        },
+        "fricatives": {
+          "flux": 0.3363,
+          "high_band_step_db": 0.3628,
+          "peak_share": 0.4393
+        }
+      },
+      "source_motion": {
+        "vowels": {
+          "flux": 0.0647,
+          "high_band_step_db": 0.6129,
+          "peak_share": 0.4339
+        },
+        "fricatives": {
+          "flux": 0.1823,
+          "high_band_step_db": 0.7236,
+          "peak_share": 0.241
+        }
+      },
+      "play_gain": 0.7416944,
+      "consonants": {
+        "x": {
+          "level_db": -0.52,
+          "upper_db": -1.22,
+          "band_error_db": 4.089,
+          "peak_share": 0.363,
+          "source_peak_share": 0.189
+        },
+        "sh": {
+          "level_db": -0.86,
+          "upper_db": -2.94,
+          "band_error_db": 3.298,
+          "peak_share": 0.532,
+          "source_peak_share": 0.262
+        },
+        "j": {
+          "level_db": -1.35,
+          "upper_db": -1.9,
+          "band_error_db": 6.198,
+          "peak_share": 0.524,
+          "source_peak_share": 0.181
+        }
+      }
+    },
+    "zh-two-control-90": {
+      "consonants": {
+        "x": {
+          "level_db": -4.75,
+          "upper_db": -1.87,
+          "band_error_db": 6.169,
+          "peak_share": 0.541,
+          "source_peak_share": 0.189
+        },
+        "sh": {
+          "level_db": -2.37,
+          "upper_db": -11.48,
+          "band_error_db": 8.178,
+          "peak_share": 0.652,
+          "source_peak_share": 0.262
+        },
+        "j": {
+          "level_db": -4.78,
+          "upper_db": -8.52,
+          "band_error_db": 7.622,
+          "peak_share": 0.642,
+          "source_peak_share": 0.181
+        }
+      }
+    },
+    "zh-two-flow-90": {
+      "consonants": {
+        "x": {
+          "level_db": -2.25,
+          "upper_db": -5.12,
+          "band_error_db": 3.858,
+          "peak_share": 0.435,
+          "source_peak_share": 0.189
+        },
+        "sh": {
+          "level_db": -2.75,
+          "upper_db": -8.54,
+          "band_error_db": 6.011,
+          "peak_share": 0.589,
+          "source_peak_share": 0.262
+        },
+        "j": {
+          "level_db": -5.27,
+          "upper_db": -8.84,
+          "band_error_db": 8.225,
+          "peak_share": 0.676,
+          "source_peak_share": 0.181
+        }
+      }
+    },
+    "zh-two-clear-180": {
+      "irq_ppm": 77.01,
+      "nearby_ppm": 20.7,
+      "excess_ppm": 56.31,
+      "p95_step": 0.181,
+      "rms_db": -16.5123,
+      "flutter": 2.423,
+      "leak": 1.094,
+      "gap_db": -27.35,
+      "gap_ac_db": -160.0,
+      "motion": {
+        "vowels": {
+          "flux": 0.136,
+          "high_band_step_db": 2.4947,
+          "peak_share": 0.6948
+        },
+        "fricatives": {
+          "flux": 0.2641,
+          "high_band_step_db": 0.2997,
+          "peak_share": 0.3803
+        }
+      },
+      "source_motion": {
+        "vowels": {
+          "flux": 0.0647,
+          "high_band_step_db": 0.6129,
+          "peak_share": 0.4339
+        },
+        "fricatives": {
+          "flux": 0.1823,
+          "high_band_step_db": 0.7236,
+          "peak_share": 0.241
+        }
+      },
+      "play_gain": 0.8479203,
+      "consonants": {
+        "x": {
+          "level_db": -0.42,
+          "upper_db": -1.72,
+          "band_error_db": 2.778,
+          "peak_share": 0.312,
+          "source_peak_share": 0.189
+        },
+        "sh": {
+          "level_db": -0.47,
+          "upper_db": -1.46,
+          "band_error_db": 3.064,
+          "peak_share": 0.453,
+          "source_peak_share": 0.262
+        },
+        "j": {
+          "level_db": -1.31,
+          "upper_db": -2.73,
+          "band_error_db": 5.05,
+          "peak_share": 0.443,
+          "source_peak_share": 0.181
+        }
+      }
+    },
+    "zh-two-control-180": {
+      "consonants": {
+        "x": {
+          "level_db": -2.92,
+          "upper_db": -1.15,
+          "band_error_db": 5.088,
+          "peak_share": 0.418,
+          "source_peak_share": 0.189
+        },
+        "sh": {
+          "level_db": -1.29,
+          "upper_db": -6.71,
+          "band_error_db": 6.705,
+          "peak_share": 0.398,
+          "source_peak_share": 0.262
+        },
+        "j": {
+          "level_db": -3.04,
+          "upper_db": -3.95,
+          "band_error_db": 6.067,
+          "peak_share": 0.303,
+          "source_peak_share": 0.181
+        }
+      }
+    },
+    "zh-two-flow-180": {
+      "consonants": {
+        "x": {
+          "level_db": 0.75,
+          "upper_db": -4.17,
+          "band_error_db": 3.999,
+          "peak_share": 0.364,
+          "source_peak_share": 0.189
+        },
+        "sh": {
+          "level_db": -0.76,
+          "upper_db": -7.81,
+          "band_error_db": 5.799,
+          "peak_share": 0.529,
+          "source_peak_share": 0.262
+        },
+        "j": {
+          "level_db": -3.86,
+          "upper_db": -8.77,
+          "band_error_db": 7.274,
+          "peak_share": 0.43,
+          "source_peak_share": 0.181
+        }
+      }
+    },
+    "zh-two-clear-97": {
+      "irq_ppm": 52.23,
+      "nearby_ppm": 10.84,
+      "excess_ppm": 41.39,
+      "p95_step": 0.2536,
+      "rms_db": -16.1059,
+      "flutter": 2.395,
+      "leak": 0.827,
+      "gap_db": -33.77,
+      "gap_ac_db": -46.68,
+      "motion": {
+        "vowels": {
+          "flux": 0.1304,
+          "high_band_step_db": 2.8644,
+          "peak_share": 0.7316
+        },
+        "fricatives": {
+          "flux": 0.3301,
+          "high_band_step_db": 0.568,
+          "peak_share": 0.4183
+        }
+      },
+      "source_motion": {
+        "vowels": {
+          "flux": 0.0647,
+          "high_band_step_db": 0.6129,
+          "peak_share": 0.4339
+        },
+        "fricatives": {
+          "flux": 0.1823,
+          "high_band_step_db": 0.7236,
+          "peak_share": 0.241
+        }
+      },
+      "play_gain": 0.8091611,
+      "consonants": {
+        "x": {
+          "level_db": 0.24,
+          "upper_db": -3.36,
+          "band_error_db": 3.377,
+          "peak_share": 0.365,
+          "source_peak_share": 0.189
+        },
+        "sh": {
+          "level_db": -0.91,
+          "upper_db": -2.41,
+          "band_error_db": 3.747,
+          "peak_share": 0.542,
+          "source_peak_share": 0.262
+        },
+        "j": {
+          "level_db": -2.8,
+          "upper_db": -2.02,
+          "band_error_db": 6.926,
+          "peak_share": 0.5,
+          "source_peak_share": 0.181
+        }
+      }
+    },
+    "zh-two-control-97": {
+      "consonants": {
+        "x": {
+          "level_db": -4.0,
+          "upper_db": -1.87,
+          "band_error_db": 6.215,
+          "peak_share": 0.518,
+          "source_peak_share": 0.189
+        },
+        "sh": {
+          "level_db": -2.92,
+          "upper_db": -11.75,
+          "band_error_db": 7.94,
+          "peak_share": 0.582,
+          "source_peak_share": 0.262
+        },
+        "j": {
+          "level_db": -3.48,
+          "upper_db": -7.75,
+          "band_error_db": 7.197,
+          "peak_share": 0.669,
+          "source_peak_share": 0.181
+        }
+      }
+    },
+    "zh-two-flow-97": {
+      "consonants": {
+        "x": {
+          "level_db": -1.81,
+          "upper_db": -5.32,
+          "band_error_db": 3.784,
+          "peak_share": 0.344,
+          "source_peak_share": 0.189
+        },
+        "sh": {
+          "level_db": -2.1,
+          "upper_db": -8.44,
+          "band_error_db": 5.655,
+          "peak_share": 0.68,
+          "source_peak_share": 0.262
+        },
+        "j": {
+          "level_db": -5.75,
+          "upper_db": -6.56,
+          "band_error_db": 8.153,
+          "peak_share": 0.623,
+          "source_peak_share": 0.181
+        }
+      }
+    },
+    "zh-fit-clear-60": {
+      "irq_ppm": 33.29,
+      "nearby_ppm": 6.3,
+      "excess_ppm": 26.99,
+      "p95_step": 0.2646,
+      "rms_db": -15.5975,
+      "flutter": 2.173,
+      "leak": 0.678,
+      "gap_db": -31.21,
+      "gap_ac_db": -41.88,
+      "motion": {
+        "vowels": {
+          "flux": 0.1023,
+          "high_band_step_db": 3.1454,
+          "peak_share": 0.6564
+        },
+        "fricatives": {
+          "flux": 0.2009,
+          "high_band_step_db": 0.6003,
+          "peak_share": 0.3885
+        }
+      },
+      "source_motion": {
+        "vowels": {
+          "flux": 0.0647,
+          "high_band_step_db": 0.6129,
+          "peak_share": 0.4339
+        },
+        "fricatives": {
+          "flux": 0.1823,
+          "high_band_step_db": 0.7236,
+          "peak_share": 0.241
+        }
+      },
+      "play_gain": 0.7439436,
+      "consonants": {
+        "x": {
+          "level_db": -0.11,
+          "upper_db": 2.05,
+          "band_error_db": 2.735,
+          "peak_share": 0.416,
+          "source_peak_share": 0.189
+        },
+        "sh": {
+          "level_db": -0.73,
+          "upper_db": -3.68,
+          "band_error_db": 3.906,
+          "peak_share": 0.445,
+          "source_peak_share": 0.262
+        },
+        "j": {
+          "level_db": -0.55,
+          "upper_db": -1.66,
+          "band_error_db": 4.295,
+          "peak_share": 0.35,
+          "source_peak_share": 0.181
+        }
+      }
+    },
+    "zh-fit-refine-60": {
+      "consonants": {
+        "x": {
+          "level_db": -3.63,
+          "upper_db": -1.88,
+          "band_error_db": 5.775,
+          "peak_share": 0.58,
+          "source_peak_share": 0.189
+        },
+        "sh": {
+          "level_db": -3.19,
+          "upper_db": -9.69,
+          "band_error_db": 7.962,
+          "peak_share": 0.581,
+          "source_peak_share": 0.262
+        },
+        "j": {
+          "level_db": -6.15,
+          "upper_db": -5.9,
+          "band_error_db": 6.867,
+          "peak_share": 0.432,
+          "source_peak_share": 0.181
+        }
+      }
+    },
+    "zh-fit-flow-60": {
+      "consonants": {
+        "x": {
+          "level_db": -2.37,
+          "upper_db": -2.45,
+          "band_error_db": 3.588,
+          "peak_share": 0.357,
+          "source_peak_share": 0.189
+        },
+        "sh": {
+          "level_db": -2.55,
+          "upper_db": -8.68,
+          "band_error_db": 6.46,
+          "peak_share": 0.478,
+          "source_peak_share": 0.262
+        },
+        "j": {
+          "level_db": -4.39,
+          "upper_db": -8.0,
+          "band_error_db": 6.043,
+          "peak_share": 0.417,
+          "source_peak_share": 0.181
+        }
+      }
+    },
+    "zh-fit-clear-120": {
+      "irq_ppm": 37.59,
+      "nearby_ppm": 13.6,
+      "excess_ppm": 23.99,
+      "p95_step": 0.1858,
+      "rms_db": -16.1575,
+      "flutter": 2.22,
+      "leak": 0.963,
+      "gap_db": -33.58,
+      "gap_ac_db": -45.81,
+      "motion": {
+        "vowels": {
+          "flux": 0.1045,
+          "high_band_step_db": 3.8298,
+          "peak_share": 0.6534
+        },
+        "fricatives": {
+          "flux": 0.2115,
+          "high_band_step_db": 0.3578,
+          "peak_share": 0.3105
+        }
+      },
+      "source_motion": {
+        "vowels": {
+          "flux": 0.0647,
+          "high_band_step_db": 0.6129,
+          "peak_share": 0.4339
+        },
+        "fricatives": {
+          "flux": 0.1823,
+          "high_band_step_db": 0.7236,
+          "peak_share": 0.241
+        }
+      },
+      "play_gain": 0.7934873,
+      "consonants": {
+        "x": {
+          "level_db": -0.58,
+          "upper_db": 0.65,
+          "band_error_db": 2.589,
+          "peak_share": 0.288,
+          "source_peak_share": 0.189
+        },
+        "sh": {
+          "level_db": 0.24,
+          "upper_db": -1.28,
+          "band_error_db": 2.654,
+          "peak_share": 0.404,
+          "source_peak_share": 0.262
+        },
+        "j": {
+          "level_db": 0.01,
+          "upper_db": -0.99,
+          "band_error_db": 4.307,
+          "peak_share": 0.376,
+          "source_peak_share": 0.181
+        }
+      }
+    },
+    "zh-fit-refine-120": {
+      "consonants": {
+        "x": {
+          "level_db": -3.09,
+          "upper_db": -1.73,
+          "band_error_db": 5.743,
+          "peak_share": 0.429,
+          "source_peak_share": 0.189
+        },
+        "sh": {
+          "level_db": -2.12,
+          "upper_db": -9.32,
+          "band_error_db": 6.916,
+          "peak_share": 0.543,
+          "source_peak_share": 0.262
+        },
+        "j": {
+          "level_db": -3.32,
+          "upper_db": -5.97,
+          "band_error_db": 6.479,
+          "peak_share": 0.386,
+          "source_peak_share": 0.181
+        }
+      }
+    },
+    "zh-fit-flow-120": {
+      "consonants": {
+        "x": {
+          "level_db": -1.52,
+          "upper_db": -2.05,
+          "band_error_db": 3.254,
+          "peak_share": 0.346,
+          "source_peak_share": 0.189
+        },
+        "sh": {
+          "level_db": -0.63,
+          "upper_db": -8.71,
+          "band_error_db": 5.681,
+          "peak_share": 0.53,
+          "source_peak_share": 0.262
+        },
+        "j": {
+          "level_db": -3.32,
+          "upper_db": -7.29,
+          "band_error_db": 6.492,
+          "peak_share": 0.397,
+          "source_peak_share": 0.181
+        }
+      }
+    },
+    "zh-fit-clear-90": {
+      "irq_ppm": 30.57,
+      "nearby_ppm": 9.28,
+      "excess_ppm": 21.29,
+      "p95_step": 0.2067,
+      "rms_db": -16.5823,
+      "flutter": 2.162,
+      "leak": 0.924,
+      "gap_db": -32.59,
+      "gap_ac_db": -44.28,
+      "motion": {
+        "vowels": {
+          "flux": 0.1247,
+          "high_band_step_db": 2.7482,
+          "peak_share": 0.6667
+        },
+        "fricatives": {
+          "flux": 0.3745,
+          "high_band_step_db": 0.4686,
+          "peak_share": 0.427
+        }
+      },
+      "source_motion": {
+        "vowels": {
+          "flux": 0.0647,
+          "high_band_step_db": 0.6129,
+          "peak_share": 0.4339
+        },
+        "fricatives": {
+          "flux": 0.1823,
+          "high_band_step_db": 0.7236,
+          "peak_share": 0.241
+        }
+      },
+      "play_gain": 0.833259,
+      "consonants": {
+        "x": {
+          "level_db": -0.07,
+          "upper_db": 0.23,
+          "band_error_db": 2.176,
+          "peak_share": 0.393,
+          "source_peak_share": 0.189
+        },
+        "sh": {
+          "level_db": -0.25,
+          "upper_db": -4.17,
+          "band_error_db": 4.145,
+          "peak_share": 0.515,
+          "source_peak_share": 0.262
+        },
+        "j": {
+          "level_db": 0.1,
+          "upper_db": -1.8,
+          "band_error_db": 5.549,
+          "peak_share": 0.399,
+          "source_peak_share": 0.181
+        }
+      }
+    },
+    "zh-fit-control-90": {
+      "consonants": {
+        "x": {
+          "level_db": -3.97,
+          "upper_db": -2.52,
+          "band_error_db": 6.07,
+          "peak_share": 0.543,
+          "source_peak_share": 0.189
+        },
+        "sh": {
+          "level_db": -2.76,
+          "upper_db": -12.79,
+          "band_error_db": 7.731,
+          "peak_share": 0.552,
+          "source_peak_share": 0.262
+        },
+        "j": {
+          "level_db": -5.65,
+          "upper_db": -8.1,
+          "band_error_db": 7.563,
+          "peak_share": 0.584,
+          "source_peak_share": 0.181
+        }
+      }
+    },
+    "zh-fit-flow-90": {
+      "consonants": {
+        "x": {
+          "level_db": -2.82,
+          "upper_db": -4.26,
+          "band_error_db": 3.692,
+          "peak_share": 0.366,
+          "source_peak_share": 0.189
+        },
+        "sh": {
+          "level_db": -1.79,
+          "upper_db": -10.56,
+          "band_error_db": 6.084,
+          "peak_share": 0.552,
+          "source_peak_share": 0.262
+        },
+        "j": {
+          "level_db": -3.59,
+          "upper_db": -11.64,
+          "band_error_db": 7.671,
+          "peak_share": 0.507,
+          "source_peak_share": 0.181
+        }
+      }
+    },
+    "zh-fit-clear-180": {
+      "irq_ppm": 60.95,
+      "nearby_ppm": 22.19,
+      "excess_ppm": 38.76,
+      "p95_step": 0.152,
+      "rms_db": -17.1994,
+      "flutter": 1.946,
+      "leak": 1.102,
+      "gap_db": -28.29,
+      "gap_ac_db": -160.0,
+      "motion": {
+        "vowels": {
+          "flux": 0.1052,
+          "high_band_step_db": 2.5671,
+          "peak_share": 0.6177
+        },
+        "fricatives": {
+          "flux": 0.2841,
+          "high_band_step_db": 0.609,
+          "peak_share": 0.3524
+        }
+      },
+      "source_motion": {
+        "vowels": {
+          "flux": 0.0647,
+          "high_band_step_db": 0.6129,
+          "peak_share": 0.4339
+        },
+        "fricatives": {
+          "flux": 0.1823,
+          "high_band_step_db": 0.7236,
+          "peak_share": 0.241
+        }
+      },
+      "play_gain": 0.8946126,
+      "consonants": {
+        "x": {
+          "level_db": 0.08,
+          "upper_db": 0.75,
+          "band_error_db": 2.047,
+          "peak_share": 0.362,
+          "source_peak_share": 0.189
+        },
+        "sh": {
+          "level_db": 0.16,
+          "upper_db": 0.05,
+          "band_error_db": 2.355,
+          "peak_share": 0.379,
+          "source_peak_share": 0.262
+        },
+        "j": {
+          "level_db": -0.4,
+          "upper_db": -0.51,
+          "band_error_db": 4.22,
+          "peak_share": 0.365,
+          "source_peak_share": 0.181
+        }
+      }
+    },
+    "zh-fit-control-180": {
+      "consonants": {
+        "x": {
+          "level_db": -2.8,
+          "upper_db": -0.88,
+          "band_error_db": 4.203,
+          "peak_share": 0.318,
+          "source_peak_share": 0.189
+        },
+        "sh": {
+          "level_db": -0.56,
+          "upper_db": -7.44,
+          "band_error_db": 6.179,
+          "peak_share": 0.416,
+          "source_peak_share": 0.262
+        },
+        "j": {
+          "level_db": -0.53,
+          "upper_db": -6.13,
+          "band_error_db": 6.57,
+          "peak_share": 0.454,
+          "source_peak_share": 0.181
+        }
+      }
+    },
+    "zh-fit-flow-180": {
+      "consonants": {
+        "x": {
+          "level_db": -0.67,
+          "upper_db": -4.03,
+          "band_error_db": 3.259,
+          "peak_share": 0.325,
+          "source_peak_share": 0.189
+        },
+        "sh": {
+          "level_db": -0.56,
+          "upper_db": -7.84,
+          "band_error_db": 5.3,
+          "peak_share": 0.467,
+          "source_peak_share": 0.262
+        },
+        "j": {
+          "level_db": -4.43,
+          "upper_db": -7.64,
+          "band_error_db": 6.761,
+          "peak_share": 0.42,
+          "source_peak_share": 0.181
+        }
+      }
+    },
+    "zh-one-clear-60": {
+      "irq_ppm": 62.8,
+      "nearby_ppm": 1.39,
+      "excess_ppm": 61.42,
+      "p95_step": 0.4075,
+      "rms_db": -9.2976,
+      "flutter": 2.492,
+      "leak": 0.592,
+      "gap_db": -33.81,
+      "gap_ac_db": -40.1,
+      "motion": {
+        "vowels": {
+          "flux": 0.1115,
+          "high_band_step_db": 1.1211,
+          "peak_share": 0.913
+        },
+        "fricatives": {
+          "flux": 0.343,
+          "high_band_step_db": 0.0167,
+          "peak_share": 0.7201
+        }
+      },
+      "source_motion": {
+        "vowels": {
+          "flux": 0.0647,
+          "high_band_step_db": 0.6129,
+          "peak_share": 0.4339
+        },
+        "fricatives": {
+          "flux": 0.1823,
+          "high_band_step_db": 0.7236,
+          "peak_share": 0.241
+        }
+      },
+      "play_gain": 0.5638778,
+      "consonants": {
+        "x": {
+          "level_db": -2.26,
+          "upper_db": 2.48,
+          "band_error_db": 9.574,
+          "peak_share": 0.875,
+          "source_peak_share": 0.189
+        },
+        "sh": {
+          "level_db": -0.35,
+          "upper_db": -14.77,
+          "band_error_db": 9.499,
+          "peak_share": 0.928,
+          "source_peak_share": 0.262
+        },
+        "j": {
+          "level_db": -1.65,
+          "upper_db": -11.11,
+          "band_error_db": 7.324,
+          "peak_share": 0.824,
+          "source_peak_share": 0.181
+        }
+      }
+    },
+    "zh-one-refine-60": {
+      "consonants": {
+        "x": {
+          "level_db": -7.78,
+          "upper_db": -1.39,
+          "band_error_db": 9.983,
+          "peak_share": 0.897,
+          "source_peak_share": 0.189
+        },
+        "sh": {
+          "level_db": -2.5,
+          "upper_db": -18.28,
+          "band_error_db": 9.386,
+          "peak_share": 0.917,
+          "source_peak_share": 0.262
+        },
+        "j": {
+          "level_db": -6.52,
+          "upper_db": -8.98,
+          "band_error_db": 8.37,
+          "peak_share": 0.813,
+          "source_peak_share": 0.181
+        }
+      }
+    },
+    "zh-one-flow-60": {
+      "consonants": {
+        "x": {
+          "level_db": -6.05,
+          "upper_db": -2.91,
+          "band_error_db": 9.507,
+          "peak_share": 0.876,
+          "source_peak_share": 0.189
+        },
+        "sh": {
+          "level_db": -1.96,
+          "upper_db": -16.21,
+          "band_error_db": 9.58,
+          "peak_share": 0.93,
+          "source_peak_share": 0.262
+        },
+        "j": {
+          "level_db": -4.86,
+          "upper_db": -14.0,
+          "band_error_db": 8.227,
+          "peak_share": 0.846,
+          "source_peak_share": 0.181
+        }
+      }
+    },
+    "zh-one-clear-120": {
+      "irq_ppm": 67.55,
+      "nearby_ppm": 3.04,
+      "excess_ppm": 64.5,
+      "p95_step": 0.2758,
+      "rms_db": -12.386,
+      "flutter": 2.595,
+      "leak": 0.894,
+      "gap_db": -32.16,
+      "gap_ac_db": -49.22,
+      "motion": {
+        "vowels": {
+          "flux": 0.1187,
+          "high_band_step_db": 1.1245,
+          "peak_share": 0.8814
+        },
+        "fricatives": {
+          "flux": 0.4611,
+          "high_band_step_db": 0.0791,
+          "peak_share": 0.86
+        }
+      },
+      "source_motion": {
+        "vowels": {
+          "flux": 0.0647,
+          "high_band_step_db": 0.6129,
+          "peak_share": 0.4339
+        },
+        "fricatives": {
+          "flux": 0.1823,
+          "high_band_step_db": 0.7236,
+          "peak_share": 0.241
+        }
+      },
+      "play_gain": 0.8046463,
+      "consonants": {
+        "x": {
+          "level_db": -2.75,
+          "upper_db": 3.61,
+          "band_error_db": 9.558,
+          "peak_share": 0.912,
+          "source_peak_share": 0.189
+        },
+        "sh": {
+          "level_db": -0.35,
+          "upper_db": -16.28,
+          "band_error_db": 8.995,
+          "peak_share": 0.902,
+          "source_peak_share": 0.262
+        },
+        "j": {
+          "level_db": -2.56,
+          "upper_db": 0.53,
+          "band_error_db": 8.117,
+          "peak_share": 0.844,
+          "source_peak_share": 0.181
+        }
+      }
+    },
+    "zh-one-refine-120": {
+      "consonants": {
+        "x": {
+          "level_db": -3.85,
+          "upper_db": -5.17,
+          "band_error_db": 7.833,
+          "peak_share": 0.753,
+          "source_peak_share": 0.189
+        },
+        "sh": {
+          "level_db": -1.7,
+          "upper_db": -17.17,
+          "band_error_db": 8.733,
+          "peak_share": 0.841,
+          "source_peak_share": 0.262
+        },
+        "j": {
+          "level_db": -3.65,
+          "upper_db": -4.51,
+          "band_error_db": 8.688,
+          "peak_share": 0.766,
+          "source_peak_share": 0.181
+        }
+      }
+    },
+    "zh-one-flow-120": {
+      "consonants": {
+        "x": {
+          "level_db": -9.39,
+          "upper_db": -3.03,
+          "band_error_db": 9.825,
+          "peak_share": 0.905,
+          "source_peak_share": 0.189
+        },
+        "sh": {
+          "level_db": -1.71,
+          "upper_db": -17.38,
+          "band_error_db": 9.273,
+          "peak_share": 0.903,
+          "source_peak_share": 0.262
+        },
+        "j": {
+          "level_db": -8.77,
+          "upper_db": -6.11,
+          "band_error_db": 9.46,
+          "peak_share": 0.868,
+          "source_peak_share": 0.181
+        }
+      }
+    },
+    "zh-one-clear-90": {
+      "irq_ppm": 61.7,
+      "nearby_ppm": 2.65,
+      "excess_ppm": 59.05,
+      "p95_step": 0.3537,
+      "rms_db": -9.5008,
+      "flutter": 2.584,
+      "leak": 0.626,
+      "gap_db": -49.05,
+      "gap_ac_db": -49.07,
+      "motion": {
+        "vowels": {
+          "flux": 0.1107,
+          "high_band_step_db": 1.2043,
+          "peak_share": 0.9179
+        },
+        "fricatives": {
+          "flux": 0.3346,
+          "high_band_step_db": 0.0476,
+          "peak_share": 0.8771
+        }
+      },
+      "source_motion": {
+        "vowels": {
+          "flux": 0.0647,
+          "high_band_step_db": 0.6129,
+          "peak_share": 0.4339
+        },
+        "fricatives": {
+          "flux": 0.1823,
+          "high_band_step_db": 0.7236,
+          "peak_share": 0.241
+        }
+      },
+      "play_gain": 0.5772249,
+      "consonants": {
+        "x": {
+          "level_db": -2.06,
+          "upper_db": 4.3,
+          "band_error_db": 9.541,
+          "peak_share": 0.941,
+          "source_peak_share": 0.189
+        },
+        "sh": {
+          "level_db": -0.47,
+          "upper_db": -14.55,
+          "band_error_db": 8.165,
+          "peak_share": 0.907,
+          "source_peak_share": 0.262
+        },
+        "j": {
+          "level_db": -0.92,
+          "upper_db": 1.93,
+          "band_error_db": 7.606,
+          "peak_share": 0.936,
+          "source_peak_share": 0.181
+        }
+      }
+    },
+    "zh-one-control-90": {
+      "consonants": {
+        "x": {
+          "level_db": -6.03,
+          "upper_db": -4.58,
+          "band_error_db": 7.697,
+          "peak_share": 0.762,
+          "source_peak_share": 0.189
+        },
+        "sh": {
+          "level_db": -2.27,
+          "upper_db": -16.97,
+          "band_error_db": 8.893,
+          "peak_share": 0.781,
+          "source_peak_share": 0.262
+        },
+        "j": {
+          "level_db": -3.69,
+          "upper_db": -12.19,
+          "band_error_db": 8.991,
+          "peak_share": 0.786,
+          "source_peak_share": 0.181
+        }
+      }
+    },
+    "zh-one-flow-90": {
+      "consonants": {
+        "x": {
+          "level_db": -8.83,
+          "upper_db": -2.45,
+          "band_error_db": 10.062,
+          "peak_share": 0.938,
+          "source_peak_share": 0.189
+        },
+        "sh": {
+          "level_db": -2.17,
+          "upper_db": -15.72,
+          "band_error_db": 8.515,
+          "peak_share": 0.906,
+          "source_peak_share": 0.262
+        },
+        "j": {
+          "level_db": -7.5,
+          "upper_db": -5.48,
+          "band_error_db": 9.467,
+          "peak_share": 0.933,
+          "source_peak_share": 0.181
+        }
+      }
+    },
+    "zh-one-clear-180": {
+      "irq_ppm": 67.28,
+      "nearby_ppm": 4.97,
+      "excess_ppm": 62.31,
+      "p95_step": 0.1828,
+      "rms_db": -12.9054,
+      "flutter": 2.662,
+      "leak": 0.905,
+      "gap_db": -32.62,
+      "gap_ac_db": -160.0,
+      "motion": {
+        "vowels": {
+          "flux": 0.1265,
+          "high_band_step_db": 1.7971,
+          "peak_share": 0.874
+        },
+        "fricatives": {
+          "flux": 0.3193,
+          "high_band_step_db": 0.0073,
+          "peak_share": 0.808
+        }
+      },
+      "source_motion": {
+        "vowels": {
+          "flux": 0.0647,
+          "high_band_step_db": 0.6129,
+          "peak_share": 0.4339
+        },
+        "fricatives": {
+          "flux": 0.1823,
+          "high_band_step_db": 0.7236,
+          "peak_share": 0.241
+        }
+      },
+      "play_gain": 0.8542304,
+      "consonants": {
+        "x": {
+          "level_db": -2.01,
+          "upper_db": 3.99,
+          "band_error_db": 9.006,
+          "peak_share": 0.792,
+          "source_peak_share": 0.189
+        },
+        "sh": {
+          "level_db": -0.7,
+          "upper_db": -11.52,
+          "band_error_db": 8.233,
+          "peak_share": 0.929,
+          "source_peak_share": 0.262
+        },
+        "j": {
+          "level_db": -2.97,
+          "upper_db": -2.62,
+          "band_error_db": 7.459,
+          "peak_share": 0.797,
+          "source_peak_share": 0.181
+        }
+      }
+    },
+    "zh-one-control-180": {
+      "consonants": {
+        "x": {
+          "level_db": -3.18,
+          "upper_db": -3.43,
+          "band_error_db": 6.152,
+          "peak_share": 0.563,
+          "source_peak_share": 0.189
+        },
+        "sh": {
+          "level_db": -0.72,
+          "upper_db": -7.77,
+          "band_error_db": 7.397,
+          "peak_share": 0.533,
+          "source_peak_share": 0.262
+        },
+        "j": {
+          "level_db": -2.95,
+          "upper_db": -9.51,
+          "band_error_db": 7.797,
+          "peak_share": 0.422,
+          "source_peak_share": 0.181
+        }
+      }
+    },
+    "zh-one-flow-180": {
+      "consonants": {
+        "x": {
+          "level_db": -8.25,
+          "upper_db": -2.27,
+          "band_error_db": 9.422,
+          "peak_share": 0.773,
+          "source_peak_share": 0.189
+        },
+        "sh": {
+          "level_db": -1.25,
+          "upper_db": -11.76,
+          "band_error_db": 8.328,
+          "peak_share": 0.928,
+          "source_peak_share": 0.262
+        },
+        "j": {
+          "level_db": -9.59,
+          "upper_db": -8.5,
+          "band_error_db": 9.914,
+          "peak_share": 0.778,
+          "source_peak_share": 0.181
+        }
+      }
+    },
+    "en-fit-clear-60": {
+      "irq_ppm": 29.16,
+      "nearby_ppm": 2.72,
+      "excess_ppm": 26.44,
+      "p95_step": 0.2189,
+      "rms_db": -15.3708,
+      "flutter": 2.366,
+      "leak": 0.87,
+      "gap_db": -30.19,
+      "gap_ac_db": -35.84,
+      "motion": {
+        "vowels": {
+          "flux": 0.0963,
+          "high_band_step_db": 4.7859,
+          "peak_share": 0.5563
+        },
+        "fricatives": {
+          "flux": 0.4265,
+          "high_band_step_db": 0.0481,
+          "peak_share": 0.3918
+        }
+      },
+      "source_motion": {
+        "vowels": {
+          "flux": 0.049,
+          "high_band_step_db": 1.1833,
+          "peak_share": 0.383
+        },
+        "fricatives": {
+          "flux": 0.2274,
+          "high_band_step_db": 0.265,
+          "peak_share": 0.1426
+        }
+      },
+      "play_gain": 0.7975997,
+      "consonants": {
+        "h": {
+          "level_db": -0.18,
+          "upper_db": 2.77,
+          "band_error_db": 6.538,
+          "peak_share": 0.376,
+          "source_peak_share": 0.136
+        }
+      }
+    },
+    "en-fit-refine-60": {
+      "consonants": {
+        "h": {
+          "level_db": -6.49,
+          "upper_db": -3.03,
+          "band_error_db": 9.573,
+          "peak_share": 0.377,
+          "source_peak_share": 0.136
+        }
+      }
+    },
+    "en-fit-flow-60": {
+      "consonants": {
+        "h": {
+          "level_db": -6.81,
+          "upper_db": -4.0,
+          "band_error_db": 9.076,
+          "peak_share": 0.454,
+          "source_peak_share": 0.136
+        }
+      }
+    },
+    "en-fit-clear-120": {
+      "irq_ppm": 20.12,
+      "nearby_ppm": 5.22,
+      "excess_ppm": 14.9,
+      "p95_step": 0.1302,
+      "rms_db": -16.5233,
+      "flutter": 2.567,
+      "leak": 1.122,
+      "gap_db": -34.39,
+      "gap_ac_db": -44.43,
+      "motion": {
+        "vowels": {
+          "flux": 0.0849,
+          "high_band_step_db": 2.5984,
+          "peak_share": 0.5489
+        },
+        "fricatives": {
+          "flux": 0.5207,
+          "high_band_step_db": 0.0129,
+          "peak_share": 0.3661
+        }
+      },
+      "source_motion": {
+        "vowels": {
+          "flux": 0.049,
+          "high_band_step_db": 1.1833,
+          "peak_share": 0.383
+        },
+        "fricatives": {
+          "flux": 0.2274,
+          "high_band_step_db": 0.265,
+          "peak_share": 0.1426
+        }
+      },
+      "play_gain": 0.9107727,
+      "consonants": {
+        "h": {
+          "level_db": -1.12,
+          "upper_db": 0.93,
+          "band_error_db": 6.465,
+          "peak_share": 0.472,
+          "source_peak_share": 0.136
+        }
+      }
+    },
+    "en-fit-refine-120": {
+      "consonants": {
+        "h": {
+          "level_db": -7.38,
+          "upper_db": -4.96,
+          "band_error_db": 9.857,
+          "peak_share": 0.361,
+          "source_peak_share": 0.136
+        }
+      }
+    },
+    "en-fit-flow-120": {
+      "consonants": {
+        "h": {
+          "level_db": -5.82,
+          "upper_db": -5.46,
+          "band_error_db": 8.184,
+          "peak_share": 0.474,
+          "source_peak_share": 0.136
+        }
+      }
+    }
+  },
+  "items": {
+    "zh-two-clear-60": {
+      "hz": 60,
+      "lanes": 2,
+      "frames": 107,
+      "samples": 78645,
+      "writes": 374,
+      "max_writes": 6,
+      "waits": {
+        "735": 107
+      },
+      "patches": [
+        1,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9
+      ],
+      "held_switches": 66,
+      "key_ons": 6,
+      "timing_ok": true,
+      "roundtrip_ok": true,
+      "raw_peak": 0.19256591796875,
+      "gain": 4.673724247226625,
+      "prefix": 2940,
+      "trials": 14303,
+      "search_replay_ok": true,
+      "noise_ticks": 17,
+      "consonant_ticks": 19,
+      "runs": [
+        [
+          17,
+          25
+        ],
+        [
+          42,
+          49
+        ],
+        [
+          68,
+          72
+        ]
+      ],
+      "level_edits": 23,
+      "level_candidates": 3892,
+      "rom_trials": 24,
+      "timbre_edits": 6,
+      "unchanged_elsewhere": true,
+      "method": "clear",
+      "kind": "wave",
+      "language": "zh",
+      "variant": "two",
+      "parent": "zh-two-flow-60",
+      "correlation": 0.6391,
+      "snr_db": 2.28,
+      "spectrum": 0.7261,
+      "envelope": 0.987,
+      "segments": {
+        "vowels": {
+          "intervals_ms": [
+            [
+              "ni",
+              110,
+              260
+            ],
+            [
+              "hao",
+              460,
+              650
+            ],
+            [
+              "shi",
+              850,
+              1040
+            ],
+            [
+              "jie",
+              1250,
+              1470
+            ]
+          ],
+          "frames": 71,
+          "spectrum": 0.7823,
+          "level_error_db": -0.01,
+          "source_high_pct": 3.47,
+          "output_high_pct": 0.1,
+          "source_top3_pct": 45.03,
+          "output_top3_pct": 82.08
+        },
+        "fricatives": {
+          "intervals_ms": [
+            [
+              "hao /x/",
+              310,
+              410
+            ],
+            [
+              "shi /sh/",
+              710,
+              800
+            ]
+          ],
+          "frames": 17,
+          "spectrum": 0.5227,
+          "level_error_db": -1.29,
+          "source_high_pct": 27.32,
+          "output_high_pct": 16.58,
+          "source_top3_pct": 27.07,
+          "output_top3_pct": 59.27
+        }
+      },
+      "diagnostics": {
+        "irq_ppm": 40.7,
+        "nearby_ppm": 7.81,
+        "excess_ppm": 32.89,
+        "p95_step": 0.3067,
+        "rms_db": -14.0989,
+        "flutter": 2.492,
+        "leak": 0.613,
+        "gap_db": -34.8,
+        "gap_ac_db": -39.99,
+        "motion": {
+          "vowels": {
+            "flux": 0.0924,
+            "high_band_step_db": 2.727,
+            "peak_share": 0.7316
+          },
+          "fricatives": {
+            "flux": 0.215,
+            "high_band_step_db": 0.3857,
+            "peak_share": 0.4578
+          }
+        },
+        "source_motion": {
+          "vowels": {
+            "flux": 0.0647,
+            "high_band_step_db": 0.6129,
+            "peak_share": 0.4339
+          },
+          "fricatives": {
+            "flux": 0.1823,
+            "high_band_step_db": 0.7236,
+            "peak_share": 0.241
+          }
+        }
+      },
+      "consonants": {
+        "x": {
+          "level_db": -0.15,
+          "upper_db": -3.43,
+          "band_error_db": 3.51,
+          "peak_share": 0.559,
+          "source_peak_share": 0.189
+        },
+        "sh": {
+          "level_db": -1.45,
+          "upper_db": -2.69,
+          "band_error_db": 3.796,
+          "peak_share": 0.57,
+          "source_peak_share": 0.262
+        },
+        "j": {
+          "level_db": -0.89,
+          "upper_db": -1.01,
+          "band_error_db": 4.339,
+          "peak_share": 0.505,
+          "source_peak_share": 0.181
+        }
+      }
+    },
+    "zh-two-clear-120": {
+      "hz": 120,
+      "lanes": 2,
+      "frames": 212,
+      "samples": 77910,
+      "writes": 718,
+      "max_writes": 6,
+      "waits": {
+        "367": 106,
+        "368": 106
+      },
+      "patches": [
+        1,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9
+      ],
+      "held_switches": 139,
+      "key_ons": 6,
+      "timing_ok": true,
+      "roundtrip_ok": true,
+      "raw_peak": 0.211639404296875,
+      "gain": 4.252516222062004,
+      "prefix": 2572,
+      "trials": 28505,
+      "search_replay_ok": true,
+      "noise_ticks": 35,
+      "consonant_ticks": 39,
+      "runs": [
+        [
+          35,
+          51
+        ],
+        [
+          83,
+          98
+        ],
+        [
+          136,
+          144
+        ]
+      ],
+      "level_edits": 51,
+      "level_candidates": 8618,
+      "rom_trials": 24,
+      "timbre_edits": 16,
+      "unchanged_elsewhere": true,
+      "method": "clear",
+      "kind": "wave",
+      "language": "zh",
+      "variant": "two",
+      "parent": "zh-two-flow-120",
+      "correlation": 0.6285,
+      "snr_db": 2.18,
+      "spectrum": 0.7567,
+      "envelope": 0.9883,
+      "segments": {
+        "vowels": {
+          "intervals_ms": [
+            [
+              "ni",
+              110,
+              260
+            ],
+            [
+              "hao",
+              460,
+              650
+            ],
+            [
+              "shi",
+              850,
+              1040
+            ],
+            [
+              "jie",
+              1250,
+              1470
+            ]
+          ],
+          "frames": 71,
+          "spectrum": 0.7906,
+          "level_error_db": -0.02,
+          "source_high_pct": 3.47,
+          "output_high_pct": 0.1,
+          "source_top3_pct": 45.03,
+          "output_top3_pct": 79.08
+        },
+        "fricatives": {
+          "intervals_ms": [
+            [
+              "hao /x/",
+              310,
+              410
+            ],
+            [
+              "shi /sh/",
+              710,
+              800
+            ]
+          ],
+          "frames": 17,
+          "spectrum": 0.5765,
+          "level_error_db": -0.34,
+          "source_high_pct": 27.32,
+          "output_high_pct": 22.45,
+          "source_top3_pct": 27.07,
+          "output_top3_pct": 46.09
+        }
+      },
+      "diagnostics": {
+        "irq_ppm": 66.29,
+        "nearby_ppm": 16.36,
+        "excess_ppm": 49.93,
+        "p95_step": 0.2316,
+        "rms_db": -15.1594,
+        "flutter": 2.558,
+        "leak": 0.879,
+        "gap_db": -30.47,
+        "gap_ac_db": -46.0,
+        "motion": {
+          "vowels": {
+            "flux": 0.1207,
+            "high_band_step_db": 2.4306,
+            "peak_share": 0.7317
+          },
+          "fricatives": {
+            "flux": 0.2346,
+            "high_band_step_db": 0.4853,
+            "peak_share": 0.3707
+          }
+        },
+        "source_motion": {
+          "vowels": {
+            "flux": 0.0647,
+            "high_band_step_db": 0.6129,
+            "peak_share": 0.4339
+          },
+          "fricatives": {
+            "flux": 0.1823,
+            "high_band_step_db": 0.7236,
+            "peak_share": 0.241
+          }
+        }
+      },
+      "consonants": {
+        "x": {
+          "level_db": -0.46,
+          "upper_db": -3.14,
+          "band_error_db": 3.562,
+          "peak_share": 0.354,
+          "source_peak_share": 0.189
+        },
+        "sh": {
+          "level_db": -0.08,
+          "upper_db": -1.67,
+          "band_error_db": 3.448,
+          "peak_share": 0.469,
+          "source_peak_share": 0.262
+        },
+        "j": {
+          "level_db": 0.71,
+          "upper_db": 2.89,
+          "band_error_db": 5.291,
+          "peak_share": 0.485,
+          "source_peak_share": 0.181
+        }
+      }
+    },
+    "zh-two-clear-90": {
+      "hz": 90,
+      "lanes": 2,
+      "frames": 160,
+      "samples": 78400,
+      "writes": 511,
+      "max_writes": 6,
+      "waits": {
+        "490": 160
+      },
+      "patches": [
+        1,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9
+      ],
+      "held_switches": 89,
+      "key_ons": 6,
+      "timing_ok": true,
+      "roundtrip_ok": true,
+      "raw_peak": 0.212371826171875,
+      "gain": 4.237850265842794,
+      "prefix": 2940,
+      "trials": 21462,
+      "search_replay_ok": true,
+      "noise_ticks": 25,
+      "consonant_ticks": 30,
+      "runs": [
+        [
+          26,
+          38
+        ],
+        [
+          62,
+          74
+        ],
+        [
+          102,
+          108
+        ]
+      ],
+      "level_edits": 42,
+      "level_candidates": 6498,
+      "rom_trials": 24,
+      "timbre_edits": 10,
+      "unchanged_elsewhere": true,
+      "method": "clear",
+      "kind": "wave",
+      "language": "zh",
+      "variant": "two",
+      "parent": "zh-two-flow-90",
+      "correlation": 0.6067,
+      "snr_db": 1.99,
+      "spectrum": 0.7387,
+      "envelope": 0.9843,
+      "segments": {
+        "vowels": {
+          "intervals_ms": [
+            [
+              "ni",
+              110,
+              260
+            ],
+            [
+              "hao",
+              460,
+              650
+            ],
+            [
+              "shi",
+              850,
+              1040
+            ],
+            [
+              "jie",
+              1250,
+              1470
+            ]
+          ],
+          "frames": 71,
+          "spectrum": 0.7776,
+          "level_error_db": 0.01,
+          "source_high_pct": 3.47,
+          "output_high_pct": 0.09,
+          "source_top3_pct": 45.03,
+          "output_top3_pct": 80.07
+        },
+        "fricatives": {
+          "intervals_ms": [
+            [
+              "hao /x/",
+              310,
+              410
+            ],
+            [
+              "shi /sh/",
+              710,
+              800
+            ]
+          ],
+          "frames": 17,
+          "spectrum": 0.545,
+          "level_error_db": -0.87,
+          "source_high_pct": 27.32,
+          "output_high_pct": 19.13,
+          "source_top3_pct": 27.07,
+          "output_top3_pct": 54.95
+        }
+      },
+      "diagnostics": {
+        "irq_ppm": 54.91,
+        "nearby_ppm": 10.46,
+        "excess_ppm": 44.45,
+        "p95_step": 0.25,
+        "rms_db": -15.3497,
+        "flutter": 2.533,
+        "leak": 0.738,
+        "gap_db": -34.49,
+        "gap_ac_db": -48.23,
+        "motion": {
+          "vowels": {
+            "flux": 0.1205,
+            "high_band_step_db": 2.1753,
+            "peak_share": 0.7495
+          },
+          "fricatives": {
+            "flux": 0.3363,
+            "high_band_step_db": 0.3628,
+            "peak_share": 0.4393
+          }
+        },
+        "source_motion": {
+          "vowels": {
+            "flux": 0.0647,
+            "high_band_step_db": 0.6129,
+            "peak_share": 0.4339
+          },
+          "fricatives": {
+            "flux": 0.1823,
+            "high_band_step_db": 0.7236,
+            "peak_share": 0.241
+          }
+        }
+      },
+      "consonants": {
+        "x": {
+          "level_db": -0.52,
+          "upper_db": -1.22,
+          "band_error_db": 4.089,
+          "peak_share": 0.363,
+          "source_peak_share": 0.189
+        },
+        "sh": {
+          "level_db": -0.86,
+          "upper_db": -2.94,
+          "band_error_db": 3.298,
+          "peak_share": 0.532,
+          "source_peak_share": 0.262
+        },
+        "j": {
+          "level_db": -1.35,
+          "upper_db": -1.9,
+          "band_error_db": 6.198,
+          "peak_share": 0.524,
+          "source_peak_share": 0.181
+        }
+      }
+    },
+    "zh-two-clear-180": {
+      "hz": 180,
+      "lanes": 2,
+      "frames": 317,
+      "samples": 77665,
+      "writes": 1062,
+      "max_writes": 6,
+      "waits": {
+        "245": 317
+      },
+      "patches": [
+        1,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9
+      ],
+      "held_switches": 212,
+      "key_ons": 6,
+      "timing_ok": true,
+      "roundtrip_ok": true,
+      "raw_peak": 0.223602294921875,
+      "gain": 4.025003412037669,
+      "prefix": 2450,
+      "trials": 42744,
+      "search_replay_ok": true,
+      "noise_ticks": 52,
+      "consonant_ticks": 60,
+      "runs": [
+        [
+          13,
+          15
+        ],
+        [
+          52,
+          76
+        ],
+        [
+          125,
+          147
+        ],
+        [
+          204,
+          216
+        ]
+      ],
+      "level_edits": 77,
+      "level_candidates": 12787,
+      "rom_trials": 24,
+      "timbre_edits": 25,
+      "unchanged_elsewhere": true,
+      "method": "clear",
+      "kind": "wave",
+      "language": "zh",
+      "variant": "two",
+      "parent": "zh-two-flow-180",
+      "correlation": 0.6834,
+      "snr_db": 2.73,
+      "spectrum": 0.8071,
+      "envelope": 0.9866,
+      "segments": {
+        "vowels": {
+          "intervals_ms": [
+            [
+              "ni",
+              110,
+              260
+            ],
+            [
+              "hao",
+              460,
+              650
+            ],
+            [
+              "shi",
+              850,
+              1040
+            ],
+            [
+              "jie",
+              1250,
+              1470
+            ]
+          ],
+          "frames": 71,
+          "spectrum": 0.8221,
+          "level_error_db": 0.05,
+          "source_high_pct": 3.47,
+          "output_high_pct": 0.11,
+          "source_top3_pct": 45.03,
+          "output_top3_pct": 74.75
+        },
+        "fricatives": {
+          "intervals_ms": [
+            [
+              "hao /x/",
+              310,
+              410
+            ],
+            [
+              "shi /sh/",
+              710,
+              800
+            ]
+          ],
+          "frames": 17,
+          "spectrum": 0.5669,
+          "level_error_db": -0.52,
+          "source_high_pct": 27.32,
+          "output_high_pct": 18.55,
+          "source_top3_pct": 27.07,
+          "output_top3_pct": 48.29
+        }
+      },
+      "diagnostics": {
+        "irq_ppm": 77.01,
+        "nearby_ppm": 20.7,
+        "excess_ppm": 56.31,
+        "p95_step": 0.181,
+        "rms_db": -16.5123,
+        "flutter": 2.423,
+        "leak": 1.094,
+        "gap_db": -27.35,
+        "gap_ac_db": -160.0,
+        "motion": {
+          "vowels": {
+            "flux": 0.136,
+            "high_band_step_db": 2.4947,
+            "peak_share": 0.6948
+          },
+          "fricatives": {
+            "flux": 0.2641,
+            "high_band_step_db": 0.2997,
+            "peak_share": 0.3803
+          }
+        },
+        "source_motion": {
+          "vowels": {
+            "flux": 0.0647,
+            "high_band_step_db": 0.6129,
+            "peak_share": 0.4339
+          },
+          "fricatives": {
+            "flux": 0.1823,
+            "high_band_step_db": 0.7236,
+            "peak_share": 0.241
+          }
+        }
+      },
+      "consonants": {
+        "x": {
+          "level_db": -0.42,
+          "upper_db": -1.72,
+          "band_error_db": 2.778,
+          "peak_share": 0.312,
+          "source_peak_share": 0.189
+        },
+        "sh": {
+          "level_db": -0.47,
+          "upper_db": -1.46,
+          "band_error_db": 3.064,
+          "peak_share": 0.453,
+          "source_peak_share": 0.262
+        },
+        "j": {
+          "level_db": -1.31,
+          "upper_db": -2.73,
+          "band_error_db": 5.05,
+          "peak_share": 0.443,
+          "source_peak_share": 0.181
+        }
+      }
+    },
+    "zh-two-clear-97": {
+      "hz": 97,
+      "lanes": 2,
+      "frames": 171,
+      "samples": 77743,
+      "writes": 587,
+      "max_writes": 6,
+      "waits": {
+        "454": 62,
+        "455": 109
+      },
+      "patches": [
+        1,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9
+      ],
+      "held_switches": 115,
+      "key_ons": 6,
+      "timing_ok": true,
+      "roundtrip_ok": true,
+      "raw_peak": 0.23345947265625,
+      "gain": 3.855058823529412,
+      "prefix": 2727,
+      "trials": 23190,
+      "search_replay_ok": true,
+      "noise_ticks": 27,
+      "consonant_ticks": 32,
+      "runs": [
+        [
+          28,
+          41
+        ],
+        [
+          67,
+          79
+        ],
+        [
+          110,
+          117
+        ]
+      ],
+      "level_edits": 42,
+      "level_candidates": 6825,
+      "rom_trials": 24,
+      "timbre_edits": 4,
+      "unchanged_elsewhere": true,
+      "method": "clear",
+      "kind": "wave",
+      "language": "zh",
+      "variant": "two",
+      "parent": "zh-two-flow-97",
+      "correlation": 0.6242,
+      "snr_db": 2.14,
+      "spectrum": 0.7471,
+      "envelope": 0.9847,
+      "segments": {
+        "vowels": {
+          "intervals_ms": [
+            [
+              "ni",
+              110,
+              260
+            ],
+            [
+              "hao",
+              460,
+              650
+            ],
+            [
+              "shi",
+              850,
+              1040
+            ],
+            [
+              "jie",
+              1250,
+              1470
+            ]
+          ],
+          "frames": 71,
+          "spectrum": 0.7874,
+          "level_error_db": -0.02,
+          "source_high_pct": 3.47,
+          "output_high_pct": 0.08,
+          "source_top3_pct": 45.03,
+          "output_top3_pct": 80.66
+        },
+        "fricatives": {
+          "intervals_ms": [
+            [
+              "hao /x/",
+              310,
+              410
+            ],
+            [
+              "shi /sh/",
+              710,
+              800
+            ]
+          ],
+          "frames": 17,
+          "spectrum": 0.591,
+          "level_error_db": -0.65,
+          "source_high_pct": 27.32,
+          "output_high_pct": 14.96,
+          "source_top3_pct": 27.07,
+          "output_top3_pct": 55.84
+        }
+      },
+      "diagnostics": {
+        "irq_ppm": 52.23,
+        "nearby_ppm": 10.84,
+        "excess_ppm": 41.39,
+        "p95_step": 0.2536,
+        "rms_db": -16.1059,
+        "flutter": 2.395,
+        "leak": 0.827,
+        "gap_db": -33.77,
+        "gap_ac_db": -46.68,
+        "motion": {
+          "vowels": {
+            "flux": 0.1304,
+            "high_band_step_db": 2.8644,
+            "peak_share": 0.7316
+          },
+          "fricatives": {
+            "flux": 0.3301,
+            "high_band_step_db": 0.568,
+            "peak_share": 0.4183
+          }
+        },
+        "source_motion": {
+          "vowels": {
+            "flux": 0.0647,
+            "high_band_step_db": 0.6129,
+            "peak_share": 0.4339
+          },
+          "fricatives": {
+            "flux": 0.1823,
+            "high_band_step_db": 0.7236,
+            "peak_share": 0.241
+          }
+        }
+      },
+      "consonants": {
+        "x": {
+          "level_db": 0.24,
+          "upper_db": -3.36,
+          "band_error_db": 3.377,
+          "peak_share": 0.365,
+          "source_peak_share": 0.189
+        },
+        "sh": {
+          "level_db": -0.91,
+          "upper_db": -2.41,
+          "band_error_db": 3.747,
+          "peak_share": 0.542,
+          "source_peak_share": 0.262
+        },
+        "j": {
+          "level_db": -2.8,
+          "upper_db": -2.02,
+          "band_error_db": 6.926,
+          "peak_share": 0.5,
+          "source_peak_share": 0.181
+        }
+      }
+    },
+    "zh-fit-clear-60": {
+      "hz": 60,
+      "lanes": 3,
+      "frames": 107,
+      "samples": 78645,
+      "writes": 577,
+      "max_writes": 9,
+      "waits": {
+        "735": 107
+      },
+      "patches": [
+        1,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9
+      ],
+      "held_switches": 103,
+      "key_ons": 7,
+      "timing_ok": true,
+      "roundtrip_ok": true,
+      "raw_peak": 0.259002685546875,
+      "gain": 3.4748674443266174,
+      "prefix": 2940,
+      "trials": 15910,
+      "search_replay_ok": true,
+      "noise_ticks": 17,
+      "consonant_ticks": 19,
+      "runs": [
+        [
+          17,
+          25
+        ],
+        [
+          42,
+          49
+        ],
+        [
+          68,
+          72
+        ]
+      ],
+      "level_edits": 33,
+      "level_candidates": 4563,
+      "rom_trials": 24,
+      "timbre_edits": 6,
+      "unchanged_elsewhere": true,
+      "method": "clear",
+      "kind": "wave",
+      "language": "zh",
+      "variant": "fit",
+      "parent": "zh-fit-flow-60",
+      "correlation": 0.7182,
+      "snr_db": 3.15,
+      "spectrum": 0.7974,
+      "envelope": 0.9929,
+      "segments": {
+        "vowels": {
+          "intervals_ms": [
+            [
+              "ni",
+              110,
+              260
+            ],
+            [
+              "hao",
+              460,
+              650
+            ],
+            [
+              "shi",
+              850,
+              1040
+            ],
+            [
+              "jie",
+              1250,
+              1470
+            ]
+          ],
+          "frames": 71,
+          "spectrum": 0.8334,
+          "level_error_db": 0.03,
+          "source_high_pct": 3.47,
+          "output_high_pct": 0.12,
+          "source_top3_pct": 45.03,
+          "output_top3_pct": 75.44
+        },
+        "fricatives": {
+          "intervals_ms": [
+            [
+              "hao /x/",
+              310,
+              410
+            ],
+            [
+              "shi /sh/",
+              710,
+              800
+            ]
+          ],
+          "frames": 17,
+          "spectrum": 0.5714,
+          "level_error_db": -0.64,
+          "source_high_pct": 27.32,
+          "output_high_pct": 20.56,
+          "source_top3_pct": 27.07,
+          "output_top3_pct": 55.24
+        }
+      },
+      "diagnostics": {
+        "irq_ppm": 33.29,
+        "nearby_ppm": 6.3,
+        "excess_ppm": 26.99,
+        "p95_step": 0.2646,
+        "rms_db": -15.5975,
+        "flutter": 2.173,
+        "leak": 0.678,
+        "gap_db": -31.21,
+        "gap_ac_db": -41.88,
+        "motion": {
+          "vowels": {
+            "flux": 0.1023,
+            "high_band_step_db": 3.1454,
+            "peak_share": 0.6564
+          },
+          "fricatives": {
+            "flux": 0.2009,
+            "high_band_step_db": 0.6003,
+            "peak_share": 0.3885
+          }
+        },
+        "source_motion": {
+          "vowels": {
+            "flux": 0.0647,
+            "high_band_step_db": 0.6129,
+            "peak_share": 0.4339
+          },
+          "fricatives": {
+            "flux": 0.1823,
+            "high_band_step_db": 0.7236,
+            "peak_share": 0.241
+          }
+        }
+      },
+      "consonants": {
+        "x": {
+          "level_db": -0.11,
+          "upper_db": 2.05,
+          "band_error_db": 2.735,
+          "peak_share": 0.416,
+          "source_peak_share": 0.189
+        },
+        "sh": {
+          "level_db": -0.73,
+          "upper_db": -3.68,
+          "band_error_db": 3.906,
+          "peak_share": 0.445,
+          "source_peak_share": 0.262
+        },
+        "j": {
+          "level_db": -0.55,
+          "upper_db": -1.66,
+          "band_error_db": 4.295,
+          "peak_share": 0.35,
+          "source_peak_share": 0.181
+        }
+      }
+    },
+    "zh-fit-clear-120": {
+      "hz": 120,
+      "lanes": 3,
+      "frames": 212,
+      "samples": 77910,
+      "writes": 1106,
+      "max_writes": 9,
+      "waits": {
+        "367": 106,
+        "368": 106
+      },
+      "patches": [
+        1,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9
+      ],
+      "held_switches": 228,
+      "key_ons": 7,
+      "timing_ok": true,
+      "roundtrip_ok": true,
+      "raw_peak": 0.273834228515625,
+      "gain": 3.2866599799398197,
+      "prefix": 2572,
+      "trials": 31929,
+      "search_replay_ok": true,
+      "noise_ticks": 35,
+      "consonant_ticks": 39,
+      "runs": [
+        [
+          35,
+          51
+        ],
+        [
+          83,
+          98
+        ],
+        [
+          136,
+          144
+        ]
+      ],
+      "level_edits": 84,
+      "level_candidates": 9406,
+      "rom_trials": 24,
+      "timbre_edits": 16,
+      "unchanged_elsewhere": true,
+      "method": "clear",
+      "kind": "wave",
+      "language": "zh",
+      "variant": "fit",
+      "parent": "zh-fit-flow-120",
+      "correlation": 0.7342,
+      "snr_db": 3.36,
+      "spectrum": 0.8373,
+      "envelope": 0.9904,
+      "segments": {
+        "vowels": {
+          "intervals_ms": [
+            [
+              "ni",
+              110,
+              260
+            ],
+            [
+              "hao",
+              460,
+              650
+            ],
+            [
+              "shi",
+              850,
+              1040
+            ],
+            [
+              "jie",
+              1250,
+              1470
+            ]
+          ],
+          "frames": 71,
+          "spectrum": 0.8503,
+          "level_error_db": 0.03,
+          "source_high_pct": 3.47,
+          "output_high_pct": 0.12,
+          "source_top3_pct": 45.03,
+          "output_top3_pct": 72.49
+        },
+        "fricatives": {
+          "intervals_ms": [
+            [
+              "hao /x/",
+              310,
+              410
+            ],
+            [
+              "shi /sh/",
+              710,
+              800
+            ]
+          ],
+          "frames": 17,
+          "spectrum": 0.6186,
+          "level_error_db": -0.1,
+          "source_high_pct": 27.32,
+          "output_high_pct": 29.57,
+          "source_top3_pct": 27.07,
+          "output_top3_pct": 45.34
+        }
+      },
+      "diagnostics": {
+        "irq_ppm": 37.59,
+        "nearby_ppm": 13.6,
+        "excess_ppm": 23.99,
+        "p95_step": 0.1858,
+        "rms_db": -16.1575,
+        "flutter": 2.22,
+        "leak": 0.963,
+        "gap_db": -33.58,
+        "gap_ac_db": -45.81,
+        "motion": {
+          "vowels": {
+            "flux": 0.1045,
+            "high_band_step_db": 3.8298,
+            "peak_share": 0.6534
+          },
+          "fricatives": {
+            "flux": 0.2115,
+            "high_band_step_db": 0.3578,
+            "peak_share": 0.3105
+          }
+        },
+        "source_motion": {
+          "vowels": {
+            "flux": 0.0647,
+            "high_band_step_db": 0.6129,
+            "peak_share": 0.4339
+          },
+          "fricatives": {
+            "flux": 0.1823,
+            "high_band_step_db": 0.7236,
+            "peak_share": 0.241
+          }
+        }
+      },
+      "consonants": {
+        "x": {
+          "level_db": -0.58,
+          "upper_db": 0.65,
+          "band_error_db": 2.589,
+          "peak_share": 0.288,
+          "source_peak_share": 0.189
+        },
+        "sh": {
+          "level_db": 0.24,
+          "upper_db": -1.28,
+          "band_error_db": 2.654,
+          "peak_share": 0.404,
+          "source_peak_share": 0.262
+        },
+        "j": {
+          "level_db": 0.01,
+          "upper_db": -0.99,
+          "band_error_db": 4.307,
+          "peak_share": 0.376,
+          "source_peak_share": 0.181
+        }
+      }
+    },
+    "zh-fit-clear-90": {
+      "hz": 90,
+      "lanes": 3,
+      "frames": 160,
+      "samples": 78400,
+      "writes": 849,
+      "max_writes": 9,
+      "waits": {
+        "490": 160
+      },
+      "patches": [
+        1,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9
+      ],
+      "held_switches": 180,
+      "key_ons": 7,
+      "timing_ok": true,
+      "roundtrip_ok": true,
+      "raw_peak": 0.288055419921875,
+      "gain": 3.124398771056256,
+      "prefix": 2940,
+      "trials": 23986,
+      "search_replay_ok": true,
+      "noise_ticks": 25,
+      "consonant_ticks": 30,
+      "runs": [
+        [
+          26,
+          38
+        ],
+        [
+          62,
+          74
+        ],
+        [
+          102,
+          108
+        ]
+      ],
+      "level_edits": 61,
+      "level_candidates": 7289,
+      "rom_trials": 24,
+      "timbre_edits": 10,
+      "unchanged_elsewhere": true,
+      "method": "clear",
+      "kind": "wave",
+      "language": "zh",
+      "variant": "fit",
+      "parent": "zh-fit-flow-90",
+      "correlation": 0.7145,
+      "snr_db": 3.1,
+      "spectrum": 0.8177,
+      "envelope": 0.9907,
+      "segments": {
+        "vowels": {
+          "intervals_ms": [
+            [
+              "ni",
+              110,
+              260
+            ],
+            [
+              "hao",
+              460,
+              650
+            ],
+            [
+              "shi",
+              850,
+              1040
+            ],
+            [
+              "jie",
+              1250,
+              1470
+            ]
+          ],
+          "frames": 71,
+          "spectrum": 0.8404,
+          "level_error_db": -0.02,
+          "source_high_pct": 3.47,
+          "output_high_pct": 0.23,
+          "source_top3_pct": 45.03,
+          "output_top3_pct": 73.11
+        },
+        "fricatives": {
+          "intervals_ms": [
+            [
+              "hao /x/",
+              310,
+              410
+            ],
+            [
+              "shi /sh/",
+              710,
+              800
+            ]
+          ],
+          "frames": 17,
+          "spectrum": 0.6017,
+          "level_error_db": -0.31,
+          "source_high_pct": 27.32,
+          "output_high_pct": 20.61,
+          "source_top3_pct": 27.07,
+          "output_top3_pct": 56.76
+        }
+      },
+      "diagnostics": {
+        "irq_ppm": 30.57,
+        "nearby_ppm": 9.28,
+        "excess_ppm": 21.29,
+        "p95_step": 0.2067,
+        "rms_db": -16.5823,
+        "flutter": 2.162,
+        "leak": 0.924,
+        "gap_db": -32.59,
+        "gap_ac_db": -44.28,
+        "motion": {
+          "vowels": {
+            "flux": 0.1247,
+            "high_band_step_db": 2.7482,
+            "peak_share": 0.6667
+          },
+          "fricatives": {
+            "flux": 0.3745,
+            "high_band_step_db": 0.4686,
+            "peak_share": 0.427
+          }
+        },
+        "source_motion": {
+          "vowels": {
+            "flux": 0.0647,
+            "high_band_step_db": 0.6129,
+            "peak_share": 0.4339
+          },
+          "fricatives": {
+            "flux": 0.1823,
+            "high_band_step_db": 0.7236,
+            "peak_share": 0.241
+          }
+        }
+      },
+      "consonants": {
+        "x": {
+          "level_db": -0.07,
+          "upper_db": 0.23,
+          "band_error_db": 2.176,
+          "peak_share": 0.393,
+          "source_peak_share": 0.189
+        },
+        "sh": {
+          "level_db": -0.25,
+          "upper_db": -4.17,
+          "band_error_db": 4.145,
+          "peak_share": 0.515,
+          "source_peak_share": 0.262
+        },
+        "j": {
+          "level_db": 0.1,
+          "upper_db": -1.8,
+          "band_error_db": 5.549,
+          "peak_share": 0.399,
+          "source_peak_share": 0.181
+        }
+      }
+    },
+    "zh-fit-clear-180": {
+      "hz": 180,
+      "lanes": 3,
+      "frames": 317,
+      "samples": 77665,
+      "writes": 1621,
+      "max_writes": 9,
+      "waits": {
+        "245": 317
+      },
+      "patches": [
+        1,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9
+      ],
+      "held_switches": 328,
+      "key_ons": 7,
+      "timing_ok": true,
+      "roundtrip_ok": true,
+      "raw_peak": 0.28924560546875,
+      "gain": 3.1115425195188857,
+      "prefix": 2450,
+      "trials": 47591,
+      "search_replay_ok": true,
+      "noise_ticks": 52,
+      "consonant_ticks": 60,
+      "runs": [
+        [
+          13,
+          15
+        ],
+        [
+          52,
+          76
+        ],
+        [
+          125,
+          147
+        ],
+        [
+          204,
+          216
+        ]
+      ],
+      "level_edits": 135,
+      "level_candidates": 14030,
+      "rom_trials": 24,
+      "timbre_edits": 25,
+      "unchanged_elsewhere": true,
+      "method": "clear",
+      "kind": "wave",
+      "language": "zh",
+      "variant": "fit",
+      "parent": "zh-fit-flow-180",
+      "correlation": 0.7869,
+      "snr_db": 4.19,
+      "spectrum": 0.8686,
+      "envelope": 0.9922,
+      "segments": {
+        "vowels": {
+          "intervals_ms": [
+            [
+              "ni",
+              110,
+              260
+            ],
+            [
+              "hao",
+              460,
+              650
+            ],
+            [
+              "shi",
+              850,
+              1040
+            ],
+            [
+              "jie",
+              1250,
+              1470
+            ]
+          ],
+          "frames": 71,
+          "spectrum": 0.8712,
+          "level_error_db": 0.09,
+          "source_high_pct": 3.47,
+          "output_high_pct": 0.11,
+          "source_top3_pct": 45.03,
+          "output_top3_pct": 67.49
+        },
+        "fricatives": {
+          "intervals_ms": [
+            [
+              "hao /x/",
+              310,
+              410
+            ],
+            [
+              "shi /sh/",
+              710,
+              800
+            ]
+          ],
+          "frames": 17,
+          "spectrum": 0.6308,
+          "level_error_db": 0.02,
+          "source_high_pct": 27.32,
+          "output_high_pct": 23.42,
+          "source_top3_pct": 27.07,
+          "output_top3_pct": 43.93
+        }
+      },
+      "diagnostics": {
+        "irq_ppm": 60.95,
+        "nearby_ppm": 22.19,
+        "excess_ppm": 38.76,
+        "p95_step": 0.152,
+        "rms_db": -17.1994,
+        "flutter": 1.946,
+        "leak": 1.102,
+        "gap_db": -28.29,
+        "gap_ac_db": -160.0,
+        "motion": {
+          "vowels": {
+            "flux": 0.1052,
+            "high_band_step_db": 2.5671,
+            "peak_share": 0.6177
+          },
+          "fricatives": {
+            "flux": 0.2841,
+            "high_band_step_db": 0.609,
+            "peak_share": 0.3524
+          }
+        },
+        "source_motion": {
+          "vowels": {
+            "flux": 0.0647,
+            "high_band_step_db": 0.6129,
+            "peak_share": 0.4339
+          },
+          "fricatives": {
+            "flux": 0.1823,
+            "high_band_step_db": 0.7236,
+            "peak_share": 0.241
+          }
+        }
+      },
+      "consonants": {
+        "x": {
+          "level_db": 0.08,
+          "upper_db": 0.75,
+          "band_error_db": 2.047,
+          "peak_share": 0.362,
+          "source_peak_share": 0.189
+        },
+        "sh": {
+          "level_db": 0.16,
+          "upper_db": 0.05,
+          "band_error_db": 2.355,
+          "peak_share": 0.379,
+          "source_peak_share": 0.262
+        },
+        "j": {
+          "level_db": -0.4,
+          "upper_db": -0.51,
+          "band_error_db": 4.22,
+          "peak_share": 0.365,
+          "source_peak_share": 0.181
+        }
+      }
+    },
+    "zh-one-clear-60": {
+      "hz": 60,
+      "lanes": 1,
+      "frames": 107,
+      "samples": 78645,
+      "writes": 182,
+      "max_writes": 3,
+      "waits": {
+        "735": 107
+      },
+      "patches": [
+        1,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9
+      ],
+      "held_switches": 31,
+      "key_ons": 1,
+      "timing_ok": true,
+      "roundtrip_ok": true,
+      "raw_peak": 0.0882568359375,
+      "gain": 10.197510373443984,
+      "prefix": 2940,
+      "trials": 12818,
+      "search_replay_ok": true,
+      "noise_ticks": 17,
+      "consonant_ticks": 19,
+      "runs": [
+        [
+          17,
+          25
+        ],
+        [
+          42,
+          49
+        ],
+        [
+          68,
+          72
+        ]
+      ],
+      "level_edits": 13,
+      "level_candidates": 133,
+      "rom_trials": 0,
+      "timbre_edits": 0,
+      "unchanged_elsewhere": true,
+      "method": "clear",
+      "kind": "wave",
+      "language": "zh",
+      "variant": "one",
+      "parent": "zh-one-flow-60",
+      "correlation": 0.5048,
+      "snr_db": 1.28,
+      "spectrum": 0.5868,
+      "envelope": 0.9626,
+      "segments": {
+        "vowels": {
+          "intervals_ms": [
+            [
+              "ni",
+              110,
+              260
+            ],
+            [
+              "hao",
+              460,
+              650
+            ],
+            [
+              "shi",
+              850,
+              1040
+            ],
+            [
+              "jie",
+              1250,
+              1470
+            ]
+          ],
+          "frames": 71,
+          "spectrum": 0.6722,
+          "level_error_db": -0.07,
+          "source_high_pct": 3.47,
+          "output_high_pct": 0.12,
+          "source_top3_pct": 45.03,
+          "output_top3_pct": 97.49
+        },
+        "fricatives": {
+          "intervals_ms": [
+            [
+              "hao /x/",
+              310,
+              410
+            ],
+            [
+              "shi /sh/",
+              710,
+              800
+            ]
+          ],
+          "frames": 17,
+          "spectrum": 0.4471,
+          "level_error_db": -0.84,
+          "source_high_pct": 27.32,
+          "output_high_pct": 15.12,
+          "source_top3_pct": 27.07,
+          "output_top3_pct": 90.48
+        }
+      },
+      "diagnostics": {
+        "irq_ppm": 62.8,
+        "nearby_ppm": 1.39,
+        "excess_ppm": 61.42,
+        "p95_step": 0.4075,
+        "rms_db": -9.2976,
+        "flutter": 2.492,
+        "leak": 0.592,
+        "gap_db": -33.81,
+        "gap_ac_db": -40.1,
+        "motion": {
+          "vowels": {
+            "flux": 0.1115,
+            "high_band_step_db": 1.1211,
+            "peak_share": 0.913
+          },
+          "fricatives": {
+            "flux": 0.343,
+            "high_band_step_db": 0.0167,
+            "peak_share": 0.7201
+          }
+        },
+        "source_motion": {
+          "vowels": {
+            "flux": 0.0647,
+            "high_band_step_db": 0.6129,
+            "peak_share": 0.4339
+          },
+          "fricatives": {
+            "flux": 0.1823,
+            "high_band_step_db": 0.7236,
+            "peak_share": 0.241
+          }
+        }
+      },
+      "consonants": {
+        "x": {
+          "level_db": -2.26,
+          "upper_db": 2.48,
+          "band_error_db": 9.574,
+          "peak_share": 0.875,
+          "source_peak_share": 0.189
+        },
+        "sh": {
+          "level_db": -0.35,
+          "upper_db": -14.77,
+          "band_error_db": 9.499,
+          "peak_share": 0.928,
+          "source_peak_share": 0.262
+        },
+        "j": {
+          "level_db": -1.65,
+          "upper_db": -11.11,
+          "band_error_db": 7.324,
+          "peak_share": 0.824,
+          "source_peak_share": 0.181
+        }
+      }
+    },
+    "zh-one-clear-120": {
+      "hz": 120,
+      "lanes": 1,
+      "frames": 212,
+      "samples": 77910,
+      "writes": 333,
+      "max_writes": 3,
+      "waits": {
+        "367": 106,
+        "368": 106
+      },
+      "patches": [
+        1,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9
+      ],
+      "held_switches": 72,
+      "key_ons": 1,
+      "timing_ok": true,
+      "roundtrip_ok": true,
+      "raw_peak": 0.124755859375,
+      "gain": 7.214090019569472,
+      "prefix": 2572,
+      "trials": 25893,
+      "search_replay_ok": true,
+      "noise_ticks": 35,
+      "consonant_ticks": 39,
+      "runs": [
+        [
+          35,
+          51
+        ],
+        [
+          83,
+          98
+        ],
+        [
+          136,
+          144
+        ]
+      ],
+      "level_edits": 32,
+      "level_candidates": 244,
+      "rom_trials": 0,
+      "timbre_edits": 0,
+      "unchanged_elsewhere": true,
+      "method": "clear",
+      "kind": "wave",
+      "language": "zh",
+      "variant": "one",
+      "parent": "zh-one-flow-120",
+      "correlation": 0.5238,
+      "snr_db": 1.39,
+      "spectrum": 0.6312,
+      "envelope": 0.9608,
+      "segments": {
+        "vowels": {
+          "intervals_ms": [
+            [
+              "ni",
+              110,
+              260
+            ],
+            [
+              "hao",
+              460,
+              650
+            ],
+            [
+              "shi",
+              850,
+              1040
+            ],
+            [
+              "jie",
+              1250,
+              1470
+            ]
+          ],
+          "frames": 71,
+          "spectrum": 0.7041,
+          "level_error_db": -0.13,
+          "source_high_pct": 3.47,
+          "output_high_pct": 0.05,
+          "source_top3_pct": 45.03,
+          "output_top3_pct": 94.24
+        },
+        "fricatives": {
+          "intervals_ms": [
+            [
+              "hao /x/",
+              310,
+              410
+            ],
+            [
+              "shi /sh/",
+              710,
+              800
+            ]
+          ],
+          "frames": 17,
+          "spectrum": 0.4314,
+          "level_error_db": -0.94,
+          "source_high_pct": 27.32,
+          "output_high_pct": 20.07,
+          "source_top3_pct": 27.07,
+          "output_top3_pct": 88.74
+        }
+      },
+      "diagnostics": {
+        "irq_ppm": 67.55,
+        "nearby_ppm": 3.04,
+        "excess_ppm": 64.5,
+        "p95_step": 0.2758,
+        "rms_db": -12.386,
+        "flutter": 2.595,
+        "leak": 0.894,
+        "gap_db": -32.16,
+        "gap_ac_db": -49.22,
+        "motion": {
+          "vowels": {
+            "flux": 0.1187,
+            "high_band_step_db": 1.1245,
+            "peak_share": 0.8814
+          },
+          "fricatives": {
+            "flux": 0.4611,
+            "high_band_step_db": 0.0791,
+            "peak_share": 0.86
+          }
+        },
+        "source_motion": {
+          "vowels": {
+            "flux": 0.0647,
+            "high_band_step_db": 0.6129,
+            "peak_share": 0.4339
+          },
+          "fricatives": {
+            "flux": 0.1823,
+            "high_band_step_db": 0.7236,
+            "peak_share": 0.241
+          }
+        }
+      },
+      "consonants": {
+        "x": {
+          "level_db": -2.75,
+          "upper_db": 3.61,
+          "band_error_db": 9.558,
+          "peak_share": 0.912,
+          "source_peak_share": 0.189
+        },
+        "sh": {
+          "level_db": -0.35,
+          "upper_db": -16.28,
+          "band_error_db": 8.995,
+          "peak_share": 0.902,
+          "source_peak_share": 0.262
+        },
+        "j": {
+          "level_db": -2.56,
+          "upper_db": 0.53,
+          "band_error_db": 8.117,
+          "peak_share": 0.844,
+          "source_peak_share": 0.181
+        }
+      }
+    },
+    "zh-one-clear-90": {
+      "hz": 90,
+      "lanes": 1,
+      "frames": 160,
+      "samples": 78400,
+      "writes": 245,
+      "max_writes": 3,
+      "waits": {
+        "490": 160
+      },
+      "patches": [
+        4,
+        5,
+        6,
+        7,
+        8,
+        9
+      ],
+      "held_switches": 48,
+      "key_ons": 1,
+      "timing_ok": true,
+      "roundtrip_ok": true,
+      "raw_peak": 0.0882568359375,
+      "gain": 10.197510373443984,
+      "prefix": 2940,
+      "trials": 19349,
+      "search_replay_ok": true,
+      "noise_ticks": 25,
+      "consonant_ticks": 30,
+      "runs": [
+        [
+          26,
+          38
+        ],
+        [
+          62,
+          74
+        ],
+        [
+          102,
+          108
+        ]
+      ],
+      "level_edits": 23,
+      "level_candidates": 193,
+      "rom_trials": 0,
+      "timbre_edits": 0,
+      "unchanged_elsewhere": true,
+      "method": "clear",
+      "kind": "wave",
+      "language": "zh",
+      "variant": "one",
+      "parent": "zh-one-flow-90",
+      "correlation": 0.5084,
+      "snr_db": 1.3,
+      "spectrum": 0.6018,
+      "envelope": 0.9721,
+      "segments": {
+        "vowels": {
+          "intervals_ms": [
+            [
+              "ni",
+              110,
+              260
+            ],
+            [
+              "hao",
+              460,
+              650
+            ],
+            [
+              "shi",
+              850,
+              1040
+            ],
+            [
+              "jie",
+              1250,
+              1470
+            ]
+          ],
+          "frames": 71,
+          "spectrum": 0.6796,
+          "level_error_db": -0.08,
+          "source_high_pct": 3.47,
+          "output_high_pct": 0.12,
+          "source_top3_pct": 45.03,
+          "output_top3_pct": 96.41
+        },
+        "fricatives": {
+          "intervals_ms": [
+            [
+              "hao /x/",
+              310,
+              410
+            ],
+            [
+              "shi /sh/",
+              710,
+              800
+            ]
+          ],
+          "frames": 17,
+          "spectrum": 0.3962,
+          "level_error_db": -0.89,
+          "source_high_pct": 27.32,
+          "output_high_pct": 23.89,
+          "source_top3_pct": 27.07,
+          "output_top3_pct": 91.58
+        }
+      },
+      "diagnostics": {
+        "irq_ppm": 61.7,
+        "nearby_ppm": 2.65,
+        "excess_ppm": 59.05,
+        "p95_step": 0.3537,
+        "rms_db": -9.5008,
+        "flutter": 2.584,
+        "leak": 0.626,
+        "gap_db": -49.05,
+        "gap_ac_db": -49.07,
+        "motion": {
+          "vowels": {
+            "flux": 0.1107,
+            "high_band_step_db": 1.2043,
+            "peak_share": 0.9179
+          },
+          "fricatives": {
+            "flux": 0.3346,
+            "high_band_step_db": 0.0476,
+            "peak_share": 0.8771
+          }
+        },
+        "source_motion": {
+          "vowels": {
+            "flux": 0.0647,
+            "high_band_step_db": 0.6129,
+            "peak_share": 0.4339
+          },
+          "fricatives": {
+            "flux": 0.1823,
+            "high_band_step_db": 0.7236,
+            "peak_share": 0.241
+          }
+        }
+      },
+      "consonants": {
+        "x": {
+          "level_db": -2.06,
+          "upper_db": 4.3,
+          "band_error_db": 9.541,
+          "peak_share": 0.941,
+          "source_peak_share": 0.189
+        },
+        "sh": {
+          "level_db": -0.47,
+          "upper_db": -14.55,
+          "band_error_db": 8.165,
+          "peak_share": 0.907,
+          "source_peak_share": 0.262
+        },
+        "j": {
+          "level_db": -0.92,
+          "upper_db": 1.93,
+          "band_error_db": 7.606,
+          "peak_share": 0.936,
+          "source_peak_share": 0.181
+        }
+      }
+    },
+    "zh-one-clear-180": {
+      "hz": 180,
+      "lanes": 1,
+      "frames": 317,
+      "samples": 77665,
+      "writes": 495,
+      "max_writes": 3,
+      "waits": {
+        "245": 317
+      },
+      "patches": [
+        1,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9
+      ],
+      "held_switches": 106,
+      "key_ons": 1,
+      "timing_ok": true,
+      "roundtrip_ok": true,
+      "raw_peak": 0.12457275390625,
+      "gain": 7.22469377756002,
+      "prefix": 2450,
+      "trials": 38606,
+      "search_replay_ok": true,
+      "noise_ticks": 52,
+      "consonant_ticks": 60,
+      "runs": [
+        [
+          13,
+          15
+        ],
+        [
+          52,
+          76
+        ],
+        [
+          125,
+          147
+        ],
+        [
+          204,
+          216
+        ]
+      ],
+      "level_edits": 41,
+      "level_candidates": 378,
+      "rom_trials": 0,
+      "timbre_edits": 0,
+      "unchanged_elsewhere": true,
+      "method": "clear",
+      "kind": "wave",
+      "language": "zh",
+      "variant": "one",
+      "parent": "zh-one-flow-180",
+      "correlation": 0.5586,
+      "snr_db": 1.62,
+      "spectrum": 0.6699,
+      "envelope": 0.9651,
+      "segments": {
+        "vowels": {
+          "intervals_ms": [
+            [
+              "ni",
+              110,
+              260
+            ],
+            [
+              "hao",
+              460,
+              650
+            ],
+            [
+              "shi",
+              850,
+              1040
+            ],
+            [
+              "jie",
+              1250,
+              1470
+            ]
+          ],
+          "frames": 71,
+          "spectrum": 0.7254,
+          "level_error_db": -0.04,
+          "source_high_pct": 3.47,
+          "output_high_pct": 0.09,
+          "source_top3_pct": 45.03,
+          "output_top3_pct": 92.11
+        },
+        "fricatives": {
+          "intervals_ms": [
+            [
+              "hao /x/",
+              310,
+              410
+            ],
+            [
+              "shi /sh/",
+              710,
+              800
+            ]
+          ],
+          "frames": 17,
+          "spectrum": 0.4537,
+          "level_error_db": -1.05,
+          "source_high_pct": 27.32,
+          "output_high_pct": 22.99,
+          "source_top3_pct": 27.07,
+          "output_top3_pct": 88.71
+        }
+      },
+      "diagnostics": {
+        "irq_ppm": 67.28,
+        "nearby_ppm": 4.97,
+        "excess_ppm": 62.31,
+        "p95_step": 0.1828,
+        "rms_db": -12.9054,
+        "flutter": 2.662,
+        "leak": 0.905,
+        "gap_db": -32.62,
+        "gap_ac_db": -160.0,
+        "motion": {
+          "vowels": {
+            "flux": 0.1265,
+            "high_band_step_db": 1.7971,
+            "peak_share": 0.874
+          },
+          "fricatives": {
+            "flux": 0.3193,
+            "high_band_step_db": 0.0073,
+            "peak_share": 0.808
+          }
+        },
+        "source_motion": {
+          "vowels": {
+            "flux": 0.0647,
+            "high_band_step_db": 0.6129,
+            "peak_share": 0.4339
+          },
+          "fricatives": {
+            "flux": 0.1823,
+            "high_band_step_db": 0.7236,
+            "peak_share": 0.241
+          }
+        }
+      },
+      "consonants": {
+        "x": {
+          "level_db": -2.01,
+          "upper_db": 3.99,
+          "band_error_db": 9.006,
+          "peak_share": 0.792,
+          "source_peak_share": 0.189
+        },
+        "sh": {
+          "level_db": -0.7,
+          "upper_db": -11.52,
+          "band_error_db": 8.233,
+          "peak_share": 0.929,
+          "source_peak_share": 0.262
+        },
+        "j": {
+          "level_db": -2.97,
+          "upper_db": -2.62,
+          "band_error_db": 7.459,
+          "peak_share": 0.797,
+          "source_peak_share": 0.181
+        }
+      }
+    },
+    "en-fit-clear-60": {
+      "hz": 60,
+      "lanes": 3,
+      "frames": 80,
+      "samples": 58800,
+      "writes": 402,
+      "max_writes": 9,
+      "waits": {
+        "735": 80
+      },
+      "patches": [
+        1,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9
+      ],
+      "held_switches": 71,
+      "key_ons": 3,
+      "timing_ok": true,
+      "roundtrip_ok": true,
+      "raw_peak": 0.2322998046875,
+      "gain": 3.8743037309511297,
+      "prefix": 2940,
+      "trials": 11232,
+      "search_replay_ok": true,
+      "noise_ticks": 5,
+      "consonant_ticks": 8,
+      "runs": [
+        [
+          1,
+          4
+        ],
+        [
+          39,
+          41
+        ],
+        [
+          61,
+          64
+        ]
+      ],
+      "level_edits": 18,
+      "level_candidates": 189,
+      "rom_trials": 0,
+      "timbre_edits": 0,
+      "unchanged_elsewhere": true,
+      "method": "clear",
+      "kind": "wave",
+      "language": "en",
+      "variant": "fit",
+      "parent": "en-fit-flow-60",
+      "correlation": 0.7892,
+      "snr_db": 4.23,
+      "spectrum": 0.8443,
+      "envelope": 0.9934,
+      "segments": {
+        "vowels": {
+          "intervals_ms": [
+            [
+              "he",
+              100,
+              150
+            ],
+            [
+              "llo",
+              270,
+              440
+            ],
+            [
+              "world",
+              650,
+              840
+            ]
+          ],
+          "frames": 38,
+          "spectrum": 0.8582,
+          "level_error_db": -0.23,
+          "source_high_pct": 3.04,
+          "output_high_pct": 0.06,
+          "source_top3_pct": 45.53,
+          "output_top3_pct": 67.36
+        },
+        "fricatives": {
+          "intervals_ms": [
+            [
+              "hello /h/",
+              20,
+              60
+            ]
+          ],
+          "frames": 3,
+          "spectrum": 0.4859,
+          "level_error_db": -0.18,
+          "source_high_pct": 37.22,
+          "output_high_pct": 67.37,
+          "source_top3_pct": 16.64,
+          "output_top3_pct": 47.45
+        }
+      },
+      "diagnostics": {
+        "irq_ppm": 29.16,
+        "nearby_ppm": 2.72,
+        "excess_ppm": 26.44,
+        "p95_step": 0.2189,
+        "rms_db": -15.3708,
+        "flutter": 2.366,
+        "leak": 0.87,
+        "gap_db": -30.19,
+        "gap_ac_db": -35.84,
+        "motion": {
+          "vowels": {
+            "flux": 0.0963,
+            "high_band_step_db": 4.7859,
+            "peak_share": 0.5563
+          },
+          "fricatives": {
+            "flux": 0.4265,
+            "high_band_step_db": 0.0481,
+            "peak_share": 0.3918
+          }
+        },
+        "source_motion": {
+          "vowels": {
+            "flux": 0.049,
+            "high_band_step_db": 1.1833,
+            "peak_share": 0.383
+          },
+          "fricatives": {
+            "flux": 0.2274,
+            "high_band_step_db": 0.265,
+            "peak_share": 0.1426
+          }
+        }
+      },
+      "consonants": {
+        "h": {
+          "level_db": -0.18,
+          "upper_db": 2.77,
+          "band_error_db": 6.538,
+          "peak_share": 0.376,
+          "source_peak_share": 0.136
+        }
+      }
+    },
+    "en-fit-clear-120": {
+      "hz": 120,
+      "lanes": 3,
+      "frames": 158,
+      "samples": 58065,
+      "writes": 768,
+      "max_writes": 9,
+      "waits": {
+        "367": 79,
+        "368": 79
+      },
+      "patches": [
+        1,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9
+      ],
+      "held_switches": 166,
+      "key_ons": 3,
+      "timing_ok": true,
+      "roundtrip_ok": true,
+      "raw_peak": 0.273651123046875,
+      "gain": 3.2888591502174642,
+      "prefix": 2572,
+      "trials": 22118,
+      "search_replay_ok": true,
+      "noise_ticks": 10,
+      "consonant_ticks": 16,
+      "runs": [
+        [
+          1,
+          8
+        ],
+        [
+          78,
+          83
+        ],
+        [
+          122,
+          126
+        ]
+      ],
+      "level_edits": 41,
+      "level_candidates": 370,
+      "rom_trials": 0,
+      "timbre_edits": 0,
+      "unchanged_elsewhere": true,
+      "method": "clear",
+      "kind": "wave",
+      "language": "en",
+      "variant": "fit",
+      "parent": "en-fit-flow-120",
+      "correlation": 0.8068,
+      "snr_db": 4.57,
+      "spectrum": 0.8574,
+      "envelope": 0.9954,
+      "segments": {
+        "vowels": {
+          "intervals_ms": [
+            [
+              "he",
+              100,
+              150
+            ],
+            [
+              "llo",
+              270,
+              440
+            ],
+            [
+              "world",
+              650,
+              840
+            ]
+          ],
+          "frames": 38,
+          "spectrum": 0.8686,
+          "level_error_db": -0.18,
+          "source_high_pct": 3.04,
+          "output_high_pct": 0.04,
+          "source_top3_pct": 45.53,
+          "output_top3_pct": 66.97
+        },
+        "fricatives": {
+          "intervals_ms": [
+            [
+              "hello /h/",
+              20,
+              60
+            ]
+          ],
+          "frames": 3,
+          "spectrum": 0.5795,
+          "level_error_db": -1.12,
+          "source_high_pct": 37.22,
+          "output_high_pct": 50.76,
+          "source_top3_pct": 16.64,
+          "output_top3_pct": 54.85
+        }
+      },
+      "diagnostics": {
+        "irq_ppm": 20.12,
+        "nearby_ppm": 5.22,
+        "excess_ppm": 14.9,
+        "p95_step": 0.1302,
+        "rms_db": -16.5233,
+        "flutter": 2.567,
+        "leak": 1.122,
+        "gap_db": -34.39,
+        "gap_ac_db": -44.43,
+        "motion": {
+          "vowels": {
+            "flux": 0.0849,
+            "high_band_step_db": 2.5984,
+            "peak_share": 0.5489
+          },
+          "fricatives": {
+            "flux": 0.5207,
+            "high_band_step_db": 0.0129,
+            "peak_share": 0.3661
+          }
+        },
+        "source_motion": {
+          "vowels": {
+            "flux": 0.049,
+            "high_band_step_db": 1.1833,
+            "peak_share": 0.383
+          },
+          "fricatives": {
+            "flux": 0.2274,
+            "high_band_step_db": 0.265,
+            "peak_share": 0.1426
+          }
+        }
+      },
+      "consonants": {
+        "h": {
+          "level_db": -1.12,
+          "upper_db": 0.93,
+          "band_error_db": 6.465,
+          "peak_share": 0.472,
+          "source_peak_share": 0.136
+        }
+      }
+    }
+  }
+}

@@ -29,6 +29,7 @@
       <button data-tab="wave" aria-current="page">波形直转</button>
       <button data-tab="score">共振峰语音</button>
       <button data-tab="vowels">元音</button>
+      <button data-tab="flow" id="flowTab" title="比较同一段声音在不同中断频率下的水声和颤动" hidden>去水声实验</button>
       <button data-tab="encode">转换 WAV</button>
     </nav>
   </header>
@@ -60,12 +61,23 @@
           <label title="各版本按发声段的均方根电平匹配，只改变试听音量"><input type="checkbox" id="matched" checked> 匹配电平</label>
           <span id="edgeStat" title="换帧处相对附近采样点的额外二阶差分能量，按整段交流能量归一化。仅用于定位尖峰，不能代替试听。"></span>
         </div>
+        <div id="cuts" hidden>
+          <span>局部试听</span>
+          <div class="switch" id="cutOptions" role="group" aria-label="选择整句或字头片段">
+            <button data-cut="all">整句</button>
+            <button data-cut="hao" title="原声 0.27–0.47 秒">好</button>
+            <button data-cut="shi" title="原声 0.66–0.91 秒">世</button>
+            <button data-cut="jie" title="原声 1.07–1.29 秒">界</button>
+          </div>
+          <small>点字听声母和起音，切换版本可重听同一段。</small>
+        </div>
         <div class="monitors">
         <div class="plot">
           <div class="freq" aria-hidden="true"><span>6k</span><span>4k</span><span>2k</span><span>0</span></div>
           <div class="graph" id="graph">
             <img id="spec" alt="" draggable="false">
             <div class="gridlines"></div>
+            <div id="cutBand" hidden></div>
             <div id="cursor"></div>
             <input type="range" id="seek" min="0" step="0.001" max="1" value="0" aria-label="拖动调整播放位置">
           </div>
@@ -91,6 +103,7 @@
     </section>
     <section id="convert" hidden>
       <div class="intro"><div><h1>转换 WAV</h1><p>在本机用 YM2413 内置音色重现录音，导出可回放的 VGM 和 VGZ。</p></div></div>
+      <p id="encoderUpgrade" hidden>当前使用旧版转换服务。<a href="http://127.0.0.1:8748/?take=encode" target="_blank" rel="noopener">打开新版，比较联合精修、去水声和保留擦音三版 ↗</a></p>
       <div class="panels">
         <form id="encoder" class="panel">
           <fieldset>
@@ -98,10 +111,12 @@
               <input id="wav" type="file" accept=".wav,audio/wav" required>
             </label>
             <div class="options">
-              <label>中断频率<select name="hz"><option value="120">120 Hz</option><option value="60">60 Hz</option></select></label>
+              <label>中断频率<span id="hzUnit" hidden>（Hz）</span><select name="hz"><option value="120">120 Hz</option><option value="60">60 Hz</option></select></label>
               <label>通道数<select name="lanes"><option>3</option><option>2</option><option>1</option></select></label>
               <label>合成方案<select name="mode"><option value="fit">均衡拟合</option><option value="detail">增强细节</option><option value="flat">等权拟合</option><option value="harmonic">组合泛音</option><option value="sine">近正弦对照</option></select></label>
             </div>
+            <p id="hzHint" class="note" hidden>中断频率可输入 45 至 400 的整数。默认使用 60 Hz、双通道。</p>
+            <p id="hzWarning" role="alert" hidden>请输入 45 至 400 之间的整数频率，单位为 Hz。</p>
             <button type="submit" class="primary">开始转换</button>
             <button type="submit" id="example" formnovalidate>试转内置“你好世界”</button>
           </fieldset>

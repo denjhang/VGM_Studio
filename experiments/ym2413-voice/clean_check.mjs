@@ -1,17 +1,20 @@
 // Independent playback audit. Run "node clean_check.mjs zh-fit-60 zh-fit-120"
-// or omit arguments to check every VGM in audio/. No encoder imports.
+// or omit arguments to check every VGM in audio/. For scratch exports,
+// "node clean_check.mjs --dir .temp/rates". No encoder imports.
 import {readFileSync, readdirSync} from 'node:fs'
+import {join} from 'node:path'
+import {fileURLToPath} from 'node:url'
 import {gunzipSync} from 'node:zlib'
 import {createHash} from 'node:crypto'
 import assert from 'node:assert/strict'
 
-const audio = new URL('./audio/', import.meta.url)
 const read = path => readFileSync(new URL(path, import.meta.url))
 const binary = read('../../web/live_opll.wasm')
 const sha = createHash('sha256').update(binary).digest('hex')
 const pinned = 'bbe8eec031353d6b3a7716e5e2e97b1aa013a79b50745fa97dc4bc85d45d7541'
 const clock = 3579545, rate = 44100
 const args = process.argv.slice(2)
+const audio = args[0]==='--dir' ? args.splice(0,2)[1] : fileURLToPath(new URL('./audio/',import.meta.url))
 const names = args.length ? args : readdirSync(audio).filter(n=>n.endsWith('.vgm')).map(n=>n.slice(0,-4))
 const stats = {core_sha256:sha, pairs:0, ticks:0, writes:0, samples:0, max_lanes:0,
                max_writes_per_tick:0, files_by_hz:{60:0,120:0}}
@@ -24,11 +27,11 @@ function evenRound(x) {
 
 function verify(name, module) {
   assert.match(name, /^[a-zA-Z0-9_-]+$/)
-  const file = ext => read('audio/'+name+'.'+ext)
+  const file = ext => readFileSync(join(audio,name+'.'+ext))
   const data = file('vgm')
   assert(data.equals(gunzipSync(file('vgz'))), 'Compressed and plain streams differ')
   const hz = data.readUInt32LE(0x24), length = data.readUInt32LE(0x18)
-  assert((hz===60 || hz===120) && length>0, 'Bad interrupt rate or sample count')
+  assert(hz>=45 && hz<=400 && length>0, 'Bad interrupt rate or sample count')
   // Accept exactly a minimal single-OPLL header. All unspecified fields
   // including loop, extra chips, metadata and gain must be zero.
   const header = Buffer.alloc(256)
@@ -79,7 +82,7 @@ function verify(name, module) {
     }
     assert.equal(data[pos],0x61,'Illegal command or missing wait')
     const n=data.readUInt16LE(pos+1)
-    assert.equal(n,hz===60?735:367+(tick&1),'Wrong wait duration')
+    assert.equal(at+n,Math.floor((tick+1)*rate/hz),'Wrong wait duration')
     assert(at+n<=length, 'Wait past end of file')
     render(0,n)
     for(let j=0;j<n;j++) {
@@ -103,7 +106,7 @@ function verify(name, module) {
     if(evenRound(mix[i]*gain)!==wav.readInt16LE(44+2*i)) throw Error('PCM mismatch at sample '+i)
   }
   stats.pairs++
-  stats.files_by_hz[hz]++
+  stats.files_by_hz[hz]=(stats.files_by_hz[hz]??0)+1
   stats.max_lanes=Math.max(stats.max_lanes,used.size)
   stats.ticks+=tick
   stats.samples+=length

@@ -18,6 +18,8 @@ TYPES = {'.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=u
          '.vgm': 'application/octet-stream', '.vgz': 'application/gzip'}
 LIMIT = 10 * 1024 * 1024
 BUSY = Lock()
+MIN_HZ, MAX_HZ = 45, 400
+MODES = ('fit', 'flat', 'detail', 'harmonic', 'sine', 'flow', 'refine', 'clear')
 
 
 def encode(body, hz, lanes, mode):
@@ -39,9 +41,16 @@ def encode(body, hz, lanes, mode):
             return 422, {'error': 'Use an uncompressed WAV file, preferably 16-bit PCM.'}
 
         # Load the scientific dependencies only when encoding is requested.
-        import wavefit
         try:
-            audit = wavefit.encode(path, base, hz, lanes, mode, start='short')
+            if mode in ('clear','refine'):
+                import clarity
+                audit = clarity.encode(path, base, hz, lanes, mode)
+            elif mode == 'flow':
+                import flow
+                audit = flow.encode(path, base, hz, lanes)
+            else:
+                import wavefit
+                audit = wavefit.encode(path, base, hz, lanes, mode, start='short')
         except ValueError as exc:
             return 422, {'error': str(exc)}
         result = {'audit': audit}
@@ -86,6 +95,8 @@ class Handler(BaseHTTPRequestHandler):
         if not self.local():
             return
         name = unquote(self.path.partition('?')[0]).removeprefix('/') or 'index.html'
+        if name == 'capabilities.json':
+            return self.send(200, {'flow': True, 'min_hz': MIN_HZ, 'max_hz': MAX_HZ, 'modes': MODES})
         if name not in STATIC and not re.fullmatch(r'audio/[a-zA-Z0-9_][a-zA-Z0-9_. -]*\.(wav|vgm|vgz|png|json)', name):
             return self.error(404, 'File not found.')
         path = ROOT / name
@@ -121,10 +132,14 @@ class Handler(BaseHTTPRequestHandler):
         if (params.keys() - {'hz', 'lanes', 'mode'} or
                 any(len(v) != 1 for v in params.values())):
             return self.error(400, 'Use only hz, lanes and mode once each.')
-        hz, lanes, mode = [params.get(k, [v])[0] for k, v in
-                           [('hz', '120'), ('lanes', '3'), ('mode', 'fit')]]
-        if hz not in ('60', '120') or lanes not in ('1', '2', '3') or mode not in ('fit', 'flat', 'detail','harmonic','sine'):
-            return self.error(400, 'Use 60 or 120 Hz, 1 to 3 lanes and a listed mode.')
+        mode = params.get('mode', ['fit'])[0]
+        comparison = mode in ('flow','refine','clear')
+        hz = params.get('hz', ['60' if comparison else '120'])[0]
+        lanes = params.get('lanes', ['2' if comparison else '3'])[0]
+        if not re.fullmatch(r'[0-9]{2,3}', hz) or not MIN_HZ <= int(hz) <= MAX_HZ:
+            return self.error(400, 'Expected an integer IRQ rate from 45 to 400 Hz')
+        if lanes not in ('1', '2', '3') or mode not in MODES:
+            return self.error(400, 'Use 1 to 3 lanes and a listed mode.')
         length = self.headers.get('Content-Length', '')
         if ('Transfer-Encoding' in self.headers or len(self.headers.get_all('Content-Length', [])) != 1
                 or not re.fullmatch(r'[0-9]{1,16}', length)):

@@ -121,8 +121,8 @@ def groups(x, hz, peaks):
 
 
 def fit(x, hz=120, lanes=3, mode='fit', start='short', tuning=None):
-    if hz not in (60,120) or lanes not in (1,2,3):
-        raise ValueError('Use 1–3 voices at 60 or 120 Hz')
+    if not isinstance(hz,int) or not 45 <= hz <= 400 or lanes not in (1,2,3):
+        raise ValueError('Use 1–3 voices at an integer IRQ rate from 45 to 400 Hz')
     if not np.max(abs(x)):
         raise ValueError('Source is silent')
     prefix = prepare(hz, lanes, start)
@@ -188,7 +188,7 @@ if __name__ == '__main__':
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument('wav', type=Path)
     ap.add_argument('output', type=Path, help='Output stem without extension')
-    ap.add_argument('--hz', type=int, choices=[60,120], default=120)
+    ap.add_argument('--hz', type=int, default=120, help='Integer interrupt rate, 45 to 400 Hz')
     ap.add_argument('--lanes', type=int, choices=[1,2,3], default=3)
     ap.add_argument('--mode', choices=['fit','flat','single','detail','harmonic','sine','smooth'], default='fit')
     ap.add_argument('--start', choices=['short','deep','cold'], default='short')

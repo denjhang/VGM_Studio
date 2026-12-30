@@ -1,8 +1,93 @@
-# YM2413 voice and formants at 60 and 120 Hz
+# YM2413 voice and formants at variable interrupt rates
 
 Can one melodic channel cover several partials of a voice, leaving two channels to fill gaps? On the Studio emulator, **yes for related harmonics**. They share a pitch, FM spectrum and envelope. A single channel cannot place five arbitrary peaks independently. The most convincing control is a held sound with no register changes for 1.1 seconds.
 
 All patch numbers below are decimal. The files use ROM 01–15 in nine-channel melodic mode, with at most three channels allocated. User instrument **00 stays free for lead guitar**. There are no user-patch writes, rhythm, PCM commands, hardware CSM or writes between interrupts. A reference WAV is an offline target only. Results are provisional and specific to the tested emulator.
+
+## WAV conversion with consonant recovery
+
+Compare [the two-channel 60 Hz fit](http://127.0.0.1:8746/?take=zh-two-clear-60) or [three channels at 90 Hz](http://127.0.0.1:8746/?take=zh-fit-clear-90). There are three choices in the listening panel. The baseline uses joint refinement. The second version tracks peaks to reduce watery sounds. The third version revisits the consonants in that second fit. With the third version selected, A/B plays the second and third versions. Select a syllable to hear its onset in context. All three use the same playback RMS for each comparison. The [WAV converter](http://127.0.0.1:8748/?take=encode) can also compare results from the same recording, channel count and rate during one visit.
+
+`clarity.py` starts from `flow.fit`. It detects high-frequency bursts with low spectral concentration using 20 ms windows centered on interrupt intervals. Short bursts can qualify even if there is too little time to prepare another key-on. The encoder uses no text, phoneme times or stored chip performance. For each selected span it estimates the six-band power of candidate attenuation settings using the complex spectra of the individual chip outputs, including the cross terms. A sequence search penalizes level errors, concentration into one narrow line, changes of band error and boundary discontinuities. On an existing breath lane it can also vary the pitch and the ROM patch following the onset. Several independent candidates share an offline render for speed. Each final stream uses only the requested one to three channels.
+
+All edits retain the key schedule. A fresh forward replay checks the raw samples of each lane against the second version outside the marked intervals, allowing three samples of interpolation at the end of each interval. If a patch history changes later audio, the encoder retries with attenuation alone. The WAV uses a single peak normalization after replay. There is no extra signal mixed into the export.
+
+### Measured changes
+
+The Mandarin two-channel 60 Hz example marks 19 of the 97 source ticks, with 23 attenuation changes and six pitch or patch changes relative to the second version. The measures below use the exported WAV files. See [the measurements and render audit](audio/clarity.json).
+
+| Measurement | Joint refinement | Peak tracking | Consonant recovery |
+| --- | ---: | ---: | ---: |
+| Band motion error (dB) | 2.882 | 2.489 | 2.492 |
+| Weak-bin power (%) | 0.820 | 0.614 | 0.613 |
+| Boundary excess (ppm) | 46.15 | 34.76 | 32.89 |
+| hao onset, level error (dB) | -6.60 | -2.60 | -0.15 |
+| shi onset, level error (dB) | -2.40 | -2.19 | -1.45 |
+| jie onset, level error (dB) | -5.83 | -5.51 | -0.89 |
+| jie onset, 4–11 kHz error (dB) | -6.65 | -7.56 | -1.01 |
+
+The onset evaluation uses equal utterance AC RMS, 20 ms Hann windows and a 10 ms hop. Only the evaluator uses the Mandarin intervals 310–410, 710–800 and 1140–1190 ms. Positive errors mean excess power relative to the recording. On three channels at 90 Hz the 4–11 kHz error for the jie onset changes from -11.64 to -1.80 dB, while band motion error rises from 2.098 to 2.162 dB.
+
+The recovery pass mainly improves consonant balance. On two channels at 60 Hz, the strongest 150 Hz band in the 100–6000 Hz range takes 55.9% of the power on the hao onset, up from 43.6% with tracking alone. The source measures 18.9%. A whistle may remain, and single-channel results can still lack high-frequency energy. The detector may classify background noise or a bright pitched sound as a consonant. These examples do not establish perceived wateriness, speech intelligibility or performance on isolated singing.
+
+For a second phrase, "zhongwen yuyin hecheng", the settings were frozen before running the same two-channel 60 Hz conversion. An eSpeak NG Mandarin WAV generated with the settings in `source.py` gave band motion errors of 2.721, 2.164 and 2.157 dB in the same order as the table above. Weak-bin power rose from 0.442% to 0.629% and 0.642%. The pooled RMS of the automatically selected ticks relative to utterance RMS differed from the target by -6.39, -3.45 and -1.66 dB. Using the existing OPL3 playback of that phrase as input gave motion errors of 3.124, 2.623 and 2.675 dB and pooled RMS errors of -0.68, +0.33 and -0.37 dB. The latter input leaves little room for level recovery. These are additional waveform tests. There are no manually labeled consonant intervals for this phrase.
+
+### Reproduction
+
+Run the commands below from this experiment directory after building the peak-tracking set. The batch builder reuses the corresponding VGM register streams to save time. The regression test compares fresh WAV conversions byte for byte with the two reference exports above and checks all 15 added takes against their parents. The converter accepts an integer rate from 45 through 400 Hz.
+
+~~~powershell
+python clarity.py audio/zh-source.wav .temp/check-voice --hz 60 --lanes 2
+python clarity_compare.py audio/zh-source.wav .temp/three-versions --hz 60 --lanes 2
+python clarity_build.py
+python clarity_check.py
+python serve.py --port 8748
+~~~
+
+`clarity_compare.py` creates a new folder with all three WAV, VGM and VGZ exports, `metrics.json` and a separate `comparison.wav`. The listening reel plays the source, joint refinement, peak tracking and consonant recovery in order. It uses a constant gain per clip to match the AC RMS of the source-aligned region, with 350 ms of silence between clips. Each chip export remains independent.
+
+## Reducing the watery sound
+
+Try the Mandarin two-channel comparison at [60](http://127.0.0.1:8746/?take=zh-two-flow-60), [90](http://127.0.0.1:8746/?take=zh-two-flow-90), [97](http://127.0.0.1:8746/?take=zh-two-flow-97), [120](http://127.0.0.1:8746/?take=zh-two-flow-120) or [180 Hz](http://127.0.0.1:8746/?take=zh-two-flow-180). The A/B button plays the same-rate control first, then the new version. The level match applies one playback gain per file. The earlier release examples remain available unchanged. Mandarin one- and three-channel fits and both formant scores have four rates. The English three-channel cross-check has two.
+
+The waveform controls use joint refinement from the earlier experiment, extended to the new rates. The score controls use the original parameter trajectories. At 97 Hz the 44.1 kHz sample clock gives 35 waits of 454 samples and 62 waits of 455 per second. All times remain on the exact integer grid `floor(i * 44100 / hz)`.
+
+Three observations motivated the new search.
+
+1. The previous fit often assigned a high partial for a single interrupt, dropped it and brought it back. For example, around 1.27–1.30 s into the Mandarin source, a line near 2.7 kHz blinks in and out. The new fit tracks sets of peaks over the utterance with dynamic programming, using a 36 ms analysis window independent of the interrupt rate. A beam retains up to three distinct register decisions at each step. Actual chip histories, waveform error, the strength of tracked components, pitch offsets, ROM changes and boundary curvature influence selection. A final dynamic program revisits attenuation. Proposals remain peak-guided. This is a bounded search.
+2. An attenuation of 15 still produces sound. During source silence the previous fit held pitches near 514 and 561 Hz. The new search compares stationary ROM carriers at F-number zero. Parked lanes stay at attenuation 15. Their phase counters stop while the envelopes can continue to run. A small DC offset and transitions can remain.
+3. Consonants made of a few unrelated whistles can sound like bubbles. For sufficiently long high-frequency, low-energy runs, the waveform encoder can dedicate one of two or three channels to a re-articulated ROM gesture. It uses 05 into 07 or, for stronger energy above 6 kHz, 06 into 04 followed by 07. Preparation, release and recovery take real interrupts. This heuristic can misclassify non-speech sounds. The independent score path uses its existing breath markers and 06 into 04.
+
+The duration of preparation matters. In a separate control, 04 at zero pitch for one tick followed by 07 and a 303 Hz 05 test tone put 99.44% of the test tone's Hann power within 40 Hz of 303 Hz at 60 Hz. The same one-tick choice at 90, 97, 120 and 180 Hz gave 83.82%. Keeping 04 for at least 1/60 s restored about 99.44% at all five rates. This control probes a specific envelope history.
+
+### Two-channel Mandarin results
+
+Each cell lists control and revised values, in that order. See [the full measurements](audio/flow.json).
+
+| Hz | Band motion error (dB) | Weak-bin power (%) | Boundary excess (ppm) | Spectrum cosine |
+| ---: | ---: | ---: | ---: | ---: |
+| 60 | 2.882 → 2.489 | 0.820 → 0.614 | 46.15 → 34.76 | 0.7508 → 0.7262 |
+| 90 | 2.945 → 2.505 | 0.808 → 0.740 | 47.59 → 40.68 | 0.8058 → 0.7388 |
+| 97 | 3.223 → 2.386 | 0.965 → 0.828 | 41.06 → 38.56 | 0.7895 → 0.7471 |
+| 120 | 3.278 → 2.516 | 1.136 → 0.882 | 77.03 → 47.97 | 0.8223 → 0.7567 |
+| 180 | 2.852 → 2.400 | 1.447 → 1.097 | 127.05 → 55.88 | 0.8661 → 0.8070 |
+
+The new two-channel fit has less movement error, with lower full-spectrum similarity at all five rates. In the 60 Hz vowel interiors the mean absolute change in the fraction of power above 1.4 kHz fell from 5.87 to 2.73 dB per 16.67 ms window. The reference measures 0.61 dB. The measured consonants are still much more tonal than the source. On the one-channel 60 Hz fit the fricative flux actually rose from 0.247 to 0.353. Neither these metrics nor the chip checks establish a perceptual improvement. No blind speech recognition results are available.
+
+`flow_metrics.py` uses 40 ms Hann windows every 10 ms. Band motion is the RMS difference between changes in source and output relative log power across nine bands, with a 0.001 power floor and an activity gate at 0.003 of the strongest source frame. Weak-bin power is the fraction of 75–6000 Hz output power where even the strongest source bin within ±50 Hz lies over 22 dB below that frame's source peak. The silence measurement reports raw and mean-removed RMS over 10 ms source windows with peak-to-peak amplitude below 0.0001 of the normalized input. Values are relative to output AC RMS and floored at −160 dB. The additional segment statistics use non-overlapping 735-sample windows at every rate. Flux is one minus the cosine between consecutive magnitude spectra within a segment. The peak share uses the strongest six adjacent FFT bins, about 129 Hz.
+
+### Rebuilding the variable-rate tests
+
+The earlier [peak-tracking converter](http://127.0.0.1:8747/?take=encode) runs alongside the listening service. From this experiment directory, after the baseline and click comparisons are built, run the following commands.
+
+~~~powershell
+python flow.py audio/zh-source.wav .temp/test-97 --hz 97 --lanes 2
+python flow_build.py
+python flow_check.py
+python serve.py --port 8747
+~~~
+
+The converter accepts integer rates from 45 to 400 Hz. A lower rate would need additional handling of the core's 1024-sample buffer. To add another comparison, run `python flow_build.py --families zh-two --hz 113`. The two-channel search works directly from a WAV and uses no transcript or reference segment labels. Only the evaluation uses the marked intervals. The rate is an input parameter. Choosing a rate automatically is outside this experiment.
 
 ## Listen and reproduce on Windows
 
@@ -138,13 +223,13 @@ Start with the three-channel Mandarin [level correction at 60 Hz](http://127.0.0
 
 Seven [rate controls](audio/rate-control.json) repeat each 60 Hz decision for two 120 Hz ticks. All seven have identical libvgm events and PCM16 to the corresponding 60 Hz take. For the original Mandarin three-channel fit, independently re-encoding at 120 Hz increases jumps of at least three attenuation steps from 27.47 to 106.14 per body second across lanes. The [single-tick test](audio/isolate.json) starts each alternative from exactly the same preceding chip history. Holding only the attenuation constant cuts raw boundary curvature from 1032.12 to 85.01 ppm in that 120 Hz take. These raw figures include background curvature. The experiment isolates local changes, with a fresh trial for each boundary.
 
-The original fit proposes up to seven peaks per interrupt. Its typical analysis window shrinks from 27.8 ms to 13.9 ms as the IRQ doubles, and its pitch offsets scale with the IRQ. The search tests actual multi-partial ROM outputs with phase history, then selects a local combination. It has no term across adjacent frames. The candidate pitches are still peak-guided. This release supports only the two tested interrupt grids and does not search arbitrary register trajectories or optimize the interrupt frequency.
+The original fit proposes up to seven peaks per interrupt. Its typical analysis window shrinks from 27.8 ms to 13.9 ms as the IRQ doubles, and its pitch offsets scale with the IRQ. The search tests actual multi-partial ROM outputs with phase history, then selects a local combination. It has no term across adjacent frames. The candidate pitches are still peak-guided. The v1 release covered only 60 and 120 Hz.
 
 - **Level only** fixes ROM, pitch, key state, preparation and release. Each attenuation may move up to two steps from the original. `levels.py` precomputes the output of adjacent offsets by replaying register streams. It batches independent alternatives on spare emulator channels during analysis. The exported stream uses only the requested one to three lanes. Dynamic programming minimizes waveform change and boundary curvature over the clip. The selected path must reproduce the prediction on full replay.
 - **Joint refinement** uses a 27.78 ms analysis window at both rates. It ranks additional pitch and level candidates using the preceding two samples and the first three trial samples, then runs the same level optimization. Short trial renders are discarded. No register change is scheduled inside a tick.
 - **60 Hz pacing** keeps the original formant score on even 120 Hz ticks and adds selected intermediate attenuation changes. See the [score controls](audio/score-rate.json) for the effects of preparation, breath timing and midpoint selection.
 
-Run these after building the baseline to reproduce the [comparison catalog](audio/comparison.json). The page's live upload encoder continues to use the baseline modes.
+Run these after building the baseline to reproduce the [comparison catalog](audio/comparison.json).
 
 ~~~powershell
 & $py rate_control.py
