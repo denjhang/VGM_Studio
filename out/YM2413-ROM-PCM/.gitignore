@@ -21,3 +21,10 @@
 !/treble.csv
 !/verification.json
 !/verification-drums.json
+
+# DigiFM coverage and representative exports.
+!/digifm/compare.csv
+!/digifm/sgm-kick/plus.vgm
+!/digifm/sgm-kick/plus-rates.wav
+!/digifm/hz8000/fluid-piano/plus.vgm
+!/digifm/hz6000/sgm-kick/grid.vgm

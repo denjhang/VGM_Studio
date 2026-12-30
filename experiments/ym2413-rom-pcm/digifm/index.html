@@ -1,0 +1,486 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>DigiFM listening room · VGM Studio</title>
+<style>
+  :root {
+    color-scheme: light;
+    --paper: #f6f5ef;
+    --ink: #142824;
+    --muted: #52635c;
+    --line: #d3d9d1;
+    --accent: #006753;
+    --scope: #102822;
+    --lime: #c8f082;
+    --mono: "Cascadia Mono", Consolas, monospace;
+  }
+  * { box-sizing: border-box }
+  body { margin: 0; background: var(--paper); color: var(--ink); font: 15px/1.5 "Segoe UI", system-ui, sans-serif }
+  main { width: min(1140px, 94%); margin: 0 auto 60px }
+  a { color: var(--accent); text-underline-offset: 3px }
+  a:hover { text-decoration-thickness: 2px }
+  button, select { color: inherit; font: inherit; font-weight: 600; border: 1px solid #b7c4bb; background: #fff; border-radius: 7px; padding: 8px 14px; cursor: pointer }
+  button { white-space: nowrap }
+  button:hover, select:hover { border-color: var(--accent); background: #edf5e9 }
+  :focus-visible { outline: 3px solid #ed912f; outline-offset: 3px }
+  h1, h2, p { margin: 0 }
+  h1 { font-size: clamp(1.8rem, 4.5vw, 2.8rem); line-height: 1.15; letter-spacing: -.045em }
+  h2 { font-size: 1.25rem; letter-spacing: -.02em }
+  .muted { color: var(--muted); font-size: 14px }
+  .bar, .intro, .section, .controls, .chooser, .source, .files { display: flex; align-items: center; gap: 12px; flex-wrap: wrap }
+  .bar, .intro, .section { justify-content: space-between }
+  .bar { padding: 16px 0; border-bottom: 1px solid var(--line); font-size: 13px }
+  .bar strong { color: var(--accent); margin-right: 14px }
+  .intro { margin: 18px 0 14px }
+  .intro p { margin-top: 6px }
+  .rates { margin-bottom: 14px }
+  .rates strong { color: var(--ink) }
+  #rates { display: flex; gap: 5px; margin: 6px 0 }
+  #rates button { flex: 1; color: var(--accent); font-variant-numeric: tabular-nums; padding: 7px 3px }
+  #rates button[aria-pressed="true"] { background: var(--accent); color: white; border-color: var(--accent) }
+  #rates button { padding: 10px 8px; font-size: 16px }
+  #rates small { display: flex; justify-content: space-between; gap: 6px; margin: 3px auto 0; max-width: 136px; color: var(--muted); font: 13px/1.35 var(--mono) }
+  #rates small b { font-weight: 500 }
+  #rates small:last-child, #rates small:last-child b { font-weight: 700; color: var(--ink) }
+  #rates button[aria-pressed=true] small, #rates button[aria-pressed=true] small b { color: #e1f0e9 }
+  #rates button[aria-pressed=true] small:last-child, #rates button[aria-pressed=true] small:last-child b { color: var(--lime) }
+  .rateOptions { margin: 0 0 6px }
+  .rateOptions label { display:flex; gap:8px; align-items:center }
+  .rateOptions select { padding: 5px 10px }
+  #method { max-width: 100%; min-width: 0 }
+  #allRates { background: var(--accent); color: #fff }
+  #allRates:hover { background: #124f42 }
+  #allRates[hidden], #allFile[hidden] { display: none }
+  .chooser { gap: 6px; flex-wrap: nowrap; min-width: 0 }
+  .chooser button { font-size: 18px; padding: 6px 13px }
+  .chooser select { min-width: 0; flex: 1; max-width: 320px }
+  .deck { padding: 20px 24px; border-radius: 13px; color: #eef6ec; background: var(--scope) }
+  .source { justify-content: space-between; margin-bottom: 18px }
+  .source h2 { font-weight: 600 }
+  .source span, #playing { font: 13px/1.5 var(--mono); color: #bbd4c8 }
+  .deck button { color: inherit; background: transparent; border-color: #719088 }
+  .deck button:hover, .deck button[aria-pressed="true"] { background: #28554b; border-color: var(--lime) }
+  #compare { background: var(--lime); color: #132d23; border-color: var(--lime) }
+  #compare:hover { background: #e2ffac }
+  #player { display: block; width: 100%; height: 40px; flex: 1 1 280px }
+  .sequence { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin: 17px 0 12px; font-size: 14px; color: #c6dcd0 }
+  .sequence span { border-top: 3px solid #456259; padding-top: 6px }
+  .sequence .current { color: var(--lime); border-color: currentColor }
+  .deck a { color: #c6dcd0; font-size: 13px }
+  .deck .section { gap: 4px 16px }
+  #playing { color: var(--lime) }
+  .section.title { margin: 22px 0 6px; gap: 8px }
+  .section.title .controls { gap: 8px; min-width: 0 }
+  .grid { display: grid; align-items: center; grid-template-columns: minmax(230px, 1fr) 76px 88px 82px 86px 94px 94px 74px 110px; gap: 9px; padding: 12px 14px }
+  .comparison .grid { grid-template-columns: minmax(166px, 1fr) 76px 88px 82px 86px 94px 94px 74px 86px 110px; padding-block: 7px }
+  .comparison article { margin-bottom: 4px }
+  .comparison .method { align-items: center }
+  .comparison .method strong { font: 600 15px var(--mono); white-space: nowrap }
+  .method small { display: block; color: var(--muted); font-size: 12px }
+  article.current-rate { border-left: 4px solid var(--accent); padding-left: 11px }
+  .header { padding-block: 8px; color: var(--muted); font-size: 12px; font-weight: 600 }
+  article { background: #fff; border: 1px solid var(--line); border-radius: 10px; margin-bottom: 7px }
+  article.playing { background: #edf7e6; border-color: var(--accent) }
+  .method { display: flex; align-items: flex-start; gap: 10px }
+  .method strong { font-size: 16px }
+  .method p { font-size: 13px; color: var(--muted); margin-top: 2px }
+  .method button { color: var(--accent); font-size: 14px; padding: 6px 9px; min-width: 66px }
+  .method button[aria-pressed="true"] { background: var(--accent); color: #fff }
+  .flag { display: block; font-weight: 600; font-size: 13px; color: #a23515; margin: 3px 0 }
+  .failed { background: #fff8f1; border-color: #ebcfb8 }
+  .metric, .header > div:not(:first-child) { text-align: right }
+  .metric { font: 14px/1.5 var(--mono); white-space: nowrap }
+  .metric small { color: var(--muted); font-size: 11px }
+  .registers { display: flex; flex-wrap: wrap; gap: 2px 16px; grid-column: 1/-1; font-size: 12px; color: var(--muted) }
+  .registers span { font-variant-numeric: tabular-nums }
+  .registers button { padding: 0; border: 0; background: transparent; font-weight: 600; color: var(--accent); text-decoration: underline; text-underline-offset: 2px }
+  .registers button:hover { text-decoration-thickness: 2px }
+  .metric.rate { color: var(--accent); font-weight: 600 }
+  .metric.bytes { font-weight: 600 }
+  .files { font-size: 13px; gap: 6px; justify-content: flex-end }
+  .notes { display: grid; grid-template-columns: repeat(2, 1fr); gap: 20px; margin-top: 20px; padding: 16px 0; border-top: 1px solid var(--line) }
+  .notes strong { color: var(--ink) }
+  #error { color: #922f13 }
+  @media (max-width: 1110px) {
+    .grid, .comparison .grid { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px 12px; padding-block: 12px }
+    .header { display: none }
+    .metric { text-align: left }
+    .metric::before { content: attr(data-label); display: block; font: 12px/1.6 "Segoe UI", sans-serif; color: var(--muted) }
+    .method { grid-column: 1/-1 }
+    .comparison .method { grid-column: 1/3 }
+    .comparison .files { grid-column: 3/-1; grid-row: 1; justify-content: flex-end }
+    .files { gap: 18px; justify-content: flex-start }
+    .files a { padding-block: 4px }
+  }
+  @media (max-width: 770px) {
+    #rates { display: grid; grid-template-columns: minmax(0,1fr) }
+    #rates button { display: grid; grid-template-columns: 1fr 1.24fr 1.24fr; align-items: center; gap: 8px; padding: 8px; text-align: left }
+    #rates small { font-size: 12px; margin: 0; gap: 3px; max-width: none }
+    .rateOptions label { flex-wrap: wrap }
+  }
+  @media (max-width: 630px) {
+    .intro { margin-top: 16px }
+    .chooser, .chooser select { width: 100%; max-width: none }
+    .deck { padding: 15px }
+    .source { gap: 3px }
+    .controls { gap: 8px }
+    .deck button { padding: 8px 10px; font-size: 14px }
+    .sequence { grid-template-columns: 1fr 1fr }
+    .sequence { font-size: 13px }
+    .notes { grid-template-columns: 1fr; gap: 10px }
+    #rates button { font-size: 14px }
+    #rates button span { font-size: 13px }
+    .grid, .comparison .grid { gap: 8px 4px; padding-inline: 9px }
+    .files { gap: 8px }
+    .grid .files { grid-column: 1/-1 }
+    .comparison .method { grid-column: 1/3 }
+    .comparison .files { grid-column: 3/-1 }
+    .metric { font-size: 13px }
+    .metric::before { white-space: normal; font-size: 11px }
+    .bar { gap: 5px }
+  }
+  @media (max-width: 420px) {
+    .grid, .comparison .grid { grid-template-columns: repeat(2, minmax(0, 1fr)) }
+    .comparison .files { grid-column: 1/-1; grid-row: auto; justify-content: flex-start }
+  }
+</style>
+</head>
+<body>
+<main>
+  <div class="bar">
+    <span><strong>VGM Studio</strong>YM2413 / ROM PCM</span>
+    <div class="files"><a href="./compare.csv">CSV</a><a href="./audit.json">Register audit</a><a href="./summary.json">JSON</a></div>
+  </div>
+  <header class="intro">
+    <div>
+      <h1>DigiFM listening room</h1>
+      <p class="muted">One melodic channel · ROM instruments 01–15</p>
+    </div>
+    <div class="chooser">
+      <button id="prev" aria-label="Previous sound" disabled>←</button>
+      <select id="clip" aria-label="Select a test sound" disabled><option>Loading sounds…</option></select>
+      <button id="next" aria-label="Next sound" disabled>→</button>
+    </div>
+  </header>
+  <p id="error" role="alert"></p>
+  <div id="results" hidden>
+    <section class="rates muted" aria-labelledby="rateLabel">
+      <div class="section rateOptions">
+        <strong id="rateLabel">Encoder PCM rate · VGM and VGZ sizes in bytes</strong>
+        <label>Method <select id="method" aria-label="Method for sample rate comparison"></select></label>
+      </div>
+      <div id="rates" role="group" aria-labelledby="rateLabel"></div>
+      <p>The original SF2 render, VGM time grid and replay WAVs stay at <strong>44,100 Hz</strong>. The YM2413 model runs at 3,579,545 Hz ÷ 72 ≈ 49.716 kHz.</p>
+      <p>Lower rates narrow the target audio bandwidth. Most methods can still update on any VGM tick. Strict grid limits register updates to the selected rate. Lite favors fewer writes.</p>
+    </section>
+    <section class="deck" aria-label="Listening controls">
+      <div class="source"><h2 id="name"></h2><span id="metadata"></span></div>
+      <div class="controls">
+        <button id="selectedPlay">▶ Play selected</button>
+        <button id="compare">▶ Play A–D</button>
+        <button id="reference">▶ SF2</button>
+        <button id="stop">■ Stop</button>
+        <audio id="player" controls preload="metadata" aria-label="Current audio"></audio>
+      </div>
+      <div id="sequence" class="sequence" aria-label="Comparison order"></div>
+      <div class="section">
+        <p id="playing" role="status"></p>
+        <div class="files"><a id="inputFile">PCM input</a><a id="refFile">SF2 WAV</a><a id="mixFile">A–D WAV</a></div>
+      </div>
+    </section>
+    <section class="comparison" aria-labelledby="compareRates">
+      <div class="section title">
+        <h2 id="compareRates">Compare sample rates</h2>
+        <div class="controls">
+
+          <button id="allRates">▶ Play all rates</button>
+          <a id="allFile">WAV</a>
+        </div>
+      </div>
+      <p class="muted" id="rateOrder"></p>
+      <p class="muted">Saved measures VGM to VGZ compression. The last percentage compares each VGZ with this method at 44,100 Hz.</p>
+      <div id="rateRows"></div>
+    </section>
+    <section aria-labelledby="methods">
+      <div class="section title">
+        <h2 id="methods">Register strategies</h2>
+        <p class="muted">SNR compares the chip with the original SF2. Target SNR uses the selected bandwidth.</p>
+      </div>
+      <p class="muted">Grid is the allowed update rate. Updates and writes/s are averages during the note. One update can write several registers.</p>
+      <div id="rows"></div>
+    </section>
+    <div class="notes muted">
+      <p><strong>Playback.</strong> Use emu2413 at 44.1 kHz, starting from the beginning. MAME and Nuked produce substantially different results. These tests do not validate physical hardware.</p>
+      <p><strong>Listening levels.</strong> A is the rate-matched SF2 reference at a fixed scale of 1600/8192. B uses the previous method. C uses Pitch + ROM and D uses Hybrid. The chip clips are raw libvgm emu2413 renders. The comparison leaves 250 ms between clips.</p>
+      <p><strong>Update rate.</strong> We count each tick with a register change once, including the first tick of the note. Updates can be uneven. Writes/s counts every register command during the same interval.</p>
+      <p><strong>Active changes.</strong> The four counts show changes to the frequency number, octave block, ROM instrument and volume attenuation, in that order. They exclude setup and shutdown.</p>
+    </div>
+  </div>
+</main>
+<script>
+'use strict';
+const byId = id => document.getElementById(id);
+const clip = byId('clip');
+const player = byId('player');
+const playing = byId('playing');
+const sequence = byId('sequence');
+const compare = byId('compare');
+const reference = byId('reference');
+const method = byId('method');
+const allRates = byId('allRates');
+let cases, rates, current, rate, selected, request = 0;
+
+function element(tag, className, text) {
+  const item = document.createElement(tag);
+  if (className) item.className = className;
+  if (text != null) item.textContent = text;
+  return item;
+}
+
+function updateSequence() {
+  const parts = sequence.children;
+  const step = (player.duration + 0.25) / parts.length;
+  const time = player.currentTime;
+  for (let i = 0; i < parts.length; i++) {
+    const inside = selected === compare && time >= i * step && time < (i + 1) * step - 0.25;
+    parts[i].classList.toggle('current', !!selected && !player.ended && (inside || (selected === reference && !i)));
+  }
+}
+
+function mark(active) {
+  if (!selected) return;
+  selected.setAttribute('aria-pressed', String(active));
+  selected.closest('article')?.classList.toggle('playing', active);
+}
+
+function stop() {
+  request++;
+  player.pause();
+  mark(false);
+  selected = null;
+  player.removeAttribute('src');
+  player.load();
+  playing.textContent = 'Choose a clip or play all four in order.';
+  updateSequence();
+}
+
+async function play(button, path, label) {
+  stop();
+  const ticket = request;
+  selected = button;
+  player.setAttribute('aria-description', label);
+  player.src = path;
+  playing.textContent = label;
+  updateSequence();
+  try {
+    await player.play();
+  } catch (error) {
+    if (ticket === request) playing.textContent = error.name === 'NotAllowedError'
+      ? label + ' · Press play in the audio controls.' : 'Could not play ' + label + '. Try the WAV link.';
+  }
+}
+
+player.addEventListener('play', () => {
+  mark(true);
+  if (selected) playing.textContent = player.getAttribute('aria-description') || 'Playing';
+});
+player.addEventListener('pause', () => mark(false));
+for (const event of ['timeupdate', 'durationchange', 'ended']) player.addEventListener(event, updateSequence);
+byId('stop').onclick = stop;
+compare.onclick = () => play(compare, current.rates[rate].compare, 'A–D comparison · ' + hz(rate) + ' · 250 ms gaps');
+reference.onclick = () => play(reference, current.rates[rate].reference, 'A · SF2 reference · ' + hz(rate));
+allRates.onclick = () => play(allRates, current.allRates[method.value], 'All rates · ' + method.selectedOptions[0].text);
+
+const integer = n => Number.isFinite(n) ? n.toLocaleString('en-US') : '–';
+const decimal = n => Number.isFinite(n) ? n.toFixed(2) : '–';
+const hz = n => integer(n) + ' Hz';
+function saving(bytes, original) {
+  if (!Number.isFinite(bytes) || !(original > 0)) return '–';
+  return ((1 - bytes / original) * 100).toFixed(1) + '%';
+}
+function metric(label, value) {
+  const cell = element('div', 'metric', value);
+  cell.dataset.label = label;
+  cell.setAttribute('aria-label', label + ' ' + value);
+  return cell;
+}
+
+const columns = ['SNR · dB', 'Target · dB', 'Updates · kHz', 'Writes/s', 'VGM bytes', 'VGZ bytes', 'Saved'];
+function header(acrossRates) {
+  const labels = [acrossRates ? 'PCM rate' : 'Method', ...columns];
+  if (acrossRates) labels.push('vs 44.1 kHz');
+  const head = element('div', 'grid header');
+  head.append(...labels.concat('Files').map(label => element('div', '', label)));
+  return head;
+}
+
+function rowView(row, pcmRate, acrossRates = false, baseline) {
+  const card = element('article', 'grid' + (row.bad ? ' failed' : ''));
+  const title = row.title + ' · ' + hz(pcmRate);
+  const name = element('div', 'method');
+  const info = element('div');
+  info.append(element('strong', '', acrossRates ? hz(pcmRate) : row.title));
+  if (acrossRates) {
+    info.append(element('small', '', hz(row.gridHz) + ' grid'));
+    if (pcmRate === rate) card.classList.add('current-rate');
+  }
+  if (row.bad) {
+    info.append(element('span', 'flag', acrossRates ? 'May be loud · WAV only' : 'Diagnostic · May be loud. Lower the volume before opening the WAV.'));
+  } else {
+    const button = element('button', '', '▶ Play');
+    button.setAttribute('aria-label', 'Play ' + title);
+    button.setAttribute('aria-pressed', 'false');
+    button.onclick = () => play(button, row.path + '.wav', title);
+    name.append(button);
+  }
+  if (!acrossRates) info.append(element('p', '', row.description));
+  name.append(info);
+  const active = row.active || {};
+  const values = [decimal(row.snr), decimal(row.targetSnr),
+    Number.isFinite(active.updateHz) ? decimal(active.updateHz / 1000) : '–',
+    Number.isFinite(active.writeHz) ? integer(Math.round(active.writeHz)) : '–',
+    integer(row.vgm), integer(row.vgz), saving(row.vgz, row.vgm)];
+  const cells = values.map((value, index) => metric(columns[index], value));
+  cells[2].classList.add('rate');
+  cells[3].classList.add('rate');
+  cells[5].classList.add('bytes');
+  if (acrossRates) cells.push(metric('vs 44.1 kHz', saving(row.vgz, baseline)));
+  const files = element('div', 'files');
+  for (const extension of ['wav', 'vgz', 'vgm']) {
+    const link = element('a', '', extension.toUpperCase());
+    link.href = row.path + '.' + extension;
+    link.setAttribute('aria-label', title + ' ' + extension.toUpperCase());
+    if (extension === 'wav') link.onclick = stop;
+    else link.download = '';
+    files.append(link);
+  }
+  card.append(name, ...cells, files);
+  if (!acrossRates) {
+    const registers = element('div', 'registers');
+    const changes = [active.fnumChanges, active.blockChanges, active.instrumentChanges, active.attenuationChanges];
+    const jump = element('button', '', 'Compare rates ↑');
+    jump.setAttribute('aria-label', 'Compare rates for ' + row.title);
+    jump.onclick = () => {
+      method.value = row.mode;
+      updateMethod();
+      byId('rateLabel').scrollIntoView({block: 'start'});
+      method.focus({preventScroll: true});
+    };
+    registers.append(jump,
+      element('span', '', 'Grid ' + hz(row.gridHz)),
+      element('span', '', 'Attack (65 ms) ' + decimal(row.attack) + ' dB'),
+      element('span', '', 'F-num / Block / ROM / Level · ' + changes.map(integer).join(' / ')),
+      element('span', '', integer(row.writes) + ' total writes'));
+    card.append(registers);
+  }
+  return card;
+}
+
+function updateUrl() {
+  const url = new URL(location.href);
+  url.searchParams.set('clip', current.id);
+  url.searchParams.set('rate', rate);
+  url.searchParams.set('mode', method.value);
+  history.replaceState(null, '', url);
+}
+
+function updateMethod() {
+  stop();
+  updateUrl();
+  const mode = method.value;
+  const rows = rates.map(hz => current.rates[hz].rows.find(row => row.mode === mode));
+  const activeRow = rows[rates.indexOf(rate)];
+  const selectedButton = byId('selectedPlay');
+  selectedButton.hidden = !activeRow || activeRow.bad;
+  selectedButton.textContent = '▶ ' + activeRow.title;
+  selectedButton.onclick = activeRow.bad ? null : () => play(selectedButton,activeRow.path + '.wav',activeRow.title + ' · ' + hz(rate));
+  byId('compareRates').textContent = 'Compare sample rates · ' + activeRow.title;
+  Array.from(byId('rates').children).forEach((button,i) => {
+    const row = rows[i];
+    const sizes = ['VGM','VGZ'].map(kind => {
+      const item = element('small','',kind);
+      item.append(element('b','',integer(row[kind.toLowerCase()])));
+      return item;
+    });
+    button.replaceChildren(element('span','',hz(rates[i])),...sizes);
+    button.setAttribute('aria-label', hz(rates[i]) + ' · VGM ' + integer(row.vgm) + ' bytes · VGZ ' + integer(row.vgz) + ' bytes');
+  });
+  const baseline = rows[rates.indexOf(44100)]?.vgz;
+  const track = current.allRates?.[mode];
+  allRates.hidden = byId('allFile').hidden = !track || rows.some(row => !row || row.bad);
+  if (!allRates.hidden) byId('allFile').href = track;
+  else byId('allFile').removeAttribute('href');
+  byId('rateOrder').textContent = (allRates.hidden ? 'PCM rates · ' : 'Playback order · ') + rates.map(hz).join(' → ');
+  byId('rateRows').replaceChildren(header(true), ...rows.map((row, i) => row
+    ? rowView(row, rates[i], true, baseline)
+    : element('p', 'muted', hz(rates[i]) + ' · No data for this method.')));
+}
+
+function updateRate(nextRate) {
+  rate = nextRate;
+  for (const button of byId('rates').children) button.setAttribute('aria-pressed', String(Number(button.value) === rate));
+  const sample = current.rates[rate];
+  byId('name').textContent = current.title + ' · ' + hz(rate);
+  byId('inputFile').href = sample.input;
+  byId('inputFile').textContent = 'PCM input · ' + hz(rate);
+  byId('inputFile').hidden = rate === 44100;
+  byId('inputFile').onclick = stop;
+  byId('refFile').href = sample.reference;
+  byId('mixFile').href = sample.compare;
+  byId('methods').textContent = 'Register strategies · ' + hz(rate);
+  byId('rows').replaceChildren(header(false), ...sample.rows.map(row => rowView(row, rate)));
+  updateMethod();
+}
+
+function choose(index, mode = method.value) {
+  clip.selectedIndex = (index + cases.length) % cases.length;
+  current = cases[clip.selectedIndex];
+  const source = current.source || {};
+  byId('metadata').textContent = ['bank', 'program', 'key', 'velocity']
+    .filter(key => source[key] != null).map(key => key + ' ' + source[key]).join(' · ');
+  const modes = new Map();
+  for (const hz of rates) {
+    for (const row of current.rates[hz].rows) {
+      if (!modes.has(row.mode)) modes.set(row.mode, row.title);
+    }
+  }
+  method.replaceChildren(...Array.from(modes, ([id, title]) => new Option(title, id)));
+  if (modes.has(mode)) method.value = mode;
+  else if (modes.has('plus')) method.value = 'plus';
+  updateRate(rate);
+}
+
+async function init() {
+  const response = await fetch('./summary.json', {cache: 'no-store'});
+  if (!response.ok) throw new Error('Could not read summary.json (HTTP ' + response.status + ').');
+  const data = await response.json();
+  cases = data.cases;
+  if (!cases?.length) throw new Error('No test sounds in summary.json.');
+  const params = new URL(location.href).searchParams;
+  rates = data.rates.map(Number);
+  const requestedRate = Number(params.get('rate'));
+  rate = rates.includes(requestedRate) ? requestedRate : rates[0];
+  byId('rates').replaceChildren(...rates.map(value => {
+    const button = element('button', '', hz(value));
+    button.value = String(value);
+
+    button.onclick = () => updateRate(value);
+    return button;
+  }));
+  sequence.replaceChildren(...data.sequence.map(label => element('span', '', label)));
+  clip.replaceChildren(...cases.map(item => new Option(item.title, item.id)));
+  method.onchange = updateMethod;
+  clip.onchange = () => choose(clip.selectedIndex);
+  byId('prev').onclick = () => choose(clip.selectedIndex - 1);
+  byId('next').onclick = () => choose(clip.selectedIndex + 1);
+  byId('refFile').onclick = byId('mixFile').onclick = byId('allFile').onclick = stop;
+  choose(Math.max(0, cases.findIndex(item => item.id === params.get('clip'))), params.get('mode'));
+  byId('results').hidden = false;
+  clip.disabled = byId('prev').disabled = byId('next').disabled = false;
+}
+init().catch(error => { byId('error').textContent = error.message; });
+</script>
+</body>
+</html>
