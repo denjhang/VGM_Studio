@@ -28,3 +28,15 @@
 !/digifm/sgm-kick/plus-rates.wav
 !/digifm/hz8000/fluid-piano/plus.vgm
 !/digifm/hz6000/sgm-kick/grid.vgm
+
+# Serialized ROM PCM candidates and selected 16 kHz comparisons.
+!/bus-check/timing.csv
+!/bus-check/*/grid6000.vgz
+!/bus-check/*/grid8000.vgz
+!/bus-check/*/grid11025.vgz
+!/bus-check/*/grid16000.vgz
+!/bus-check/*/hz22050.vgz
+!/bus-check/fluid-piano/grid16000.vgm
+!/bus-check/fluid-piano/grid16000.wav
+!/bus-check/sgm-kick/grid16000.wav
+!/bus-check/sgm-snare/grid16000.wav

@@ -72,6 +72,22 @@ For a conservative hardware candidate that preserves each timestamp up to a fixe
 
 Pin timing also matters. The [YM2413 data sheet, AC characteristics and Fig. A-1](https://map.grauw.nl/resources/sound/yamaha_ym2413_ds.pdf#page=7) specifies minimum A0 setup/hold of 10/10 ns, write-data setup/hold of 10/25 ns, chip-select width of 80 ns and write-pulse width of 110 ns with 30 ns setup. The host must meet these requirements as well as the internal waits, allowing for jitter and bus overhead.
 
+### Serialized single-channel playback
+
+Start with [Fluid piano at 16 kHz](../../out/YM2413-ROM-PCM/bus-check/fluid-piano/grid16000.vgz) · [VGM](../../out/YM2413-ROM-PCM/bus-check/fluid-piano/grid16000.vgm) · [emu2413 replay](../../out/YM2413-ROM-PCM/bus-check/fluid-piano/grid16000.wav) · [SGM kick](../../out/YM2413-ROM-PCM/bus-check/sgm-kick/grid16000.wav) · [SGM snare](../../out/YM2413-ROM-PCM/bus-check/sgm-snare/grid16000.wav).
+
+[bus_check.py](bus_check.py) compares all 420 DigiFM exports with 30 serialized candidates. The candidates use the original one-register Fixed grid profiles at 6, 8, 11.025 and 16 kHz, plus the original 22.05 kHz update profile. Each plays one PCM stream through melodic channel 1. The active note only changes the ROM number and attenuation at address `0x30`. DigiFM Strict grid also permits pitch changes, so a single update there can require several register writes.
+
+Setup halves both F-numbers and doubles the lengths of the two phase-setting pulses in native synthesis cycles. This gives separate timestamps to the writes and preserves the final operator phases in emu2413. The script spaces the stop writes as well. It checks the entire timeline for bus conflicts and compares the original and serialized audio from tick 4300 through the last nonzero reference sample. The quiet setup and shutdown sections can differ.
+
+The [timing table](../../out/YM2413-ROM-PCM/bus-check/timing.csv) uses `fullOutsideSpec` and `fullMinGap` for the complete file. The remaining counts cover the active interval. `addresses` includes the initial address selection. `maxDelayUs` estimates the largest backlog when writes keep their original order and the host can reuse the address latch. It assumes ideal service at the minimum clock intervals. All 30 serialized files have zero full-file spacing violations and at least two ticks between writes. This verifies the schedule and emulator replay. Physical playback still needs a board test.
+
+To reproduce the table and candidate files, complete the [parent build](README.md#rebuild-in-powershell) and [DigiFM matrix](digifm/README.md#reproduction-and-scope), then run the following from the repository root.
+
+```powershell
+& 'C:\Python315\python.exe' -B 'experiments/ym2413-rom-pcm/bus_check.py'
+```
+
 ### Limits of the evidence
 
 The [register map](https://map.grauw.nl/resources/sound/yamaha_ym2413.pdf#page=9) assigns `30–38` to instrument and volume in melody mode. Normal ROM operation uses upper nibbles `1–F`, leaves user instrument `0` and registers `00–07` untouched, and needs no `0F` test mode. The low nibble specifies [nominal attenuation in 3 dB steps up to 45 dB](https://map.grauw.nl/resources/sound/yamaha_ym2413.pdf#page=20). [Chip measurements](https://www.smspower.org/Development/YM2413ReverseEngineeringNotes2015-03-11) show residual output at attenuation 15. A hard mute or exact cancellation cannot be assumed.
