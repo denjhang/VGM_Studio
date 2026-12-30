@@ -1,0 +1,125 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#f6f5ef">
+  <title>YM2413 人声实验室 · ROM 组合音色</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="style.css">
+  <script defer src="app.js"></script>
+</head>
+<body>
+  <svg hidden xmlns="http://www.w3.org/2000/svg">
+    <symbol id="i-play" viewBox="0 0 24 24"><path d="M6 3.7a1 1 0 0 1 1.54-.85l13 8.3a1 1 0 0 1 0 1.7l-13 8.3A1 1 0 0 1 6 20.3Z" stroke="none" fill="currentColor"/></symbol>
+    <symbol id="i-pause" viewBox="0 0 24 24"><path d="M5 4h5v16H5zM14 4h5v16h-5z" stroke="none" fill="currentColor"/></symbol>
+    <symbol id="i-loop" viewBox="0 0 24 24"><path d="m16 2 4 4-4 4M4 13v-3a4 4 0 0 1 4-4h12M8 22l-4-4 4-4M20 11v3a4 4 0 0 1-4 4H4"/></symbol>
+    <symbol id="i-restart" viewBox="0 0 24 24"><path d="M4 4v16M20 5 8 12l12 7Z"/></symbol>
+    <symbol id="i-down" viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4"/></symbol>
+  </svg>
+  <header>
+    <div class="wrap mast">
+      <div class="brand">
+        <svg viewBox="0 0 36 36" aria-hidden="true"><rect width="36" height="36" rx="9" fill="#144d4c"/><path d="M8 16v4m5-9v14m5-19v24m5-18v12m5-8v4" stroke="#f7f7ea" stroke-width="2.4"/><path d="M23 8v1" stroke="#ff935f" stroke-width="2.4"/></svg>
+        <span>YM2413 <strong>人声实验室</strong></span>
+      </div>
+      <div class="links"><a href="README.md" target="_blank" rel="noopener" title="实验说明（英文）">说明 ↗</a><a href="results.json" target="_blank" rel="noopener" title="全部测量结果（JSON）">数据 ↗</a></div>
+    </div>
+    <nav class="wrap" aria-label="实验项目" id="tabs">
+      <button data-tab="wave" aria-current="page">波形直转</button>
+      <button data-tab="score">共振峰语音</button>
+      <button data-tab="vowels">元音</button>
+      <button data-tab="encode">转换 WAV</button>
+    </nav>
+  </header>
+  <main class="wrap">
+    <p id="notice" role="status">正在载入测量结果…</p>
+    <section id="listen" hidden aria-label="试听与分析">
+      <div class="intro">
+        <div><h1 id="title"></h1><p id="summary"></p></div>
+        <div class="choices">
+          <label id="clipChoice"><span class="sr">试听素材</span><select id="clip" title="选择试听素材"></select></label>
+          <div class="switch" id="rates" role="group" aria-label="中断频率" title="每秒允许更新寄存器的次数">
+            <button data-hz="60">60 Hz</button><button data-hz="120">120 Hz</button>
+          </div>
+        </div>
+      </div>
+      <div class="facts" id="facts"></div>
+      <div class="deck">
+        <div class="decktop">
+          <div class="switch" id="listenTo" role="group" aria-label="试听对象">
+            <button data-audio="chip" title="试听芯片回放">YM2413</button><button data-audio="source">原声</button>
+          </div>
+          <label class="variant"><span class="sr">合成方案</span><select id="variant" title="切换合成方案"></select></label>
+          <select id="solo" aria-label="混音或单通道独听" title="选择混音或独听单个通道" hidden></select>
+          <span id="channelInfo" class="mono"></span>
+        </div>
+        <div class="monitors">
+        <div class="plot">
+          <div class="freq" aria-hidden="true"><span>6k</span><span>4k</span><span>2k</span><span>0</span></div>
+          <div class="graph" id="graph">
+            <img id="spec" alt="" draggable="false">
+            <div class="gridlines"></div>
+            <div id="cursor"></div>
+            <input type="range" id="seek" min="0" step="0.001" max="1" value="0" aria-label="拖动调整播放位置">
+          </div>
+          <div class="ticks" id="ticks" aria-hidden="true"></div>
+        </div>
+        <div class="rack" id="rack"></div>
+        </div>
+        <div class="transport">
+          <button id="play" aria-label="播放" title="播放" disabled><svg><use href="#i-play"/></svg></button>
+          <button id="restart" aria-label="从头播放" title="从头播放"><svg><use href="#i-restart"/></svg></button>
+          <button id="loop" aria-pressed="false" title="循环播放当前片段"><svg><use href="#i-loop"/></svg>循环</button>
+          <span class="mono time"><span id="current">0.00</span> / <span id="total">—</span> 秒</span>
+          <div class="downloads" id="files" aria-label="下载文件"></div>
+        </div>
+      </div>
+      <div class="caption">
+        <span id="description"></span><span class="scale" title="以当前音频的最大谱峰为 0 dB，颜色越亮，频率成分越强"><i></i>−60 至 0 dB</span>
+      </div>
+      <section class="paths panel" id="paths"></section>
+      <div id="analysis" class="panels"></div>
+      <audio id="player" preload="auto"></audio>
+    </section>
+    <section id="convert" hidden>
+      <div class="intro"><div><h1>转换 WAV</h1><p>在本机用 YM2413 内置音色重现录音，导出可回放的 VGM 和 VGZ。</p></div></div>
+      <div class="panels">
+        <form id="encoder" class="panel">
+          <fieldset>
+            <label class="upload"><strong>选择 WAV 文件</strong><span>未压缩 PCM · 最长 12 秒 · 最大 10 MiB</span>
+              <input id="wav" type="file" accept=".wav,audio/wav" required>
+            </label>
+            <div class="options">
+              <label>中断频率<select name="hz"><option value="120">120 Hz</option><option value="60">60 Hz</option></select></label>
+              <label>通道数<select name="lanes"><option>3</option><option>2</option><option>1</option></select></label>
+              <label>合成方案<select name="mode"><option value="fit">均衡拟合</option><option value="detail">增强细节</option><option value="flat">等权拟合</option><option value="harmonic">组合泛音</option><option value="sine">近正弦对照</option></select></label>
+            </div>
+            <button type="submit" class="primary">开始转换</button>
+            <button type="submit" id="example" formnovalidate>试转内置“你好世界”</button>
+          </fieldset>
+          <p class="note" id="progress" role="status"></p>
+        </form>
+        <section class="panel" id="encoded">
+          <h2>芯片回放</h2>
+          <p>建议先试一句短语。转换器会在 VGM Studio 的渲染核心上逐帧尝试寄存器组合，再回放导出的文件做校验。</p>
+          <p class="note">本地服务完成转换后会删除临时文件。请在关闭页面或转换下一段录音前下载结果。</p>
+        </section>
+      </div>
+    </section>
+  </main>
+  <footer class="wrap">
+    <span>YM2413 · 九通道旋律模式 · ROM 音色 01–15</span>
+    <span>用户音色 00 留给主音吉他</span>
+    <a href="probe-results.json" target="_blank" rel="noopener">音色实测数据 ↗</a>
+  </footer>
+  <dialog id="quiz" aria-labelledby="quizTitle">
+    <div class="quizhead"><h2 id="quizTitle">你听到了哪个元音？</h2><button id="closeQuiz" aria-label="关闭盲听">×</button></div>
+    <p>从当前芯片回放中随机抽取一个元音。每次独立抽取，可能连续出现同一个元音。</p>
+    <button class="primary" id="repeat">再听一次</button>
+    <div id="guesses"></div>
+    <p id="feedback" role="status"></p>
+    <button id="next" class="primary" disabled>下一题</button>
+  </dialog>
+</body>
+</html>

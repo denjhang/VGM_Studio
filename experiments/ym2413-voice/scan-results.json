@@ -1,0 +1,382 @@
+{
+  "method": "live_opll.wasm, 3579545 Hz. Each [decimal ROM, input Hz] lasts one tick at attenuation 15, gate high. Held ROM 05 at 514 Hz, attenuation 0. Writes only at floor(tick*44100/Hz).",
+  "grid": "All 15 singletons and all 225 ordered pairs including identical ROMs. Independent pitches per step, one representative per normalized block and F-number bit 8 combination. Additional ROM 11 only after two steps ending with modulator in decay at EG 16..126. No global optimality claim.",
+  "notes": [19, 40, 80, 160, 320, 514, 1000, 2000, 4200],
+  "eg": "[modulator stage, modulator attenuation, carrier stage, carrier attenuation], stage 0 attack, 1 decay, 2 sustain, 3 release, 4 damp. EG units 0.375 dB.",
+  "ready": "EG=127 on modulator, carrier in sustain with EG<=8 at both end of preparation and end of tested body. Scan uses one tick of body. Continuous histories use 1..5 ticks.",
+  "measurements": "Cold start. Body AC RMS and Hann power within +/-50 Hz at 0..100 and 400..500 ms. Prep RMS includes leakage and DC. Continuous stress rotates through all 15 prior ROMs on alternate trials. A full gate-low tick follows each phrase and each intervening note.",
+  "rates": {
+    "60": {
+      "scan": {
+        "single": {
+          "tested": 135,
+          "mod127": 0,
+          "ready": 0,
+          "readyByProgram": {},
+          "strongestSuppression": {
+            "steps": [
+              [2, 4200]
+            ],
+            "prep": [2, 22, 2, 8],
+            "body": [2, 22, 2, 8]
+          }
+        },
+        "pair": {
+          "tested": 18225,
+          "mod127": 0,
+          "ready": 0,
+          "readyByProgram": {},
+          "strongestSuppression": {
+            "steps": [
+              [2, 19],
+              [14, 2000]
+            ],
+            "prep": [1, 59, 2, 6],
+            "body": [1, 59, 2, 6]
+          }
+        },
+        "thirdStep11": {
+          "tested": 198,
+          "mod127": 150,
+          "ready": 106,
+          "readyByProgram": {
+            "2-10-11": 12,
+            "2-14-11": 63,
+            "12-10-11": 4,
+            "12-14-11": 27
+          },
+          "strongestSuppression": {
+            "steps": [
+              [2, 19],
+              [10, 2000],
+              [11, 514]
+            ],
+            "prep": [1, 127, 2, 6],
+            "body": [1, 127, 2, 6]
+          }
+        }
+      },
+      "checks": [
+        {
+          "steps": [
+            [2, 19],
+            [14, 19],
+            [11, 514]
+          ],
+          "trace": [
+            [1, 13, 1, 6],
+            [1, 39, 2, 6],
+            [1, 127, 2, 6]
+          ],
+          "prepRms": 0.000789,
+          "early": {
+            "rms": 0.135877,
+            "h1Percent": 99.996875
+          },
+          "late": {
+            "rms": 0.135955,
+            "h1Percent": 99.994003
+          },
+          "histories": 128,
+          "mod127": 9,
+          "ready": 9,
+          "finalCarrierEg": [3, 7]
+        },
+        {
+          "steps": [
+            [7, 4200],
+            [2, 19],
+            [14, 80],
+            [11, 514]
+          ],
+          "trace": [
+            [1, 0, 2, 0],
+            [1, 13, 2, 1],
+            [1, 39, 2, 2],
+            [1, 127, 2, 4]
+          ],
+          "prepRms": 0.000759,
+          "early": {
+            "rms": 0.148199,
+            "h1Percent": 99.995553
+          },
+          "late": {
+            "rms": 0.148215,
+            "h1Percent": 99.995513
+          },
+          "histories": 128,
+          "mod127": 128,
+          "ready": 128,
+          "finalCarrierEg": [0, 4]
+        },
+        {
+          "steps": [
+            [9, 4200],
+            [2, 19],
+            [14, 80],
+            [11, 514]
+          ],
+          "trace": [
+            [0, 21, 0, 21],
+            [1, 13, 0, 21],
+            [1, 39, 2, 1],
+            [1, 127, 2, 3]
+          ],
+          "prepRms": 0.000687,
+          "early": {
+            "rms": 0.154767,
+            "h1Percent": 99.995554
+          },
+          "late": {
+            "rms": 0.154783,
+            "h1Percent": 99.99551
+          },
+          "histories": 128,
+          "mod127": 128,
+          "ready": 128,
+          "finalCarrierEg": [0, 3]
+        },
+        {
+          "steps": [
+            [10, 4200],
+            [10, 4200],
+            [10, 4200],
+            [10, 4200],
+            [14, 4200],
+            [11, 4200]
+          ],
+          "trace": [
+            [1, 2, 2, 0],
+            [1, 5, 2, 0],
+            [1, 7, 2, 0],
+            [1, 10, 2, 0],
+            [1, 54, 2, 1],
+            [1, 127, 2, 2]
+          ],
+          "prepRms": 0.000578,
+          "early": {
+            "rms": 0.161565,
+            "h1Percent": 99.99743
+          },
+          "late": {
+            "rms": 0.161732,
+            "h1Percent": 99.991861
+          },
+          "histories": 128,
+          "mod127": 128,
+          "ready": 128,
+          "finalCarrierEg": [0, 3]
+        }
+      ]
+    },
+    "120": {
+      "scan": {
+        "single": {
+          "tested": 135,
+          "mod127": 0,
+          "ready": 0,
+          "readyByProgram": {},
+          "strongestSuppression": {
+            "steps": [
+              [10, 19]
+            ],
+            "prep": [0, 21, 2, 0],
+            "body": [0, 21, 2, 0]
+          }
+        },
+        "pair": {
+          "tested": 18225,
+          "mod127": 4,
+          "ready": 4,
+          "readyByProgram": {
+            "4-11": 4
+          },
+          "strongestSuppression": {
+            "steps": [
+              [4, 80],
+              [11, 514]
+            ],
+            "prep": [1, 127, 2, 3],
+            "body": [1, 127, 2, 3]
+          }
+        },
+        "thirdStep11": {
+          "tested": 1458,
+          "mod127": 697,
+          "ready": 697,
+          "readyByProgram": {
+            "2-14-11": 72,
+            "4-1-11": 36,
+            "4-2-11": 50,
+            "4-3-11": 36,
+            "4-5-11": 36,
+            "4-6-11": 36,
+            "4-7-11": 36,
+            "4-8-11": 36,
+            "4-9-11": 36,
+            "4-10-11": 36,
+            "4-11-11": 32,
+            "4-12-11": 50,
+            "4-13-11": 36,
+            "4-14-11": 45,
+            "4-15-11": 36,
+            "9-4-11": 16,
+            "12-14-11": 72
+          },
+          "strongestSuppression": {
+            "steps": [
+              [4, 80],
+              [14, 19],
+              [11, 320]
+            ],
+            "prep": [1, 127, 2, 0],
+            "body": [1, 127, 2, 0]
+          }
+        }
+      },
+      "checks": [
+        {
+          "steps": [
+            [2, 80],
+            [14, 80],
+            [11, 514]
+          ],
+          "trace": [
+            [1, 11, 1, 3],
+            [1, 24, 2, 3],
+            [1, 127, 2, 4]
+          ],
+          "prepRms": 0.000855,
+          "early": {
+            "rms": 0.148265,
+            "h1Percent": 99.993212
+          },
+          "late": {
+            "rms": 0.148163,
+            "h1Percent": 99.997644
+          },
+          "histories": 128,
+          "mod127": 7,
+          "ready": 7,
+          "finalCarrierEg": [0, 4]
+        },
+        {
+          "steps": [
+            [7, 4200],
+            [2, 80],
+            [14, 80],
+            [11, 514]
+          ],
+          "trace": [
+            [1, 0, 2, 0],
+            [1, 11, 2, 0],
+            [1, 24, 2, 0],
+            [1, 127, 2, 1]
+          ],
+          "prepRms": 0.000871,
+          "early": {
+            "rms": 0.168901,
+            "h1Percent": 99.991497
+          },
+          "late": {
+            "rms": 0.168716,
+            "h1Percent": 99.998136
+          },
+          "histories": 128,
+          "mod127": 128,
+          "ready": 128,
+          "finalCarrierEg": [0, 2]
+        },
+        {
+          "steps": [
+            [9, 4200],
+            [2, 80],
+            [14, 80],
+            [11, 514]
+          ],
+          "trace": [
+            [0, 55, 0, 55],
+            [1, 10, 0, 55],
+            [1, 23, 2, 0],
+            [1, 127, 2, 1]
+          ],
+          "prepRms": 0.000765,
+          "early": {
+            "rms": 0.168901,
+            "h1Percent": 99.991497
+          },
+          "late": {
+            "rms": 0.168716,
+            "h1Percent": 99.998136
+          },
+          "histories": 128,
+          "mod127": 128,
+          "ready": 128,
+          "finalCarrierEg": [0, 2]
+        },
+        {
+          "steps": [
+            [10, 4200],
+            [10, 4200],
+            [10, 4200],
+            [10, 4200],
+            [10, 4200],
+            [10, 4200],
+            [10, 4200],
+            [10, 4200],
+            [14, 4200],
+            [11, 4200]
+          ],
+          "trace": [
+            [1, 0, 2, 0],
+            [1, 2, 2, 0],
+            [1, 3, 2, 0],
+            [1, 5, 2, 0],
+            [1, 6, 2, 0],
+            [1, 7, 2, 0],
+            [1, 9, 2, 0],
+            [1, 10, 2, 0],
+            [1, 32, 2, 0],
+            [1, 127, 2, 0]
+          ],
+          "prepRms": 0.00053,
+          "early": {
+            "rms": 0.17617,
+            "h1Percent": 99.998162
+          },
+          "late": {
+            "rms": 0.176373,
+            "h1Percent": 99.991438
+          },
+          "histories": 128,
+          "mod127": 128,
+          "ready": 128,
+          "finalCarrierEg": [0, 2]
+        },
+        {
+          "steps": [
+            [4, 80],
+            [11, 4200]
+          ],
+          "trace": [
+            [1, 26, 0, 73],
+            [1, 127, 2, 3]
+          ],
+          "prepRms": 0.000462,
+          "early": {
+            "rms": 0.154711,
+            "h1Percent": 99.997662
+          },
+          "late": {
+            "rms": 0.154846,
+            "h1Percent": 99.9931
+          },
+          "histories": 128,
+          "mod127": 1,
+          "ready": 1,
+          "finalCarrierEg": [2, 3]
+        }
+      ]
+    }
+  }
+}

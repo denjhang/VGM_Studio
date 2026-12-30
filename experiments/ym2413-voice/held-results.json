@@ -1,0 +1,3519 @@
+{
+  "held-harmonic-60": {
+    "hz": 60,
+    "lanes": 3,
+    "frames": 79,
+    "samples": 58065,
+    "writes": 29,
+    "max_writes": 9,
+    "waits": {
+      "735": 79
+    },
+    "patches": [
+      5,
+      7,
+      9,
+      10,
+      11,
+      14
+    ],
+    "held_switches": 5,
+    "key_ons": 3,
+    "timing_ok": true,
+    "roundtrip_ok": true,
+    "raw_peak": 0.291259765625,
+    "gain": 3.0900251466890194,
+    "kind": "wave",
+    "language": "held",
+    "variant": "harmonic",
+    "prefix": 5145,
+    "trials": 19860,
+    "search_replay_ok": true,
+    "correlation": -0.8037,
+    "snr_db": 0.0,
+    "spectrum": 0.9813,
+    "envelope": 0.9996,
+    "coverage": {
+      "settings": {
+        "hz": 60,
+        "sample_rate": 44100,
+        "window_ms": 50,
+        "hop_samples": 735,
+        "ticks_per_window": 3,
+        "fft_size": 8192,
+        "band_hz": [
+          80,
+          6000
+        ],
+        "cap": 15,
+        "depth_db": 25,
+        "prominence_db": 3,
+        "spacing_hz": 60,
+        "tolerance_hz": 25,
+        "tolerance_db": 9,
+        "mask_hz": 40,
+        "min_dense": 6,
+        "rms_gate_db": -30,
+        "periodicity_min": 0.45,
+        "gain": 3.2118398364970573,
+        "candidate_windows": 64
+      },
+      "all": {
+        "windows": 64,
+        "source_mean": 15.0,
+        "output_mean": 12.85938,
+        "lane_means": [
+          10.64062,
+          3.98438,
+          1.0
+        ],
+        "lane_max": [
+          11,
+          4,
+          1
+        ],
+        "lane_survivor_max": [
+          11,
+          4,
+          1
+        ],
+        "any_lane_5_fraction": 1.0,
+        "surviving_5_fraction": 1.0,
+        "union_mean": 11.625,
+        "supported_mean": 11.28125,
+        "mix_mean": 12.3125,
+        "mix_max": 13,
+        "over3_fraction": 1.0,
+        "recall": 0.82083,
+        "precision": 0.95747,
+        "f1": 0.8839,
+        "off_target_power": 0.00205
+      },
+      "dense": {
+        "windows": 64,
+        "source_mean": 15.0,
+        "output_mean": 12.85938,
+        "lane_means": [
+          10.64062,
+          3.98438,
+          1.0
+        ],
+        "lane_max": [
+          11,
+          4,
+          1
+        ],
+        "lane_survivor_max": [
+          11,
+          4,
+          1
+        ],
+        "any_lane_5_fraction": 1.0,
+        "surviving_5_fraction": 1.0,
+        "union_mean": 11.625,
+        "supported_mean": 11.28125,
+        "mix_mean": 12.3125,
+        "mix_max": 13,
+        "over3_fraction": 1.0,
+        "recall": 0.82083,
+        "precision": 0.95747,
+        "f1": 0.8839,
+        "off_target_power": 0.00205
+      },
+      "examples": [
+        {
+          "kind": "lane_max",
+          "time_s": 0.025,
+          "start_sample": 0,
+          "source_hz": [
+            182.0,
+            364.0,
+            546.0,
+            728.0,
+            910.0,
+            1092.0,
+            1274.0,
+            1456.0,
+            1638.0,
+            1820.0,
+            2002.0,
+            2184.0,
+            2366.0,
+            2548.0,
+            2730.0
+          ],
+          "mix_hz": [
+            181.0,
+            363.4,
+            545.2,
+            726.6,
+            909.3,
+            1089.6,
+            1273.4,
+            1452.4,
+            1638.7,
+            1815.2,
+            2001.6,
+            2178.0,
+            2540.7
+          ],
+          "lane_hits_hz": [
+            [
+              182.0,
+              364.0,
+              546.0,
+              728.0,
+              910.0,
+              1092.0,
+              1274.0,
+              1456.0,
+              1638.0,
+              2002.0,
+              2184.0
+            ],
+            [
+              1092.0,
+              1456.0,
+              2184.0,
+              2548.0
+            ],
+            [
+              1638.0
+            ]
+          ],
+          "lane_survivors_hz": [
+            [
+              182.0,
+              364.0,
+              546.0,
+              728.0,
+              910.0,
+              1092.0,
+              1274.0,
+              1456.0,
+              1638.0,
+              2002.0,
+              2184.0
+            ],
+            [
+              1092.0,
+              1456.0,
+              2184.0,
+              2548.0
+            ],
+            [
+              1638.0
+            ]
+          ],
+          "mix_hits_hz": [
+            182.0,
+            364.0,
+            546.0,
+            728.0,
+            910.0,
+            1092.0,
+            1274.0,
+            1456.0,
+            1638.0,
+            1820.0,
+            2002.0,
+            2184.0,
+            2548.0
+          ],
+          "pairs": [
+            {
+              "target_hz": 182.0,
+              "actual_hz": 181.0,
+              "delta_db": -0.12
+            },
+            {
+              "target_hz": 364.0,
+              "actual_hz": 363.4,
+              "delta_db": 0.81
+            },
+            {
+              "target_hz": 546.0,
+              "actual_hz": 545.2,
+              "delta_db": -0.15
+            },
+            {
+              "target_hz": 728.0,
+              "actual_hz": 726.6,
+              "delta_db": -0.1
+            },
+            {
+              "target_hz": 910.0,
+              "actual_hz": 909.3,
+              "delta_db": -0.98
+            },
+            {
+              "target_hz": 1092.0,
+              "actual_hz": 1089.6,
+              "delta_db": 3.42
+            },
+            {
+              "target_hz": 1274.0,
+              "actual_hz": 1273.4,
+              "delta_db": -1.65
+            },
+            {
+              "target_hz": 1456.0,
+              "actual_hz": 1452.4,
+              "delta_db": -0.56
+            },
+            {
+              "target_hz": 1638.0,
+              "actual_hz": 1638.7,
+              "delta_db": 1.24
+            },
+            {
+              "target_hz": 1820.0,
+              "actual_hz": 1815.2,
+              "delta_db": -4.91
+            },
+            {
+              "target_hz": 2002.0,
+              "actual_hz": 2001.6,
+              "delta_db": -8.99
+            },
+            {
+              "target_hz": 2184.0,
+              "actual_hz": 2178.0,
+              "delta_db": -3.2
+            },
+            {
+              "target_hz": 2548.0,
+              "actual_hz": 2540.7,
+              "delta_db": -4.32
+            }
+          ],
+          "lane_pairs": [
+            [
+              {
+                "target_hz": 182.0,
+                "actual_hz": 181.0,
+                "delta_db": -0.12
+              },
+              {
+                "target_hz": 364.0,
+                "actual_hz": 363.2,
+                "delta_db": 2.55
+              },
+              {
+                "target_hz": 546.0,
+                "actual_hz": 545.2,
+                "delta_db": -0.15
+              },
+              {
+                "target_hz": 728.0,
+                "actual_hz": 727.3,
+                "delta_db": -2.29
+              },
+              {
+                "target_hz": 910.0,
+                "actual_hz": 909.3,
+                "delta_db": -0.98
+              },
+              {
+                "target_hz": 1092.0,
+                "actual_hz": 1091.4,
+                "delta_db": -0.07
+              },
+              {
+                "target_hz": 1274.0,
+                "actual_hz": 1273.4,
+                "delta_db": -1.65
+              },
+              {
+                "target_hz": 1456.0,
+                "actual_hz": 1455.5,
+                "delta_db": -4.9
+              },
+              {
+                "target_hz": 1638.0,
+                "actual_hz": 1637.5,
+                "delta_db": -8.2
+              },
+              {
+                "target_hz": 2002.0,
+                "actual_hz": 2001.5,
+                "delta_db": -8.96
+              },
+              {
+                "target_hz": 2184.0,
+                "actual_hz": 2183.7,
+                "delta_db": -8.02
+              }
+            ],
+            [
+              {
+                "target_hz": 1092.0,
+                "actual_hz": 1086.2,
+                "delta_db": -5.47
+              },
+              {
+                "target_hz": 1456.0,
+                "actual_hz": 1448.2,
+                "delta_db": -7.53
+              },
+              {
+                "target_hz": 2184.0,
+                "actual_hz": 2172.4,
+                "delta_db": -8.29
+              },
+              {
+                "target_hz": 2548.0,
+                "actual_hz": 2534.5,
+                "delta_db": -8.97
+              }
+            ],
+            [
+              {
+                "target_hz": 1638.0,
+                "actual_hz": 1638.6,
+                "delta_db": 2.54
+              }
+            ]
+          ]
+        },
+        {
+          "kind": "mix_max",
+          "time_s": 0.025,
+          "start_sample": 0,
+          "source_hz": [
+            182.0,
+            364.0,
+            546.0,
+            728.0,
+            910.0,
+            1092.0,
+            1274.0,
+            1456.0,
+            1638.0,
+            1820.0,
+            2002.0,
+            2184.0,
+            2366.0,
+            2548.0,
+            2730.0
+          ],
+          "mix_hz": [
+            181.0,
+            363.4,
+            545.2,
+            726.6,
+            909.3,
+            1089.6,
+            1273.4,
+            1452.4,
+            1638.7,
+            1815.2,
+            2001.6,
+            2178.0,
+            2540.7
+          ],
+          "lane_hits_hz": [
+            [
+              182.0,
+              364.0,
+              546.0,
+              728.0,
+              910.0,
+              1092.0,
+              1274.0,
+              1456.0,
+              1638.0,
+              2002.0,
+              2184.0
+            ],
+            [
+              1092.0,
+              1456.0,
+              2184.0,
+              2548.0
+            ],
+            [
+              1638.0
+            ]
+          ],
+          "lane_survivors_hz": [
+            [
+              182.0,
+              364.0,
+              546.0,
+              728.0,
+              910.0,
+              1092.0,
+              1274.0,
+              1456.0,
+              1638.0,
+              2002.0,
+              2184.0
+            ],
+            [
+              1092.0,
+              1456.0,
+              2184.0,
+              2548.0
+            ],
+            [
+              1638.0
+            ]
+          ],
+          "mix_hits_hz": [
+            182.0,
+            364.0,
+            546.0,
+            728.0,
+            910.0,
+            1092.0,
+            1274.0,
+            1456.0,
+            1638.0,
+            1820.0,
+            2002.0,
+            2184.0,
+            2548.0
+          ],
+          "pairs": [
+            {
+              "target_hz": 182.0,
+              "actual_hz": 181.0,
+              "delta_db": -0.12
+            },
+            {
+              "target_hz": 364.0,
+              "actual_hz": 363.4,
+              "delta_db": 0.81
+            },
+            {
+              "target_hz": 546.0,
+              "actual_hz": 545.2,
+              "delta_db": -0.15
+            },
+            {
+              "target_hz": 728.0,
+              "actual_hz": 726.6,
+              "delta_db": -0.1
+            },
+            {
+              "target_hz": 910.0,
+              "actual_hz": 909.3,
+              "delta_db": -0.98
+            },
+            {
+              "target_hz": 1092.0,
+              "actual_hz": 1089.6,
+              "delta_db": 3.42
+            },
+            {
+              "target_hz": 1274.0,
+              "actual_hz": 1273.4,
+              "delta_db": -1.65
+            },
+            {
+              "target_hz": 1456.0,
+              "actual_hz": 1452.4,
+              "delta_db": -0.56
+            },
+            {
+              "target_hz": 1638.0,
+              "actual_hz": 1638.7,
+              "delta_db": 1.24
+            },
+            {
+              "target_hz": 1820.0,
+              "actual_hz": 1815.2,
+              "delta_db": -4.91
+            },
+            {
+              "target_hz": 2002.0,
+              "actual_hz": 2001.6,
+              "delta_db": -8.99
+            },
+            {
+              "target_hz": 2184.0,
+              "actual_hz": 2178.0,
+              "delta_db": -3.2
+            },
+            {
+              "target_hz": 2548.0,
+              "actual_hz": 2540.7,
+              "delta_db": -4.32
+            }
+          ],
+          "lane_pairs": [
+            [
+              {
+                "target_hz": 182.0,
+                "actual_hz": 181.0,
+                "delta_db": -0.12
+              },
+              {
+                "target_hz": 364.0,
+                "actual_hz": 363.2,
+                "delta_db": 2.55
+              },
+              {
+                "target_hz": 546.0,
+                "actual_hz": 545.2,
+                "delta_db": -0.15
+              },
+              {
+                "target_hz": 728.0,
+                "actual_hz": 727.3,
+                "delta_db": -2.29
+              },
+              {
+                "target_hz": 910.0,
+                "actual_hz": 909.3,
+                "delta_db": -0.98
+              },
+              {
+                "target_hz": 1092.0,
+                "actual_hz": 1091.4,
+                "delta_db": -0.07
+              },
+              {
+                "target_hz": 1274.0,
+                "actual_hz": 1273.4,
+                "delta_db": -1.65
+              },
+              {
+                "target_hz": 1456.0,
+                "actual_hz": 1455.5,
+                "delta_db": -4.9
+              },
+              {
+                "target_hz": 1638.0,
+                "actual_hz": 1637.5,
+                "delta_db": -8.2
+              },
+              {
+                "target_hz": 2002.0,
+                "actual_hz": 2001.5,
+                "delta_db": -8.96
+              },
+              {
+                "target_hz": 2184.0,
+                "actual_hz": 2183.7,
+                "delta_db": -8.02
+              }
+            ],
+            [
+              {
+                "target_hz": 1092.0,
+                "actual_hz": 1086.2,
+                "delta_db": -5.47
+              },
+              {
+                "target_hz": 1456.0,
+                "actual_hz": 1448.2,
+                "delta_db": -7.53
+              },
+              {
+                "target_hz": 2184.0,
+                "actual_hz": 2172.4,
+                "delta_db": -8.29
+              },
+              {
+                "target_hz": 2548.0,
+                "actual_hz": 2534.5,
+                "delta_db": -8.97
+              }
+            ],
+            [
+              {
+                "target_hz": 1638.0,
+                "actual_hz": 1638.6,
+                "delta_db": 2.54
+              }
+            ]
+          ]
+        },
+        {
+          "kind": "dense_median",
+          "time_s": 0.208333,
+          "start_sample": 8085,
+          "source_hz": [
+            182.0,
+            364.0,
+            546.0,
+            728.0,
+            910.0,
+            1092.0,
+            1274.0,
+            1456.0,
+            1638.0,
+            1820.0,
+            2002.0,
+            2184.0,
+            2366.0,
+            2548.0,
+            2730.0
+          ],
+          "mix_hz": [
+            181.6,
+            363.9,
+            545.8,
+            727.6,
+            909.9,
+            1091.3,
+            1274.0,
+            1455.0,
+            1638.6,
+            1818.5,
+            2002.3,
+            2182.1
+          ],
+          "lane_hits_hz": [
+            [
+              182.0,
+              364.0,
+              546.0,
+              728.0,
+              910.0,
+              1092.0,
+              1274.0,
+              1456.0,
+              1638.0,
+              2002.0,
+              2184.0
+            ],
+            [
+              1092.0,
+              1456.0,
+              2184.0,
+              2548.0
+            ],
+            [
+              1638.0
+            ]
+          ],
+          "lane_survivors_hz": [
+            [
+              182.0,
+              364.0,
+              546.0,
+              728.0,
+              910.0,
+              1092.0,
+              1274.0,
+              1456.0,
+              1638.0,
+              2002.0,
+              2184.0
+            ],
+            [
+              1092.0,
+              1456.0,
+              2184.0
+            ],
+            [
+              1638.0
+            ]
+          ],
+          "mix_hits_hz": [
+            182.0,
+            364.0,
+            546.0,
+            728.0,
+            910.0,
+            1092.0,
+            1274.0,
+            1456.0,
+            1638.0,
+            1820.0,
+            2002.0,
+            2184.0
+          ],
+          "pairs": [
+            {
+              "target_hz": 182.0,
+              "actual_hz": 181.6,
+              "delta_db": -0.02
+            },
+            {
+              "target_hz": 364.0,
+              "actual_hz": 363.9,
+              "delta_db": 0.89
+            },
+            {
+              "target_hz": 546.0,
+              "actual_hz": 545.8,
+              "delta_db": -0.08
+            },
+            {
+              "target_hz": 728.0,
+              "actual_hz": 727.6,
+              "delta_db": -0.17
+            },
+            {
+              "target_hz": 910.0,
+              "actual_hz": 909.9,
+              "delta_db": -0.9
+            },
+            {
+              "target_hz": 1092.0,
+              "actual_hz": 1091.3,
+              "delta_db": 3.03
+            },
+            {
+              "target_hz": 1274.0,
+              "actual_hz": 1274.0,
+              "delta_db": -1.56
+            },
+            {
+              "target_hz": 1456.0,
+              "actual_hz": 1455.0,
+              "delta_db": -1.38
+            },
+            {
+              "target_hz": 1638.0,
+              "actual_hz": 1638.6,
+              "delta_db": 1.44
+            },
+            {
+              "target_hz": 1820.0,
+              "actual_hz": 1818.5,
+              "delta_db": -6.4
+            },
+            {
+              "target_hz": 2002.0,
+              "actual_hz": 2002.3,
+              "delta_db": -8.94
+            },
+            {
+              "target_hz": 2184.0,
+              "actual_hz": 2182.1,
+              "delta_db": -5.54
+            }
+          ],
+          "lane_pairs": [
+            [
+              {
+                "target_hz": 182.0,
+                "actual_hz": 181.6,
+                "delta_db": -0.02
+              },
+              {
+                "target_hz": 364.0,
+                "actual_hz": 363.8,
+                "delta_db": 2.61
+              },
+              {
+                "target_hz": 546.0,
+                "actual_hz": 545.8,
+                "delta_db": -0.08
+              },
+              {
+                "target_hz": 728.0,
+                "actual_hz": 727.9,
+                "delta_db": -2.21
+              },
+              {
+                "target_hz": 910.0,
+                "actual_hz": 909.9,
+                "delta_db": -0.9
+              },
+              {
+                "target_hz": 1092.0,
+                "actual_hz": 1092.0,
+                "delta_db": 0.0
+              },
+              {
+                "target_hz": 1274.0,
+                "actual_hz": 1274.0,
+                "delta_db": -1.57
+              },
+              {
+                "target_hz": 1456.0,
+                "actual_hz": 1456.1,
+                "delta_db": -4.76
+              },
+              {
+                "target_hz": 1638.0,
+                "actual_hz": 1638.2,
+                "delta_db": -8.09
+              },
+              {
+                "target_hz": 2002.0,
+                "actual_hz": 2002.3,
+                "delta_db": -8.93
+              },
+              {
+                "target_hz": 2184.0,
+                "actual_hz": 2184.3,
+                "delta_db": -7.9
+              }
+            ],
+            [
+              {
+                "target_hz": 1092.0,
+                "actual_hz": 1089.9,
+                "delta_db": -5.46
+              },
+              {
+                "target_hz": 1456.0,
+                "actual_hz": 1453.2,
+                "delta_db": -7.52
+              },
+              {
+                "target_hz": 2184.0,
+                "actual_hz": 2179.8,
+                "delta_db": -8.26
+              },
+              {
+                "target_hz": 2548.0,
+                "actual_hz": 2543.1,
+                "delta_db": -8.91
+              }
+            ],
+            [
+              {
+                "target_hz": 1638.0,
+                "actual_hz": 1638.6,
+                "delta_db": 2.53
+              }
+            ]
+          ]
+        }
+      ]
+    },
+    "held": {
+      "f0": 182.0,
+      "harmonics": 15,
+      "samples": 48510,
+      "interior_writes": 0,
+      "prefix_frames": [
+        [
+          [
+            14,
+            514.0,
+            15,
+            true
+          ],
+          [
+            5,
+            514.0,
+            15,
+            true
+          ],
+          [
+            10,
+            4200,
+            15,
+            true
+          ]
+        ],
+        [
+          [
+            14,
+            514.0,
+            15,
+            true
+          ],
+          [
+            5,
+            514.0,
+            15,
+            true
+          ],
+          [
+            10,
+            4200,
+            15,
+            true
+          ]
+        ],
+        [
+          [
+            14,
+            514.0,
+            15,
+            true
+          ],
+          [
+            5,
+            514.0,
+            15,
+            true
+          ],
+          [
+            10,
+            4200,
+            15,
+            true
+          ]
+        ],
+        [
+          [
+            14,
+            514.0,
+            15,
+            true
+          ],
+          [
+            5,
+            514.0,
+            15,
+            true
+          ],
+          [
+            10,
+            4200,
+            15,
+            true
+          ]
+        ],
+        [
+          [
+            14,
+            514.0,
+            15,
+            true
+          ],
+          [
+            5,
+            514.0,
+            15,
+            true
+          ],
+          [
+            14,
+            4200,
+            15,
+            true
+          ]
+        ],
+        [
+          [
+            14,
+            514.0,
+            15,
+            true
+          ],
+          [
+            5,
+            514.0,
+            15,
+            true
+          ],
+          [
+            11,
+            4200,
+            15,
+            true
+          ]
+        ],
+        [
+          [
+            14,
+            514.0,
+            15,
+            true
+          ],
+          [
+            5,
+            514.0,
+            15,
+            true
+          ],
+          [
+            5,
+            514.0,
+            15,
+            true
+          ]
+        ]
+      ],
+      "body": [
+        [
+          7,
+          182.0,
+          0,
+          true
+        ],
+        [
+          9,
+          364.0,
+          3,
+          true
+        ],
+        [
+          5,
+          1638.0,
+          5,
+          true
+        ]
+      ],
+      "bank_size": 225,
+      "search_cost": 0.055998,
+      "choices": [
+        [
+          14,
+          7,
+          1,
+          0
+        ],
+        [
+          5,
+          9,
+          2,
+          3
+        ],
+        [
+          "deep",
+          5,
+          9,
+          5
+        ]
+      ]
+    }
+  },
+  "held-sine-60": {
+    "hz": 60,
+    "lanes": 3,
+    "frames": 79,
+    "samples": 58065,
+    "writes": 38,
+    "max_writes": 9,
+    "waits": {
+      "735": 79
+    },
+    "patches": [
+      5,
+      10,
+      11,
+      14
+    ],
+    "held_switches": 9,
+    "key_ons": 3,
+    "timing_ok": true,
+    "roundtrip_ok": true,
+    "raw_peak": 0.49932861328125,
+    "gain": 1.8024202420242024,
+    "kind": "wave",
+    "language": "held",
+    "variant": "sine",
+    "prefix": 5145,
+    "trials": 1170,
+    "search_replay_ok": true,
+    "correlation": 0.7577,
+    "snr_db": 3.71,
+    "spectrum": 0.7973,
+    "envelope": 0.9997,
+    "coverage": {
+      "settings": {
+        "hz": 60,
+        "sample_rate": 44100,
+        "window_ms": 50,
+        "hop_samples": 735,
+        "ticks_per_window": 3,
+        "fft_size": 8192,
+        "band_hz": [
+          80,
+          6000
+        ],
+        "cap": 15,
+        "depth_db": 25,
+        "prominence_db": 3,
+        "spacing_hz": 60,
+        "tolerance_hz": 25,
+        "tolerance_db": 9,
+        "mask_hz": 40,
+        "min_dense": 6,
+        "rms_gate_db": -30,
+        "periodicity_min": 0.45,
+        "gain": 1.5466964834232044,
+        "candidate_windows": 64
+      },
+      "all": {
+        "windows": 64,
+        "source_mean": 15.0,
+        "output_mean": 3.0,
+        "lane_means": [
+          1.0,
+          1.0,
+          1.0
+        ],
+        "lane_max": [
+          1,
+          1,
+          1
+        ],
+        "lane_survivor_max": [
+          1,
+          1,
+          1
+        ],
+        "any_lane_5_fraction": 0.0,
+        "surviving_5_fraction": 0.0,
+        "union_mean": 3.0,
+        "supported_mean": 3.0,
+        "mix_mean": 3.0,
+        "mix_max": 3,
+        "over3_fraction": 0.0,
+        "recall": 0.2,
+        "precision": 1.0,
+        "f1": 0.33333,
+        "off_target_power": 0.00051
+      },
+      "dense": {
+        "windows": 64,
+        "source_mean": 15.0,
+        "output_mean": 3.0,
+        "lane_means": [
+          1.0,
+          1.0,
+          1.0
+        ],
+        "lane_max": [
+          1,
+          1,
+          1
+        ],
+        "lane_survivor_max": [
+          1,
+          1,
+          1
+        ],
+        "any_lane_5_fraction": 0.0,
+        "surviving_5_fraction": 0.0,
+        "union_mean": 3.0,
+        "supported_mean": 3.0,
+        "mix_mean": 3.0,
+        "mix_max": 3,
+        "over3_fraction": 0.0,
+        "recall": 0.2,
+        "precision": 1.0,
+        "f1": 0.33333,
+        "off_target_power": 0.00051
+      },
+      "examples": [
+        {
+          "kind": "lane_max",
+          "time_s": 0.025,
+          "start_sample": 0,
+          "source_hz": [
+            182.0,
+            364.0,
+            546.0,
+            728.0,
+            910.0,
+            1092.0,
+            1274.0,
+            1456.0,
+            1638.0,
+            1820.0,
+            2002.0,
+            2184.0,
+            2366.0,
+            2548.0,
+            2730.0
+          ],
+          "mix_hz": [
+            182.1,
+            364.1,
+            546.2
+          ],
+          "lane_hits_hz": [
+            [
+              182.0
+            ],
+            [
+              364.0
+            ],
+            [
+              546.0
+            ]
+          ],
+          "lane_survivors_hz": [
+            [
+              182.0
+            ],
+            [
+              364.0
+            ],
+            [
+              546.0
+            ]
+          ],
+          "mix_hits_hz": [
+            182.0,
+            364.0,
+            546.0
+          ],
+          "pairs": [
+            {
+              "target_hz": 182.0,
+              "actual_hz": 182.1,
+              "delta_db": 1.47
+            },
+            {
+              "target_hz": 364.0,
+              "actual_hz": 364.1,
+              "delta_db": 2.41
+            },
+            {
+              "target_hz": 546.0,
+              "actual_hz": 546.2,
+              "delta_db": 2.5
+            }
+          ],
+          "lane_pairs": [
+            [
+              {
+                "target_hz": 182.0,
+                "actual_hz": 182.1,
+                "delta_db": 1.47
+              }
+            ],
+            [
+              {
+                "target_hz": 364.0,
+                "actual_hz": 364.1,
+                "delta_db": 2.41
+              }
+            ],
+            [
+              {
+                "target_hz": 546.0,
+                "actual_hz": 546.2,
+                "delta_db": 2.5
+              }
+            ]
+          ]
+        },
+        {
+          "kind": "mix_max",
+          "time_s": 0.025,
+          "start_sample": 0,
+          "source_hz": [
+            182.0,
+            364.0,
+            546.0,
+            728.0,
+            910.0,
+            1092.0,
+            1274.0,
+            1456.0,
+            1638.0,
+            1820.0,
+            2002.0,
+            2184.0,
+            2366.0,
+            2548.0,
+            2730.0
+          ],
+          "mix_hz": [
+            182.1,
+            364.1,
+            546.2
+          ],
+          "lane_hits_hz": [
+            [
+              182.0
+            ],
+            [
+              364.0
+            ],
+            [
+              546.0
+            ]
+          ],
+          "lane_survivors_hz": [
+            [
+              182.0
+            ],
+            [
+              364.0
+            ],
+            [
+              546.0
+            ]
+          ],
+          "mix_hits_hz": [
+            182.0,
+            364.0,
+            546.0
+          ],
+          "pairs": [
+            {
+              "target_hz": 182.0,
+              "actual_hz": 182.1,
+              "delta_db": 1.47
+            },
+            {
+              "target_hz": 364.0,
+              "actual_hz": 364.1,
+              "delta_db": 2.41
+            },
+            {
+              "target_hz": 546.0,
+              "actual_hz": 546.2,
+              "delta_db": 2.5
+            }
+          ],
+          "lane_pairs": [
+            [
+              {
+                "target_hz": 182.0,
+                "actual_hz": 182.1,
+                "delta_db": 1.47
+              }
+            ],
+            [
+              {
+                "target_hz": 364.0,
+                "actual_hz": 364.1,
+                "delta_db": 2.41
+              }
+            ],
+            [
+              {
+                "target_hz": 546.0,
+                "actual_hz": 546.2,
+                "delta_db": 2.5
+              }
+            ]
+          ]
+        },
+        {
+          "kind": "dense_median",
+          "time_s": 0.541667,
+          "start_sample": 22785,
+          "source_hz": [
+            182.0,
+            364.0,
+            546.0,
+            728.0,
+            910.0,
+            1092.0,
+            1274.0,
+            1456.0,
+            1638.0,
+            1820.0,
+            2002.0,
+            2184.0,
+            2366.0,
+            2548.0,
+            2730.0
+          ],
+          "mix_hz": [
+            182.1,
+            364.1,
+            546.2
+          ],
+          "lane_hits_hz": [
+            [
+              182.0
+            ],
+            [
+              364.0
+            ],
+            [
+              546.0
+            ]
+          ],
+          "lane_survivors_hz": [
+            [
+              182.0
+            ],
+            [
+              364.0
+            ],
+            [
+              546.0
+            ]
+          ],
+          "mix_hits_hz": [
+            182.0,
+            364.0,
+            546.0
+          ],
+          "pairs": [
+            {
+              "target_hz": 182.0,
+              "actual_hz": 182.1,
+              "delta_db": 1.46
+            },
+            {
+              "target_hz": 364.0,
+              "actual_hz": 364.1,
+              "delta_db": 2.41
+            },
+            {
+              "target_hz": 546.0,
+              "actual_hz": 546.2,
+              "delta_db": 2.5
+            }
+          ],
+          "lane_pairs": [
+            [
+              {
+                "target_hz": 182.0,
+                "actual_hz": 182.1,
+                "delta_db": 1.46
+              }
+            ],
+            [
+              {
+                "target_hz": 364.0,
+                "actual_hz": 364.1,
+                "delta_db": 2.41
+              }
+            ],
+            [
+              {
+                "target_hz": 546.0,
+                "actual_hz": 546.2,
+                "delta_db": 2.5
+              }
+            ]
+          ]
+        }
+      ]
+    },
+    "held": {
+      "f0": 182.0,
+      "harmonics": 15,
+      "samples": 48510,
+      "interior_writes": 0,
+      "prefix_frames": [
+        [
+          [
+            10,
+            4200,
+            15,
+            true
+          ],
+          [
+            10,
+            4200,
+            15,
+            true
+          ],
+          [
+            10,
+            4200,
+            15,
+            true
+          ]
+        ],
+        [
+          [
+            10,
+            4200,
+            15,
+            true
+          ],
+          [
+            10,
+            4200,
+            15,
+            true
+          ],
+          [
+            10,
+            4200,
+            15,
+            true
+          ]
+        ],
+        [
+          [
+            10,
+            4200,
+            15,
+            true
+          ],
+          [
+            10,
+            4200,
+            15,
+            true
+          ],
+          [
+            10,
+            4200,
+            15,
+            true
+          ]
+        ],
+        [
+          [
+            10,
+            4200,
+            15,
+            true
+          ],
+          [
+            10,
+            4200,
+            15,
+            true
+          ],
+          [
+            10,
+            4200,
+            15,
+            true
+          ]
+        ],
+        [
+          [
+            14,
+            4200,
+            15,
+            true
+          ],
+          [
+            14,
+            4200,
+            15,
+            true
+          ],
+          [
+            14,
+            4200,
+            15,
+            true
+          ]
+        ],
+        [
+          [
+            11,
+            4200,
+            15,
+            true
+          ],
+          [
+            11,
+            4200,
+            15,
+            true
+          ],
+          [
+            11,
+            4200,
+            15,
+            true
+          ]
+        ],
+        [
+          [
+            5,
+            514.0,
+            15,
+            true
+          ],
+          [
+            5,
+            514.0,
+            15,
+            true
+          ],
+          [
+            5,
+            514.0,
+            15,
+            true
+          ]
+        ]
+      ],
+      "body": [
+        [
+          5,
+          182.0,
+          0,
+          true
+        ],
+        [
+          5,
+          364.0,
+          1,
+          true
+        ],
+        [
+          5,
+          546.0,
+          1,
+          true
+        ]
+      ],
+      "bank_size": 15,
+      "search_cost": 0.426376,
+      "choices": [
+        [
+          "deep",
+          5,
+          1,
+          0
+        ],
+        [
+          "deep",
+          5,
+          2,
+          1
+        ],
+        [
+          "deep",
+          5,
+          3,
+          1
+        ]
+      ]
+    }
+  },
+  "held-harmonic-120": {
+    "hz": 120,
+    "lanes": 3,
+    "frames": 155,
+    "samples": 56962,
+    "writes": 24,
+    "max_writes": 9,
+    "waits": {
+      "367": 78,
+      "368": 77
+    },
+    "patches": [
+      5,
+      6,
+      7,
+      9,
+      14
+    ],
+    "held_switches": 3,
+    "key_ons": 3,
+    "timing_ok": true,
+    "roundtrip_ok": true,
+    "raw_peak": 0.262481689453125,
+    "gain": 3.4288106034182073,
+    "kind": "wave",
+    "language": "held",
+    "variant": "harmonic",
+    "prefix": 4042,
+    "trials": 19860,
+    "search_replay_ok": true,
+    "correlation": -0.0447,
+    "snr_db": 0.0,
+    "spectrum": 0.981,
+    "envelope": 0.9997,
+    "coverage": {
+      "settings": {
+        "hz": 120,
+        "sample_rate": 44100,
+        "window_ms": 50,
+        "hop_samples": 735,
+        "ticks_per_window": 6,
+        "fft_size": 8192,
+        "band_hz": [
+          80,
+          6000
+        ],
+        "cap": 15,
+        "depth_db": 25,
+        "prominence_db": 3,
+        "spacing_hz": 60,
+        "tolerance_hz": 25,
+        "tolerance_db": 9,
+        "mask_hz": 40,
+        "min_dense": 6,
+        "rms_gate_db": -30,
+        "periodicity_min": 0.45,
+        "gain": 3.4909703071458225,
+        "candidate_windows": 64
+      },
+      "all": {
+        "windows": 64,
+        "source_mean": 15.0,
+        "output_mean": 14.90625,
+        "lane_means": [
+          14.0,
+          2.0,
+          0.0
+        ],
+        "lane_max": [
+          14,
+          2,
+          0
+        ],
+        "lane_survivor_max": [
+          14,
+          2,
+          0
+        ],
+        "any_lane_5_fraction": 1.0,
+        "surviving_5_fraction": 1.0,
+        "union_mean": 14.0,
+        "supported_mean": 14.0,
+        "mix_mean": 14.0,
+        "mix_max": 14,
+        "over3_fraction": 1.0,
+        "recall": 0.93333,
+        "precision": 0.9392,
+        "f1": 0.93626,
+        "off_target_power": 0.00341
+      },
+      "dense": {
+        "windows": 64,
+        "source_mean": 15.0,
+        "output_mean": 14.90625,
+        "lane_means": [
+          14.0,
+          2.0,
+          0.0
+        ],
+        "lane_max": [
+          14,
+          2,
+          0
+        ],
+        "lane_survivor_max": [
+          14,
+          2,
+          0
+        ],
+        "any_lane_5_fraction": 1.0,
+        "surviving_5_fraction": 1.0,
+        "union_mean": 14.0,
+        "supported_mean": 14.0,
+        "mix_mean": 14.0,
+        "mix_max": 14,
+        "over3_fraction": 1.0,
+        "recall": 0.93333,
+        "precision": 0.9392,
+        "f1": 0.93626,
+        "off_target_power": 0.00341
+      },
+      "examples": [
+        {
+          "kind": "lane_max",
+          "time_s": 0.025,
+          "start_sample": 0,
+          "source_hz": [
+            182.0,
+            364.0,
+            546.0,
+            728.0,
+            910.0,
+            1092.0,
+            1274.0,
+            1456.0,
+            1638.0,
+            1820.0,
+            2002.0,
+            2184.0,
+            2366.0,
+            2548.0,
+            2730.0
+          ],
+          "mix_hz": [
+            181.3,
+            363.4,
+            545.5,
+            727.6,
+            909.7,
+            1091.7,
+            1273.8,
+            1456.0,
+            1637.8,
+            1820.2,
+            2001.9,
+            2184.3,
+            2365.8,
+            2548.4,
+            2912.4
+          ],
+          "lane_hits_hz": [
+            [
+              182.0,
+              364.0,
+              546.0,
+              728.0,
+              910.0,
+              1092.0,
+              1274.0,
+              1456.0,
+              1638.0,
+              1820.0,
+              2002.0,
+              2184.0,
+              2366.0,
+              2548.0
+            ],
+            [
+              2184.0,
+              2548.0
+            ],
+            []
+          ],
+          "lane_survivors_hz": [
+            [
+              182.0,
+              364.0,
+              546.0,
+              728.0,
+              910.0,
+              1092.0,
+              1274.0,
+              1456.0,
+              1638.0,
+              1820.0,
+              2002.0,
+              2184.0,
+              2366.0,
+              2548.0
+            ],
+            [
+              2184.0,
+              2548.0
+            ],
+            []
+          ],
+          "mix_hits_hz": [
+            182.0,
+            364.0,
+            546.0,
+            728.0,
+            910.0,
+            1092.0,
+            1274.0,
+            1456.0,
+            1638.0,
+            1820.0,
+            2002.0,
+            2184.0,
+            2366.0,
+            2548.0
+          ],
+          "pairs": [
+            {
+              "target_hz": 182.0,
+              "actual_hz": 181.3,
+              "delta_db": -0.82
+            },
+            {
+              "target_hz": 364.0,
+              "actual_hz": 363.4,
+              "delta_db": 1.18
+            },
+            {
+              "target_hz": 546.0,
+              "actual_hz": 545.5,
+              "delta_db": 0.25
+            },
+            {
+              "target_hz": 728.0,
+              "actual_hz": 727.6,
+              "delta_db": -1.34
+            },
+            {
+              "target_hz": 910.0,
+              "actual_hz": 909.7,
+              "delta_db": 1.24
+            },
+            {
+              "target_hz": 1092.0,
+              "actual_hz": 1091.7,
+              "delta_db": 2.62
+            },
+            {
+              "target_hz": 1274.0,
+              "actual_hz": 1273.8,
+              "delta_db": 0.9
+            },
+            {
+              "target_hz": 1456.0,
+              "actual_hz": 1456.0,
+              "delta_db": -0.02
+            },
+            {
+              "target_hz": 1638.0,
+              "actual_hz": 1637.8,
+              "delta_db": -5.82
+            },
+            {
+              "target_hz": 1820.0,
+              "actual_hz": 1820.2,
+              "delta_db": -3.14
+            },
+            {
+              "target_hz": 2002.0,
+              "actual_hz": 2001.9,
+              "delta_db": -6.76
+            },
+            {
+              "target_hz": 2184.0,
+              "actual_hz": 2184.3,
+              "delta_db": -0.74
+            },
+            {
+              "target_hz": 2366.0,
+              "actual_hz": 2365.8,
+              "delta_db": -5.66
+            },
+            {
+              "target_hz": 2548.0,
+              "actual_hz": 2548.4,
+              "delta_db": -2.01
+            }
+          ],
+          "lane_pairs": [
+            [
+              {
+                "target_hz": 182.0,
+                "actual_hz": 181.3,
+                "delta_db": -0.53
+              },
+              {
+                "target_hz": 364.0,
+                "actual_hz": 363.5,
+                "delta_db": 2.71
+              },
+              {
+                "target_hz": 546.0,
+                "actual_hz": 545.5,
+                "delta_db": 0.24
+              },
+              {
+                "target_hz": 728.0,
+                "actual_hz": 727.6,
+                "delta_db": -1.67
+              },
+              {
+                "target_hz": 910.0,
+                "actual_hz": 909.6,
+                "delta_db": -0.17
+              },
+              {
+                "target_hz": 1092.0,
+                "actual_hz": 1091.6,
+                "delta_db": 0.92
+              },
+              {
+                "target_hz": 1274.0,
+                "actual_hz": 1273.7,
+                "delta_db": -0.48
+              },
+              {
+                "target_hz": 1456.0,
+                "actual_hz": 1455.7,
+                "delta_db": -3.47
+              },
+              {
+                "target_hz": 1638.0,
+                "actual_hz": 1637.8,
+                "delta_db": -6.61
+              },
+              {
+                "target_hz": 1820.0,
+                "actual_hz": 1819.9,
+                "delta_db": -7.89
+              },
+              {
+                "target_hz": 2002.0,
+                "actual_hz": 2001.8,
+                "delta_db": -7.06
+              },
+              {
+                "target_hz": 2184.0,
+                "actual_hz": 2183.9,
+                "delta_db": -5.84
+              },
+              {
+                "target_hz": 2366.0,
+                "actual_hz": 2365.8,
+                "delta_db": -5.72
+              },
+              {
+                "target_hz": 2548.0,
+                "actual_hz": 2548.0,
+                "delta_db": -6.59
+              }
+            ],
+            [
+              {
+                "target_hz": 2184.0,
+                "actual_hz": 2184.7,
+                "delta_db": -7.68
+              },
+              {
+                "target_hz": 2548.0,
+                "actual_hz": 2548.8,
+                "delta_db": -8.27
+              }
+            ],
+            []
+          ]
+        },
+        {
+          "kind": "mix_max",
+          "time_s": 0.241667,
+          "start_sample": 9555,
+          "source_hz": [
+            182.0,
+            364.0,
+            546.0,
+            728.0,
+            910.0,
+            1092.0,
+            1274.0,
+            1456.0,
+            1638.0,
+            1820.0,
+            2002.0,
+            2184.0,
+            2366.0,
+            2548.0,
+            2730.0
+          ],
+          "mix_hz": [
+            181.9,
+            363.9,
+            546.0,
+            728.1,
+            910.2,
+            1092.2,
+            1274.3,
+            1456.4,
+            1638.4,
+            1820.5,
+            2002.5,
+            2184.6,
+            2366.6,
+            2548.7
+          ],
+          "lane_hits_hz": [
+            [
+              182.0,
+              364.0,
+              546.0,
+              728.0,
+              910.0,
+              1092.0,
+              1274.0,
+              1456.0,
+              1638.0,
+              1820.0,
+              2002.0,
+              2184.0,
+              2366.0,
+              2548.0
+            ],
+            [
+              2184.0,
+              2548.0
+            ],
+            []
+          ],
+          "lane_survivors_hz": [
+            [
+              182.0,
+              364.0,
+              546.0,
+              728.0,
+              910.0,
+              1092.0,
+              1274.0,
+              1456.0,
+              1638.0,
+              1820.0,
+              2002.0,
+              2184.0,
+              2366.0,
+              2548.0
+            ],
+            [
+              2184.0,
+              2548.0
+            ],
+            []
+          ],
+          "mix_hits_hz": [
+            182.0,
+            364.0,
+            546.0,
+            728.0,
+            910.0,
+            1092.0,
+            1274.0,
+            1456.0,
+            1638.0,
+            1820.0,
+            2002.0,
+            2184.0,
+            2366.0,
+            2548.0
+          ],
+          "pairs": [
+            {
+              "target_hz": 182.0,
+              "actual_hz": 181.9,
+              "delta_db": -0.28
+            },
+            {
+              "target_hz": 364.0,
+              "actual_hz": 363.9,
+              "delta_db": 1.12
+            },
+            {
+              "target_hz": 546.0,
+              "actual_hz": 546.0,
+              "delta_db": 0.51
+            },
+            {
+              "target_hz": 728.0,
+              "actual_hz": 728.1,
+              "delta_db": -1.44
+            },
+            {
+              "target_hz": 910.0,
+              "actual_hz": 910.2,
+              "delta_db": 1.29
+            },
+            {
+              "target_hz": 1092.0,
+              "actual_hz": 1092.2,
+              "delta_db": 2.68
+            },
+            {
+              "target_hz": 1274.0,
+              "actual_hz": 1274.3,
+              "delta_db": 0.87
+            },
+            {
+              "target_hz": 1456.0,
+              "actual_hz": 1456.4,
+              "delta_db": -0.0
+            },
+            {
+              "target_hz": 1638.0,
+              "actual_hz": 1638.4,
+              "delta_db": -5.85
+            },
+            {
+              "target_hz": 1820.0,
+              "actual_hz": 1820.5,
+              "delta_db": -3.27
+            },
+            {
+              "target_hz": 2002.0,
+              "actual_hz": 2002.5,
+              "delta_db": -6.68
+            },
+            {
+              "target_hz": 2184.0,
+              "actual_hz": 2184.6,
+              "delta_db": -1.13
+            },
+            {
+              "target_hz": 2366.0,
+              "actual_hz": 2366.6,
+              "delta_db": -5.58
+            },
+            {
+              "target_hz": 2548.0,
+              "actual_hz": 2548.7,
+              "delta_db": -2.64
+            }
+          ],
+          "lane_pairs": [
+            [
+              {
+                "target_hz": 182.0,
+                "actual_hz": 181.9,
+                "delta_db": -0.09
+              },
+              {
+                "target_hz": 364.0,
+                "actual_hz": 364.0,
+                "delta_db": 2.95
+              },
+              {
+                "target_hz": 546.0,
+                "actual_hz": 546.0,
+                "delta_db": 0.5
+              },
+              {
+                "target_hz": 728.0,
+                "actual_hz": 728.1,
+                "delta_db": -1.41
+              },
+              {
+                "target_hz": 910.0,
+                "actual_hz": 910.2,
+                "delta_db": 0.12
+              },
+              {
+                "target_hz": 1092.0,
+                "actual_hz": 1092.2,
+                "delta_db": 1.23
+              },
+              {
+                "target_hz": 1274.0,
+                "actual_hz": 1274.3,
+                "delta_db": -0.18
+              },
+              {
+                "target_hz": 1456.0,
+                "actual_hz": 1456.3,
+                "delta_db": -3.23
+              },
+              {
+                "target_hz": 1638.0,
+                "actual_hz": 1638.4,
+                "delta_db": -6.35
+              },
+              {
+                "target_hz": 1820.0,
+                "actual_hz": 1820.4,
+                "delta_db": -7.61
+              },
+              {
+                "target_hz": 2002.0,
+                "actual_hz": 2002.4,
+                "delta_db": -6.79
+              },
+              {
+                "target_hz": 2184.0,
+                "actual_hz": 2184.5,
+                "delta_db": -5.63
+              },
+              {
+                "target_hz": 2366.0,
+                "actual_hz": 2366.6,
+                "delta_db": -5.55
+              },
+              {
+                "target_hz": 2548.0,
+                "actual_hz": 2548.7,
+                "delta_db": -6.3
+              }
+            ],
+            [
+              {
+                "target_hz": 2184.0,
+                "actual_hz": 2184.7,
+                "delta_db": -8.06
+              },
+              {
+                "target_hz": 2548.0,
+                "actual_hz": 2548.9,
+                "delta_db": -8.65
+              }
+            ],
+            []
+          ]
+        },
+        {
+          "kind": "dense_median",
+          "time_s": 0.591667,
+          "start_sample": 24990,
+          "source_hz": [
+            182.0,
+            364.0,
+            546.0,
+            728.0,
+            910.0,
+            1092.0,
+            1274.0,
+            1456.0,
+            1638.0,
+            1820.0,
+            2002.0,
+            2184.0,
+            2366.0,
+            2548.0,
+            2730.0
+          ],
+          "mix_hz": [
+            182.4,
+            364.5,
+            546.5,
+            728.6,
+            910.6,
+            1092.7,
+            1274.7,
+            1456.7,
+            1638.9,
+            1820.9,
+            2003.1,
+            2184.9,
+            2367.2,
+            2549.1,
+            2913.3
+          ],
+          "lane_hits_hz": [
+            [
+              182.0,
+              364.0,
+              546.0,
+              728.0,
+              910.0,
+              1092.0,
+              1274.0,
+              1456.0,
+              1638.0,
+              1820.0,
+              2002.0,
+              2184.0,
+              2366.0,
+              2548.0
+            ],
+            [
+              2184.0,
+              2548.0
+            ],
+            []
+          ],
+          "lane_survivors_hz": [
+            [
+              182.0,
+              364.0,
+              546.0,
+              728.0,
+              910.0,
+              1092.0,
+              1274.0,
+              1456.0,
+              1638.0,
+              1820.0,
+              2002.0,
+              2184.0,
+              2366.0,
+              2548.0
+            ],
+            [
+              2184.0,
+              2548.0
+            ],
+            []
+          ],
+          "mix_hits_hz": [
+            182.0,
+            364.0,
+            546.0,
+            728.0,
+            910.0,
+            1092.0,
+            1274.0,
+            1456.0,
+            1638.0,
+            1820.0,
+            2002.0,
+            2184.0,
+            2366.0,
+            2548.0
+          ],
+          "pairs": [
+            {
+              "target_hz": 182.0,
+              "actual_hz": 182.4,
+              "delta_db": -0.32
+            },
+            {
+              "target_hz": 364.0,
+              "actual_hz": 364.5,
+              "delta_db": 1.13
+            },
+            {
+              "target_hz": 546.0,
+              "actual_hz": 546.5,
+              "delta_db": 0.5
+            },
+            {
+              "target_hz": 728.0,
+              "actual_hz": 728.6,
+              "delta_db": -1.43
+            },
+            {
+              "target_hz": 910.0,
+              "actual_hz": 910.6,
+              "delta_db": 1.3
+            },
+            {
+              "target_hz": 1092.0,
+              "actual_hz": 1092.7,
+              "delta_db": 2.7
+            },
+            {
+              "target_hz": 1274.0,
+              "actual_hz": 1274.7,
+              "delta_db": 0.89
+            },
+            {
+              "target_hz": 1456.0,
+              "actual_hz": 1456.7,
+              "delta_db": 0.01
+            },
+            {
+              "target_hz": 1638.0,
+              "actual_hz": 1638.9,
+              "delta_db": -5.85
+            },
+            {
+              "target_hz": 1820.0,
+              "actual_hz": 1820.9,
+              "delta_db": -3.28
+            },
+            {
+              "target_hz": 2002.0,
+              "actual_hz": 2003.1,
+              "delta_db": -6.68
+            },
+            {
+              "target_hz": 2184.0,
+              "actual_hz": 2184.9,
+              "delta_db": -1.08
+            },
+            {
+              "target_hz": 2366.0,
+              "actual_hz": 2367.2,
+              "delta_db": -5.55
+            },
+            {
+              "target_hz": 2548.0,
+              "actual_hz": 2549.1,
+              "delta_db": -2.61
+            }
+          ],
+          "lane_pairs": [
+            [
+              {
+                "target_hz": 182.0,
+                "actual_hz": 182.4,
+                "delta_db": -0.12
+              },
+              {
+                "target_hz": 364.0,
+                "actual_hz": 364.5,
+                "delta_db": 2.94
+              },
+              {
+                "target_hz": 546.0,
+                "actual_hz": 546.5,
+                "delta_db": 0.49
+              },
+              {
+                "target_hz": 728.0,
+                "actual_hz": 728.6,
+                "delta_db": -1.41
+              },
+              {
+                "target_hz": 910.0,
+                "actual_hz": 910.7,
+                "delta_db": 0.11
+              },
+              {
+                "target_hz": 1092.0,
+                "actual_hz": 1092.7,
+                "delta_db": 1.22
+              },
+              {
+                "target_hz": 1274.0,
+                "actual_hz": 1274.8,
+                "delta_db": -0.18
+              },
+              {
+                "target_hz": 1456.0,
+                "actual_hz": 1456.9,
+                "delta_db": -3.21
+              },
+              {
+                "target_hz": 1638.0,
+                "actual_hz": 1639.0,
+                "delta_db": -6.37
+              },
+              {
+                "target_hz": 1820.0,
+                "actual_hz": 1821.0,
+                "delta_db": -7.63
+              },
+              {
+                "target_hz": 2002.0,
+                "actual_hz": 2003.1,
+                "delta_db": -6.8
+              },
+              {
+                "target_hz": 2184.0,
+                "actual_hz": 2185.1,
+                "delta_db": -5.57
+              },
+              {
+                "target_hz": 2366.0,
+                "actual_hz": 2367.2,
+                "delta_db": -5.54
+              },
+              {
+                "target_hz": 2548.0,
+                "actual_hz": 2549.3,
+                "delta_db": -6.35
+              }
+            ],
+            [
+              {
+                "target_hz": 2184.0,
+                "actual_hz": 2184.7,
+                "delta_db": -8.06
+              },
+              {
+                "target_hz": 2548.0,
+                "actual_hz": 2548.9,
+                "delta_db": -8.65
+              }
+            ],
+            []
+          ]
+        }
+      ]
+    },
+    "held": {
+      "f0": 182.0,
+      "harmonics": 15,
+      "samples": 48510,
+      "interior_writes": 0,
+      "prefix_frames": [
+        [
+          [
+            14,
+            514.0,
+            15,
+            true
+          ],
+          [
+            9,
+            514.0,
+            15,
+            true
+          ],
+          [
+            7,
+            514.0,
+            15,
+            true
+          ]
+        ],
+        [
+          [
+            14,
+            514.0,
+            15,
+            true
+          ],
+          [
+            9,
+            514.0,
+            15,
+            true
+          ],
+          [
+            7,
+            514.0,
+            15,
+            true
+          ]
+        ],
+        [
+          [
+            14,
+            514.0,
+            15,
+            true
+          ],
+          [
+            9,
+            514.0,
+            15,
+            true
+          ],
+          [
+            7,
+            514.0,
+            15,
+            true
+          ]
+        ],
+        [
+          [
+            14,
+            514.0,
+            15,
+            true
+          ],
+          [
+            9,
+            514.0,
+            15,
+            true
+          ],
+          [
+            7,
+            514.0,
+            15,
+            true
+          ]
+        ],
+        [
+          [
+            14,
+            514.0,
+            15,
+            true
+          ],
+          [
+            9,
+            514.0,
+            15,
+            true
+          ],
+          [
+            7,
+            514.0,
+            15,
+            true
+          ]
+        ],
+        [
+          [
+            14,
+            514.0,
+            15,
+            true
+          ],
+          [
+            9,
+            514.0,
+            15,
+            true
+          ],
+          [
+            7,
+            514.0,
+            15,
+            true
+          ]
+        ],
+        [
+          [
+            14,
+            514.0,
+            15,
+            true
+          ],
+          [
+            9,
+            514.0,
+            15,
+            true
+          ],
+          [
+            7,
+            514.0,
+            15,
+            true
+          ]
+        ],
+        [
+          [
+            14,
+            514.0,
+            15,
+            true
+          ],
+          [
+            9,
+            514.0,
+            15,
+            true
+          ],
+          [
+            7,
+            514.0,
+            15,
+            true
+          ]
+        ],
+        [
+          [
+            14,
+            514.0,
+            15,
+            true
+          ],
+          [
+            9,
+            514.0,
+            15,
+            true
+          ],
+          [
+            7,
+            514.0,
+            15,
+            true
+          ]
+        ],
+        [
+          [
+            14,
+            514.0,
+            15,
+            true
+          ],
+          [
+            9,
+            514.0,
+            15,
+            true
+          ],
+          [
+            7,
+            514.0,
+            15,
+            true
+          ]
+        ],
+        [
+          [
+            14,
+            514.0,
+            15,
+            true
+          ],
+          [
+            9,
+            514.0,
+            15,
+            true
+          ],
+          [
+            7,
+            514.0,
+            15,
+            true
+          ]
+        ]
+      ],
+      "body": [
+        [
+          7,
+          182.0,
+          0,
+          true
+        ],
+        [
+          6,
+          364.0,
+          6,
+          true
+        ],
+        [
+          6,
+          182.0,
+          7,
+          true
+        ]
+      ],
+      "bank_size": 225,
+      "search_cost": 0.064427,
+      "choices": [
+        [
+          14,
+          7,
+          1,
+          0
+        ],
+        [
+          9,
+          6,
+          2,
+          6
+        ],
+        [
+          7,
+          6,
+          1,
+          7
+        ]
+      ]
+    }
+  },
+  "held-sine-120": {
+    "hz": 120,
+    "lanes": 3,
+    "frames": 155,
+    "samples": 56962,
+    "writes": 38,
+    "max_writes": 9,
+    "waits": {
+      "367": 78,
+      "368": 77
+    },
+    "patches": [
+      5,
+      10,
+      11,
+      14
+    ],
+    "held_switches": 9,
+    "key_ons": 3,
+    "timing_ok": true,
+    "roundtrip_ok": true,
+    "raw_peak": 0.561279296875,
+    "gain": 1.6034797738147022,
+    "kind": "wave",
+    "language": "held",
+    "variant": "sine",
+    "prefix": 4042,
+    "trials": 1170,
+    "search_replay_ok": true,
+    "correlation": -0.3874,
+    "snr_db": 0.0,
+    "spectrum": 0.7973,
+    "envelope": 0.9996,
+    "coverage": {
+      "settings": {
+        "hz": 120,
+        "sample_rate": 44100,
+        "window_ms": 50,
+        "hop_samples": 735,
+        "ticks_per_window": 6,
+        "fft_size": 8192,
+        "band_hz": [
+          80,
+          6000
+        ],
+        "cap": 15,
+        "depth_db": 25,
+        "prominence_db": 3,
+        "spacing_hz": 60,
+        "tolerance_hz": 25,
+        "tolerance_db": 9,
+        "mask_hz": 40,
+        "min_dense": 6,
+        "rms_gate_db": -30,
+        "periodicity_min": 0.45,
+        "gain": 1.4175351454651428,
+        "candidate_windows": 64
+      },
+      "all": {
+        "windows": 64,
+        "source_mean": 15.0,
+        "output_mean": 3.0,
+        "lane_means": [
+          1.0,
+          1.0,
+          1.0
+        ],
+        "lane_max": [
+          1,
+          1,
+          1
+        ],
+        "lane_survivor_max": [
+          1,
+          1,
+          1
+        ],
+        "any_lane_5_fraction": 0.0,
+        "surviving_5_fraction": 0.0,
+        "union_mean": 3.0,
+        "supported_mean": 3.0,
+        "mix_mean": 3.0,
+        "mix_max": 3,
+        "over3_fraction": 0.0,
+        "recall": 0.2,
+        "precision": 1.0,
+        "f1": 0.33333,
+        "off_target_power": 0.00051
+      },
+      "dense": {
+        "windows": 64,
+        "source_mean": 15.0,
+        "output_mean": 3.0,
+        "lane_means": [
+          1.0,
+          1.0,
+          1.0
+        ],
+        "lane_max": [
+          1,
+          1,
+          1
+        ],
+        "lane_survivor_max": [
+          1,
+          1,
+          1
+        ],
+        "any_lane_5_fraction": 0.0,
+        "surviving_5_fraction": 0.0,
+        "union_mean": 3.0,
+        "supported_mean": 3.0,
+        "mix_mean": 3.0,
+        "mix_max": 3,
+        "over3_fraction": 0.0,
+        "recall": 0.2,
+        "precision": 1.0,
+        "f1": 0.33333,
+        "off_target_power": 0.00051
+      },
+      "examples": [
+        {
+          "kind": "lane_max",
+          "time_s": 0.025,
+          "start_sample": 0,
+          "source_hz": [
+            182.0,
+            364.0,
+            546.0,
+            728.0,
+            910.0,
+            1092.0,
+            1274.0,
+            1456.0,
+            1638.0,
+            1820.0,
+            2002.0,
+            2184.0,
+            2366.0,
+            2548.0,
+            2730.0
+          ],
+          "mix_hz": [
+            182.1,
+            364.1,
+            546.2
+          ],
+          "lane_hits_hz": [
+            [
+              182.0
+            ],
+            [
+              364.0
+            ],
+            [
+              546.0
+            ]
+          ],
+          "lane_survivors_hz": [
+            [
+              182.0
+            ],
+            [
+              364.0
+            ],
+            [
+              546.0
+            ]
+          ],
+          "mix_hits_hz": [
+            182.0,
+            364.0,
+            546.0
+          ],
+          "pairs": [
+            {
+              "target_hz": 182.0,
+              "actual_hz": 182.1,
+              "delta_db": 1.47
+            },
+            {
+              "target_hz": 364.0,
+              "actual_hz": 364.1,
+              "delta_db": 2.4
+            },
+            {
+              "target_hz": 546.0,
+              "actual_hz": 546.2,
+              "delta_db": 2.5
+            }
+          ],
+          "lane_pairs": [
+            [
+              {
+                "target_hz": 182.0,
+                "actual_hz": 182.1,
+                "delta_db": 1.47
+              }
+            ],
+            [
+              {
+                "target_hz": 364.0,
+                "actual_hz": 364.1,
+                "delta_db": 2.4
+              }
+            ],
+            [
+              {
+                "target_hz": 546.0,
+                "actual_hz": 546.2,
+                "delta_db": 2.5
+              }
+            ]
+          ]
+        },
+        {
+          "kind": "mix_max",
+          "time_s": 0.025,
+          "start_sample": 0,
+          "source_hz": [
+            182.0,
+            364.0,
+            546.0,
+            728.0,
+            910.0,
+            1092.0,
+            1274.0,
+            1456.0,
+            1638.0,
+            1820.0,
+            2002.0,
+            2184.0,
+            2366.0,
+            2548.0,
+            2730.0
+          ],
+          "mix_hz": [
+            182.1,
+            364.1,
+            546.2
+          ],
+          "lane_hits_hz": [
+            [
+              182.0
+            ],
+            [
+              364.0
+            ],
+            [
+              546.0
+            ]
+          ],
+          "lane_survivors_hz": [
+            [
+              182.0
+            ],
+            [
+              364.0
+            ],
+            [
+              546.0
+            ]
+          ],
+          "mix_hits_hz": [
+            182.0,
+            364.0,
+            546.0
+          ],
+          "pairs": [
+            {
+              "target_hz": 182.0,
+              "actual_hz": 182.1,
+              "delta_db": 1.47
+            },
+            {
+              "target_hz": 364.0,
+              "actual_hz": 364.1,
+              "delta_db": 2.4
+            },
+            {
+              "target_hz": 546.0,
+              "actual_hz": 546.2,
+              "delta_db": 2.5
+            }
+          ],
+          "lane_pairs": [
+            [
+              {
+                "target_hz": 182.0,
+                "actual_hz": 182.1,
+                "delta_db": 1.47
+              }
+            ],
+            [
+              {
+                "target_hz": 364.0,
+                "actual_hz": 364.1,
+                "delta_db": 2.4
+              }
+            ],
+            [
+              {
+                "target_hz": 546.0,
+                "actual_hz": 546.2,
+                "delta_db": 2.5
+              }
+            ]
+          ]
+        },
+        {
+          "kind": "dense_median",
+          "time_s": 0.541667,
+          "start_sample": 22785,
+          "source_hz": [
+            182.0,
+            364.0,
+            546.0,
+            728.0,
+            910.0,
+            1092.0,
+            1274.0,
+            1456.0,
+            1638.0,
+            1820.0,
+            2002.0,
+            2184.0,
+            2366.0,
+            2548.0,
+            2730.0
+          ],
+          "mix_hz": [
+            182.1,
+            364.1,
+            546.2
+          ],
+          "lane_hits_hz": [
+            [
+              182.0
+            ],
+            [
+              364.0
+            ],
+            [
+              546.0
+            ]
+          ],
+          "lane_survivors_hz": [
+            [
+              182.0
+            ],
+            [
+              364.0
+            ],
+            [
+              546.0
+            ]
+          ],
+          "mix_hits_hz": [
+            182.0,
+            364.0,
+            546.0
+          ],
+          "pairs": [
+            {
+              "target_hz": 182.0,
+              "actual_hz": 182.1,
+              "delta_db": 1.45
+            },
+            {
+              "target_hz": 364.0,
+              "actual_hz": 364.1,
+              "delta_db": 2.41
+            },
+            {
+              "target_hz": 546.0,
+              "actual_hz": 546.2,
+              "delta_db": 2.5
+            }
+          ],
+          "lane_pairs": [
+            [
+              {
+                "target_hz": 182.0,
+                "actual_hz": 182.1,
+                "delta_db": 1.46
+              }
+            ],
+            [
+              {
+                "target_hz": 364.0,
+                "actual_hz": 364.1,
+                "delta_db": 2.41
+              }
+            ],
+            [
+              {
+                "target_hz": 546.0,
+                "actual_hz": 546.2,
+                "delta_db": 2.5
+              }
+            ]
+          ]
+        }
+      ]
+    },
+    "held": {
+      "f0": 182.0,
+      "harmonics": 15,
+      "samples": 48510,
+      "interior_writes": 0,
+      "prefix_frames": [
+        [
+          [
+            10,
+            4200,
+            15,
+            true
+          ],
+          [
+            10,
+            4200,
+            15,
+            true
+          ],
+          [
+            10,
+            4200,
+            15,
+            true
+          ]
+        ],
+        [
+          [
+            10,
+            4200,
+            15,
+            true
+          ],
+          [
+            10,
+            4200,
+            15,
+            true
+          ],
+          [
+            10,
+            4200,
+            15,
+            true
+          ]
+        ],
+        [
+          [
+            10,
+            4200,
+            15,
+            true
+          ],
+          [
+            10,
+            4200,
+            15,
+            true
+          ],
+          [
+            10,
+            4200,
+            15,
+            true
+          ]
+        ],
+        [
+          [
+            10,
+            4200,
+            15,
+            true
+          ],
+          [
+            10,
+            4200,
+            15,
+            true
+          ],
+          [
+            10,
+            4200,
+            15,
+            true
+          ]
+        ],
+        [
+          [
+            10,
+            4200,
+            15,
+            true
+          ],
+          [
+            10,
+            4200,
+            15,
+            true
+          ],
+          [
+            10,
+            4200,
+            15,
+            true
+          ]
+        ],
+        [
+          [
+            10,
+            4200,
+            15,
+            true
+          ],
+          [
+            10,
+            4200,
+            15,
+            true
+          ],
+          [
+            10,
+            4200,
+            15,
+            true
+          ]
+        ],
+        [
+          [
+            10,
+            4200,
+            15,
+            true
+          ],
+          [
+            10,
+            4200,
+            15,
+            true
+          ],
+          [
+            10,
+            4200,
+            15,
+            true
+          ]
+        ],
+        [
+          [
+            10,
+            4200,
+            15,
+            true
+          ],
+          [
+            10,
+            4200,
+            15,
+            true
+          ],
+          [
+            10,
+            4200,
+            15,
+            true
+          ]
+        ],
+        [
+          [
+            14,
+            4200,
+            15,
+            true
+          ],
+          [
+            14,
+            4200,
+            15,
+            true
+          ],
+          [
+            14,
+            4200,
+            15,
+            true
+          ]
+        ],
+        [
+          [
+            11,
+            4200,
+            15,
+            true
+          ],
+          [
+            11,
+            4200,
+            15,
+            true
+          ],
+          [
+            11,
+            4200,
+            15,
+            true
+          ]
+        ],
+        [
+          [
+            5,
+            514.0,
+            15,
+            true
+          ],
+          [
+            5,
+            514.0,
+            15,
+            true
+          ],
+          [
+            5,
+            514.0,
+            15,
+            true
+          ]
+        ]
+      ],
+      "body": [
+        [
+          5,
+          182.0,
+          0,
+          true
+        ],
+        [
+          5,
+          364.0,
+          1,
+          true
+        ],
+        [
+          5,
+          546.0,
+          1,
+          true
+        ]
+      ],
+      "bank_size": 15,
+      "search_cost": 0.426373,
+      "choices": [
+        [
+          "deep",
+          5,
+          1,
+          0
+        ],
+        [
+          "deep",
+          5,
+          2,
+          1
+        ],
+        [
+          "deep",
+          5,
+          3,
+          1
+        ]
+      ]
+    }
+  }
+}
