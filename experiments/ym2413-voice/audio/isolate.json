@@ -1,0 +1,362 @@
+{
+  "method": "All lanes together. The named controls change to current values and the others keep prior values for this tick only. Restore the actual preceding Studio WASM state for all eight trials at every interior interrupt.",
+  "controls": "volume = attenuation nibble, pitch = F-number and block, patch = ROM ID. Gate continuously high. VGZ and VGM identical after decompression. Full replay verified against each saved WAV within PCM16 rounding.",
+  "ppm": "Sum of squared second differences at centers t-1, t, t+1 divided by the actual raw replay AC energy over the aligned utterance, times 1e6. No gain fitting per trial. Excludes preparation and release. None includes normal waveform curvature.",
+  "shapley_ppm": "Signed average marginal effects over the six possible orders. They sum to actual minus none. Effects can interact or cancel. These are local diagnostics for this emulator and material, not auditory scores or results for a fully re-encoded utterance.",
+  "items": {
+    "zh-one-60": {
+      "boundaries": 96,
+      "ppm": {
+        "none": 0.753,
+        "volume": 154.417,
+        "pitch": 4.455,
+        "volume_pitch": 157.299,
+        "patch": 9.792,
+        "volume_patch": 162.609,
+        "pitch_patch": 9.53,
+        "actual": 160.789
+      },
+      "shapley_ppm": {
+        "volume": 152.585,
+        "pitch": 1.064,
+        "patch": 6.388
+      },
+      "strongest": [
+        {
+          "source_sample": 26460,
+          "ppm": {
+            "none": 0.061,
+            "volume": 19.322,
+            "pitch": 0.161,
+            "volume_pitch": 19.319,
+            "patch": 0.061,
+            "volume_patch": 19.322,
+            "pitch_patch": 0.161,
+            "actual": 19.319
+          }
+        },
+        {
+          "source_sample": 62475,
+          "ppm": {
+            "none": 0.001,
+            "volume": 11.992,
+            "pitch": 0.001,
+            "volume_pitch": 12.082,
+            "patch": 0.001,
+            "volume_patch": 11.992,
+            "pitch_patch": 0.001,
+            "actual": 12.082
+          }
+        },
+        {
+          "source_sample": 58800,
+          "ppm": {
+            "none": 0.006,
+            "volume": 11.414,
+            "pitch": 0.006,
+            "volume_pitch": 11.414,
+            "patch": 0.006,
+            "volume_patch": 11.414,
+            "pitch_patch": 0.006,
+            "actual": 11.414
+          }
+        }
+      ]
+    },
+    "zh-two-60": {
+      "boundaries": 96,
+      "ppm": {
+        "none": 4.24,
+        "volume": 208.199,
+        "pitch": 14.945,
+        "volume_pitch": 195.229,
+        "patch": 11.629,
+        "volume_patch": 223.104,
+        "pitch_patch": 15.336,
+        "actual": 202.406
+      },
+      "shapley_ppm": {
+        "volume": 195.636,
+        "pitch": -4.875,
+        "patch": 7.404
+      },
+      "strongest": [
+        {
+          "source_sample": 57330,
+          "ppm": {
+            "none": 0.064,
+            "volume": 67.646,
+            "pitch": 0.343,
+            "volume_pitch": 58.843,
+            "patch": 0.064,
+            "volume_patch": 67.646,
+            "pitch_patch": 0.343,
+            "actual": 58.843
+          }
+        },
+        {
+          "source_sample": 24255,
+          "ppm": {
+            "none": 0.356,
+            "volume": 17.249,
+            "pitch": 0.438,
+            "volume_pitch": 18.289,
+            "patch": 0.366,
+            "volume_patch": 17.557,
+            "pitch_patch": 0.463,
+            "actual": 18.617
+          }
+        },
+        {
+          "source_sample": 39690,
+          "ppm": {
+            "none": 0.006,
+            "volume": 15.257,
+            "pitch": 0.006,
+            "volume_pitch": 15.135,
+            "patch": 0.006,
+            "volume_patch": 15.257,
+            "pitch_patch": 0.006,
+            "actual": 15.135
+          }
+        }
+      ]
+    },
+    "zh-fit-60": {
+      "boundaries": 96,
+      "ppm": {
+        "none": 5.314,
+        "volume": 164.084,
+        "pitch": 20.31,
+        "volume_pitch": 151.732,
+        "patch": 11.646,
+        "volume_patch": 188.998,
+        "pitch_patch": 16.302,
+        "actual": 155.621
+      },
+      "shapley_ppm": {
+        "volume": 150.825,
+        "pitch": -7.41,
+        "patch": 6.891
+      },
+      "strongest": [
+        {
+          "source_sample": 26460,
+          "ppm": {
+            "none": 0.048,
+            "volume": 10.854,
+            "pitch": 0.032,
+            "volume_pitch": 10.42,
+            "patch": 0.382,
+            "volume_patch": 13.066,
+            "pitch_patch": 0.291,
+            "actual": 12.727
+          }
+        },
+        {
+          "source_sample": 4410,
+          "ppm": {
+            "none": 0.038,
+            "volume": 23.009,
+            "pitch": 0.026,
+            "volume_pitch": 15.119,
+            "patch": 0.267,
+            "volume_patch": 34.323,
+            "pitch_patch": 0.072,
+            "actual": 12.528
+          }
+        },
+        {
+          "source_sample": 24255,
+          "ppm": {
+            "none": 0.039,
+            "volume": 12.152,
+            "pitch": 0.088,
+            "volume_pitch": 12.442,
+            "patch": 0.021,
+            "volume_patch": 11.897,
+            "pitch_patch": 0.061,
+            "actual": 12.176
+          }
+        }
+      ]
+    },
+    "zh-one-120": {
+      "boundaries": 192,
+      "ppm": {
+        "none": 3.051,
+        "volume": 760.775,
+        "pitch": 14.888,
+        "volume_pitch": 752.503,
+        "patch": 60.787,
+        "volume_patch": 869.181,
+        "pitch_patch": 72.524,
+        "actual": 865.056
+      },
+      "shapley_ppm": {
+        "volume": 774.42,
+        "pitch": 3.148,
+        "patch": 84.437
+      },
+      "strongest": [
+        {
+          "source_sample": 26460,
+          "ppm": {
+            "none": 0.044,
+            "volume": 140.944,
+            "pitch": 0.044,
+            "volume_pitch": 140.944,
+            "patch": 0.044,
+            "volume_patch": 140.944,
+            "pitch_patch": 0.044,
+            "actual": 140.944
+          }
+        },
+        {
+          "source_sample": 20580,
+          "ppm": {
+            "none": 0,
+            "volume": 0,
+            "pitch": 0,
+            "volume_pitch": 0,
+            "patch": 13.012,
+            "volume_patch": 104.015,
+            "pitch_patch": 13.434,
+            "actual": 107.389
+          }
+        },
+        {
+          "source_sample": 27562,
+          "ppm": {
+            "none": 0.023,
+            "volume": 53.92,
+            "pitch": 0.016,
+            "volume_pitch": 53.963,
+            "patch": 0.023,
+            "volume_patch": 53.92,
+            "pitch_patch": 0.016,
+            "actual": 53.963
+          }
+        }
+      ]
+    },
+    "zh-two-120": {
+      "boundaries": 192,
+      "ppm": {
+        "none": 8.302,
+        "volume": 1188.168,
+        "pitch": 55.983,
+        "volume_pitch": 1186.683,
+        "patch": 180.747,
+        "volume_patch": 1251.433,
+        "pitch_patch": 203.155,
+        "actual": 1233.405
+      },
+      "shapley_ppm": {
+        "volume": 1103.603,
+        "pitch": 13.371,
+        "patch": 108.128
+      },
+      "strongest": [
+        {
+          "source_sample": 27930,
+          "ppm": {
+            "none": 0.008,
+            "volume": 126.192,
+            "pitch": 0.083,
+            "volume_pitch": 123.06,
+            "patch": 0.019,
+            "volume_patch": 123.024,
+            "pitch_patch": 0.023,
+            "actual": 121.976
+          }
+        },
+        {
+          "source_sample": 26460,
+          "ppm": {
+            "none": 0.08,
+            "volume": 62.794,
+            "pitch": 0.142,
+            "volume_pitch": 64.834,
+            "patch": 143.247,
+            "volume_patch": 116.101,
+            "pitch_patch": 147.373,
+            "actual": 118.873
+          }
+        },
+        {
+          "source_sample": 38587,
+          "ppm": {
+            "none": 0.141,
+            "volume": 105.186,
+            "pitch": 0.022,
+            "volume_pitch": 90.848,
+            "patch": 0.104,
+            "volume_patch": 107.255,
+            "pitch_patch": 0.216,
+            "actual": 93.269
+          }
+        }
+      ]
+    },
+    "zh-fit-120": {
+      "boundaries": 192,
+      "ppm": {
+        "none": 13.703,
+        "volume": 985.68,
+        "pitch": 85.738,
+        "volume_pitch": 960.013,
+        "patch": 64.199,
+        "volume_patch": 1106.226,
+        "pitch_patch": 85.008,
+        "actual": 1032.117
+      },
+      "shapley_ppm": {
+        "volume": 959.079,
+        "pitch": -1.501,
+        "patch": 60.836
+      },
+      "strongest": [
+        {
+          "source_sample": 24255,
+          "ppm": {
+            "none": 0.554,
+            "volume": 148.153,
+            "pitch": 8.581,
+            "volume_pitch": 168.099,
+            "patch": 0.543,
+            "volume_patch": 135.208,
+            "pitch_patch": 0.098,
+            "actual": 146.227
+          }
+        },
+        {
+          "source_sample": 23887,
+          "ppm": {
+            "none": 0.013,
+            "volume": 11.679,
+            "pitch": 0.007,
+            "volume_pitch": 11.264,
+            "patch": 1.592,
+            "volume_patch": 80.109,
+            "pitch_patch": 1.701,
+            "actual": 90.09
+          }
+        },
+        {
+          "source_sample": 20947,
+          "ppm": {
+            "none": 0.08,
+            "volume": 75.335,
+            "pitch": 0.169,
+            "volume_pitch": 75.943,
+            "patch": 0.552,
+            "volume_patch": 74.726,
+            "pitch_patch": 0.297,
+            "actual": 77.917
+          }
+        }
+      ]
+    }
+  }
+}

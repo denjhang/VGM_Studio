@@ -17,6 +17,8 @@ Set-Location .\experiments\ym2413-voice
 
 Open [the local lab](http://127.0.0.1:8746/). The supplied files play with Python's standard library alone. Compare the source and chip, solo channels on the harmonic and near-sine versions, or download WAV, VGM and VGZ. The local encoder accepts one uncompressed WAV at a time, up to 12 seconds and 10 MiB. Download its output before leaving the page. Uploaded files are temporary.
 
+For a portable listening copy, run `python package_listen.py YM2413-Voice-Lab.zip` from this directory after building the comparison catalog. Extract the archive and open `index.html` directly. It starts on the 60 Hz Mandarin level correction. All listening examples, plots, scores and comparison data work locally. The offline edition omits the upload encoder.
+
 The page pairs a spectrogram with one keyboard per allocated channel. It decodes the VGM to recover each instrument, gate, attenuation, block and F-number. The highlighted key represents the nearest equal-tempered **input** pitch. Multipliers and FM sidebands affect the audible peaks. The keyboard follows the selected chip score even while listening to the source. Use the frame arrows for events faster than the display refresh. The gain display counts up from 0 (weakest) to 15 (loudest). Expand any lane to see held-key transitions and consecutive program runs, including release ticks. The vowel quiz runs locally and does not submit scores.
 
 Direct comparisons include [moving harmonics](http://127.0.0.1:8746/?take=vocal-harmonic-60), [moving near-sine control](http://127.0.0.1:8746/?take=vocal-sine-60), [held harmonics](http://127.0.0.1:8746/?take=held-harmonic-120) and [vowel glide](http://127.0.0.1:8746/?take=vowel-glide-120). The moving vocal reference is an analytic test with synthetic vibrato and moving resonances. No isolated human singer was tested.
@@ -102,7 +104,7 @@ Correlation compares aligned samples after removing preparation. Spectrum is a m
 
 `replay.py` emits only YM2413 writes, explicit waits and end-of-stream. Tick `i` starts at `floor(i × 44100 / IRQ)`, giving 735 samples at 60 Hz or alternating 367 and 368 at 120 Hz. It validates serialized commands, then imports both files with `live_trace.exe`. Both event streams must match the planned sample positions and register words exactly. `replay.mjs` plays the imported stream through Studio's core at 3,579,545 Hz. The WAV uses one gain to reach 90% peak. Solos keep that gain. Each spectrogram has its own 60 dB display range.
 
-The recorded build contains 66 verified VGM/VGZ pairs, 36,899 writes and at most nine writes per tick. The report includes the core SHA-256. Physical bus timing, chip revisions and real-hardware envelope behavior remain untested.
+The baseline has 66 verified VGM/VGZ pairs. The listening comparison adds 32 pairs. Across all 98 pairs there are 56,369 writes and at most nine writes per tick. The report includes the core SHA-256. Physical bus timing, chip revisions and real-hardware envelope behavior remain untested.
 
 To replay an existing pair and inspect raw channel peaks from PowerShell, use the experiment directory.
 
@@ -118,3 +120,38 @@ print(abs(replay._play(words, 3)).max(axis=1))
 ~~~
 
 Related local code includes `refs/wavemml/work/emu_c/` and `cli/tools/wav2vgm/`. The latter defaults to `SUBSTEPS 32` in `wav2vgm.h` and schedules level ramps and waits in `core.c`. The YM2413 experiment performs its search offline and emits a single update boundary per interrupt.
+
+## Clicks at 60 and 120 Hz
+
+Start with the three-channel Mandarin [level correction at 60 Hz](http://127.0.0.1:8746/?take=zh-fit-level-60) and [joint refinement at 120 Hz](http://127.0.0.1:8746/?take=zh-fit-refine-120). A/B plays the original followed by the selected correction. The optional level match attenuates playback by a single constant per file, matching body RMS within each family across both rates. It leaves downloads unchanged. RMS does not measure perceived loudness.
+
+| Mandarin fit | IRQ | Excess curvature (ppm) | Waveform correlation | Spectrum cosine |
+| --- | ---: | ---: | ---: | ---: |
+| Original | 60 | 150.59 | 0.7273 | 0.8278 |
+| Level only | 60 | 27.15 | 0.7208 | 0.8245 |
+| Joint refinement | 60 | 24.30 | 0.7335 | 0.8120 |
+| Original | 120 | 1018.97 | 0.7582 | 0.8799 |
+| Level only | 120 | 66.72 | 0.7369 | 0.8683 |
+| Joint refinement | 120 | 32.44 | 0.7675 | 0.8734 |
+
+`continuity.py` sums squared second differences centered at samples t−1, t and t+1 at interior IRQ boundaries. It subtracts the expected energy estimated from offsets ±5 through ±44 and divides by the aligned signal's AC energy. The result in parts per million is signed and accounts for boundary density. Negative values can occur on noisy material. Sharp consonants can also raise this diagnostic. It measures neither a count of audible clicks nor speech recognition.
+
+Seven [rate controls](audio/rate-control.json) repeat each 60 Hz decision for two 120 Hz ticks. All seven have identical libvgm events and PCM16 to the corresponding 60 Hz take. For the original Mandarin three-channel fit, independently re-encoding at 120 Hz increases jumps of at least three attenuation steps from 27.47 to 106.14 per body second across lanes. The [single-tick test](audio/isolate.json) starts each alternative from exactly the same preceding chip history. Holding only the attenuation constant cuts raw boundary curvature from 1032.12 to 85.01 ppm in that 120 Hz take. These raw figures include background curvature. The experiment isolates local changes, with a fresh trial for each boundary.
+
+The original fit proposes up to seven peaks per interrupt. Its typical analysis window shrinks from 27.8 ms to 13.9 ms as the IRQ doubles, and its pitch offsets scale with the IRQ. The search tests actual multi-partial ROM outputs with phase history, then selects a local combination. It has no term across adjacent frames. The candidate pitches are still peak-guided. This release supports only the two tested interrupt grids and does not search arbitrary register trajectories or optimize the interrupt frequency.
+
+- **Level only** fixes ROM, pitch, key state, preparation and release. Each attenuation may move up to two steps from the original. `levels.py` precomputes the output of adjacent offsets by replaying register streams. It batches independent alternatives on spare emulator channels during analysis. The exported stream uses only the requested one to three lanes. Dynamic programming minimizes waveform change and boundary curvature over the clip. The selected path must reproduce the prediction on full replay.
+- **Joint refinement** uses a 27.78 ms analysis window at both rates. It ranks additional pitch and level candidates using the preceding two samples and the first three trial samples, then runs the same level optimization. Short trial renders are discarded. No register change is scheduled inside a tick.
+- **60 Hz pacing** keeps the original formant score on even 120 Hz ticks and adds selected intermediate attenuation changes. See the [score controls](audio/score-rate.json) for the effects of preparation, breath timing and midpoint selection.
+
+Run these after building the baseline to reproduce the [comparison catalog](audio/comparison.json). The page's live upload encoder continues to use the baseline modes.
+
+~~~powershell
+& $py rate_control.py
+node isolate.mjs
+& $py score_rate.py
+& $py polish.py
+node clean_check.mjs
+~~~
+
+`clean_check.mjs` independently compares every VGM with its decompressed VGZ, checks the header, register set and waits, and starts a new pinned Studio WASM instance per pair. It calls only initialization, write, render and output functions and reads the output buffer. It never restores snapshots. All 8,115,488 normalized PCM16 samples match the exported WAVs.

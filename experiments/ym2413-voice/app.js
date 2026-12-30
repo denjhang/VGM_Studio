@@ -167,7 +167,7 @@ function makeMonitor(mount, rack, detail, audio) {
 }
 
 const monitor=makeMonitor($('facts'),$('rack'),$('paths'),player)
-const state = {tab:'wave', clip:'zh', hz:120, variant:'fit', source:false}
+const state = {tab:'wave', clip:'zh', hz:60, variant:'fit', source:false, version:'level'}
 const clips = {
   zh: ['普通话', '你好世界'],
   en: ['英语', '英语问候语「Hello world」'],
@@ -203,6 +203,79 @@ const methods = {
   }
 }
 let report, item, stem, raf, activeFile
+let comparison, pairNext, pairReturn
+const versions={original:'原版',level:'只修音量',refine:'联合精修',pace:'60 Hz 节奏'}
+function matchLevels() {
+  const old=item.baseline || stem
+  const stats=item.diagnostics || comparison?.groups[old]?.original
+  player.volume=$('matched').checked && !state.source && !state.solo && stats ? stats.play_gain : 1
+}
+function showComparison(base, source) {
+  const group=comparison?.groups[base]
+  const enabled=Boolean(group && !source && !state.solo)
+  $('comparison').hidden=$('edgeInfo').hidden=!enabled
+  matchLevels()
+  if(!enabled) return
+  const buttons=Object.keys(versions).filter(k=>k==='original'||group.takes[k])
+  $('versions').innerHTML=buttons.map(k=>'<button data-version="'+k+'">'+versions[k]+'</button>').join('')
+  select('versions','version',item.method||'original')
+  const m=item.diagnostics||group.original
+  $('edgeStat').textContent='换帧尖峰 '+m.excess_ppm.toFixed(1)+' ppm'
+  const extras=state.tab==='wave'?['波形相关','频谱相似度']:[]
+  const rows=[]
+  const reference=base.replace(/-\d+$/,'')
+  for(const hz of [60,120]){
+    const key=reference+'-'+hz, info=comparison.groups[key]
+    if(!info) continue
+    for(const id of Object.keys(versions)){
+      const name=id==='original'?key:info.takes[id]
+      if(!name) continue
+      const r=report.items[name]||comparison.items[name], d=r.diagnostics||info.original
+      rows.push('<tr class="'+(name===stem?'current':'')+'"><th>'+hz+' Hz · '+versions[id]+'</th>'+
+        '<td>'+d.excess_ppm.toFixed(1)+'</td><td>'+d.rms_db.toFixed(1)+'</td>'+
+        (extras.length?'<td>'+r.correlation.toFixed(3)+'</td><td>'+r.spectrum.toFixed(3)+'</td>':'')+'</tr>')
+    }
+  }
+  const intro=state.tab==='wave'
+    ?'原算法把每帧分开拟合，有时会在波形振幅很大时突然换音量。只修音量版保持每路的音色、音高和按键不动，每帧最多改两档。联合精修版还会重新选择音高和音色。'
+    :'共振峰语音按音素参数发声。原版在两种中断率下的气声变化速度不同。“60 Hz 节奏”在 120 Hz 下保留 60 Hz 的音高和音色轨迹，只在有利时增加中间帧的音量写入。'
+  const control=reference==='zh-fit'
+    ? '<p>这句原版从 60 Hz 改到 120 Hz 后，三路合计每秒跳变至少三档的音量调整从 27 次升到 106 次。把同一份 60 Hz 方案放到 120 Hz，每两帧保持一次设置，回放逐采样点相同。两档的听感差异与重新选出的寄存器值有关。</p>'
+    : ''
+  $('edgeInfo').querySelector('div').innerHTML='<p>'+intro+'</p>'+control+'<table>'+
+    heading(['版本','换帧尖峰 ppm','原电平 dBFS',...extras])+rows.join('')+'</table>'+
+    '<p>尖峰指标统计每次换帧处及其前后各一个采样点的二阶差分能量，减去附近的背景值，再除以整段交流能量。负值表示换帧处比周围更平稳。它不能直接表示听到的咔咔声次数或语音清晰度。电平匹配用的是发声段的均方根值，只影响网页播放。</p>'+
+    '<p>已用全新的工作台仿真器从头连续回放 '+comparison.check.pairs+' 组寄存器文件，不读取芯片快照。与 WAV 逐样本比较，差异 '+comparison.check.pcm_mismatches+' 个采样点。</p>'+
+    '<div class="reportLinks"><a target="_blank" href="audio/comparison.json">对照数据 ↗</a><a target="_blank" href="audio/isolate.json">单项测试 ↗</a><a target="_blank" href="audio/rate-control.json">中断验证 ↗</a></div>'
+}
+function endPair(){
+  pairNext=null
+  $('pair').textContent='A/B 连播'
+  $('pair').setAttribute('aria-pressed','false')
+  player.loop=$('loop').getAttribute('aria-pressed')==='true'
+}
+$('matched').onchange=matchLevels
+$('versions').onclick=e=>{
+  if(e.target.dataset.version){
+    endPair(); state.version=e.target.dataset.version; display()
+  }
+}
+$('pair').onclick=()=>{
+  if(pairNext){player.pause();endPair();return}
+  pairReturn=item.method||'original'
+  pairNext=item.method||'level'
+  $('pair').textContent='停止连播'
+  $('pair').setAttribute('aria-pressed','true')
+  player.pause(); player.loop=false
+  state.version='original';display(true)
+  player.currentTime=0; play()
+}
+player.addEventListener('ended',()=>{
+  if(!pairNext) return
+  if(pairNext==='done'){endPair();return}
+  state.version=pairNext;pairNext='done'
+  display(true);play()
+})
 const method = key => methods[state.tab]?.[key] || [key, '']
 const asNumber = n => n.toLocaleString('zh-CN')
 function options(id, pairs, value) {
@@ -229,7 +302,8 @@ function showNotice(message) {
   $('notice').hidden = !message
   $('notice').textContent = message
 }
-function display() {
+function display(keepPair=false) {
+  if(!keepPair) endPair()
   const {tab, hz} = state
   for (const b of $('tabs').children) {
     if (b.dataset.tab === tab) b.setAttribute('aria-current', 'page')
@@ -253,8 +327,8 @@ function display() {
     .filter(k => entries.some(([,v]) => v.variant === k))
   if (!keys.includes(state.variant)) state.variant = keys[0]
   const pair = entries.find(([,v]) => v.variant === state.variant)
-  stem = pair[0]
-  item = pair[1]
+  stem = comparison?.groups[pair[0]]?.takes[state.version] || pair[0]
+  item = comparison?.items[stem] || pair[1]
   history.replaceState(null,'','?take='+encodeURIComponent(stem))
   const {clip, variant} = state
   const source = state.source && tab === 'wave'
@@ -283,6 +357,10 @@ function display() {
   if ($('startQuiz')) $('startQuiz').onclick = startQuiz
   const file = source ? clip + '-source' : state.solo ? item.solos[state.solo-1] : stem
   const base = 'audio/' + file
+  showComparison(pair[0],source)
+  if (!source && item.method==='level') $('description').textContent='只修音量。保留原版每路音色、音高和按键，逐帧微调音量，减轻咔咔声。'
+  if (!source && item.method==='refine') $('description').textContent='联合精修。挑选音高和音色时先检查换帧波形，再优化整句音量。'
+  if (!source && item.method==='pace') $('description').textContent='用 120 Hz 中断保留 60 Hz 的节奏，在部分中间帧微调音量。'
   if (state.solo) $('description').textContent = '当前独听 VGZ 回放中的一个通道，增益与混音保持一致。下方评分对应完整混音。'
   downloadLinks($('files'), file, source || state.solo ? {wav:base+'.wav'} : {wav:base+'.wav',vgm:base+'.vgm',vgz:base+'.vgz'})
   monitor(item, 'audio/'+stem+'.vgm', source, state.solo)
@@ -379,8 +457,18 @@ function playingState() {
   update()
 }
 async function play() {
-  try { await player.play() }
-  catch (error) { if (error.name !== 'AbortError') showNotice('播放失败，请检查音频文件或重试。') }
+  try { await player.play();showNotice('') }
+  catch (error) {
+    if (error.name !== 'AbortError') {
+      const paired=!!pairNext
+      endPair()
+      if(paired && state.version==='original' && error.name==='NotAllowedError'){
+        state.version=pairReturn
+        display()
+      }
+      showNotice(error.name==='NotAllowedError' ? '浏览器需要你在页面上点击播放。' : '播放失败，请重试。'+error.name)
+    }
+  }
 }
 player.onloadedmetadata = () => {
   $('play').disabled = false
@@ -588,13 +676,15 @@ $('encoder').onsubmit = async event => {
   } catch (error) { $('progress').textContent = /[\u4e00-\u9fff]/.test(error.message) ? error.message : '转换失败。请检查本地服务是否正常运行。' }
   finally { form.querySelector('fieldset').disabled = false }
 }
-fetch('results.json').then(r => r.json()).then(data => {
+Promise.all([fetch('results.json').then(r=>r.json()),
+  fetch('audio/comparison.json').then(r=>r.ok?r.json():null).catch(()=>null)]).then(([data,extra]) => {
   report = data
+  comparison = extra
   const take = new URLSearchParams(location.search).get('take')
   if (take==='encode') state.tab='encode'
-  if (Object.hasOwn(report.items,take)) {
-    const {kind,language,hz,variant}=report.items[take]
-    Object.assign(state,{tab:kind,clip:language,hz,variant})
+  if (Object.hasOwn(report.items,take)||Object.hasOwn(comparison?.items||{},take)) {
+    const {kind,language,hz,variant,method}=report.items[take]||comparison.items[take]
+    Object.assign(state,{tab:kind,clip:language,hz,variant,version:method||'original'})
   }
   display()
 }).catch(error => showNotice('无法载入试听数据，请确认本地服务已启动，并已生成试听文件。'))

@@ -5,7 +5,8 @@ import {choose} from './pursuit.mjs'
 
 const data = fs.readFileSync(0)
 const size = data.readUInt32LE(0)
-const {hz, channels, prefix, proposals, mode, roots} = JSON.parse(data.subarray(4, 4+size))
+const {hz, channels, prefix, proposals, mode, roots, tuning={}} = JSON.parse(data.subarray(4, 4+size))
+const pitchStep=tuning.step ?? hz
 const desired = new Float32Array(data.buffer.slice(data.byteOffset+4+size, data.byteOffset+data.length))
 const binary = fs.readFileSync(new URL('../../web/live_opll.wasm',import.meta.url))
 const chip = new WebAssembly.Instance(new WebAssembly.Module(binary), {env:Math}).exports
@@ -108,11 +109,11 @@ for (let k=0;k<proposals.length;k++) {
   // The ROM 06 carrier runs at twice the input frequency.
   for(let j=0;j<peaks.length;j++){
     const f=peaks[j]
-    for(let t=-4;t<=4;t++) trial(5,f+t*hz*.18)
+    for(let t=-4;t<=4;t++) trial(5,f+t*pitchStep*.18)
     if(j<4 && mode!=='single'){
       for(const t of [-.38,0,.38]){
-        trial(6,(f+t*hz)/2)
-        trial(9,f+t*hz)
+        trial(6,(f+t*pitchStep)/2)
+        trial(9,f+t*pitchStep)
       }
       for(const p of [1,7,8,10]) trial(p,f)
     }
@@ -161,6 +162,62 @@ for (let k=0;k<proposals.length;k++) {
     }
     const lift=Math.min(3,Math.round(2.8*Math.log10(original/Math.max(1e-12,power))))
     for(const a of chosen) a.v=Math.min(15,Math.max(0,a.v-lift))
+  }
+  if (tuning.edge !== undefined) {
+    // The original per-tick residual has no term spanning two ticks. Keep
+    // the previous two committed samples, including interpolation history.
+    // Short renders below are discarded branch evaluations. The chosen
+    // registers are written once and held for the complete IRQ interval.
+    const before2=samples[at(i)-2]-(desired[off-2]||0)
+    const before1=samples[at(i)-1]-(desired[off-1]||0)
+    const edgeStrength=tuning.edge
+    const shortlist=tuning.keep ?? 14
+    function seam(frame) {
+      state.set(snapshot)
+      for (const c of lanes) write(c,frame[c])
+      chip.render(0,3)
+      let a=before2,b=before1,e=0
+      for(let j=0;j<3;j++){
+        let y=-target[j]
+        for(const c of lanes) y+=out[c*1024+j]
+        e+=(y-2*b+a)**2
+        a=b;b=y
+      }
+      return e
+    }
+    if (tuning.fine) for(const a of chosen) {
+      for(const t of [-.11,-.055,.055,.11]) trial(a.p,a.f+t*hz/(a.p===6?2:1))
+    }
+    const frame=chosen.map(a=>[a.p,a.f,a.v,true])
+    for(let pass=0;pass<(channels===1?1:2);pass++) for(const c of lanes) {
+      add(chosen[c],1)
+      const candidates=[]
+      for(const row of bank[c]){
+        const proj=dot(residual,row.x)
+        const center=Math.max(0,Math.min(15,Math.round(-20/3*Math.log10(Math.max(1e-9,proj/row.power)))))
+        for(let v=Math.max(0,center-1);v<=Math.min(15,center+1);v++){
+          const g=10**(-3*v/20)
+          candidates.push({row,v,g,loss:g*g*row.power-2*g*proj})
+        }
+      }
+      // Include the old choice even when its level is no longer close to
+      // the unconstrained optimum after updating another lane.
+      const old=chosen[c]
+      candidates.sort((a,b)=>a.loss-b.loss)
+      candidates.length=Math.min(candidates.length,shortlist)
+      candidates.push({row:old,v:old.v,g:old.g,
+        loss:old.g**2*old.power-2*old.g*dot(residual,old.x)})
+      let bestCost=Infinity
+      for(const {row,v,g,loss} of candidates) {
+        if (loss>=bestCost) continue
+        frame[c]=[row.p,row.f,v,true]
+        const score=loss+edgeStrength*seam(frame)
+        if(score<bestCost) {bestCost=score;chosen[c]={...row,v,g,c}}
+      }
+      const win=chosen[c]
+      frame[c]=[win.p,win.f,win.v,true]
+      add(win,-1)
+    }
   }
   state.set(snapshot)
   commit(chosen.map(a=>[a.p,a.f,a.v,true]))

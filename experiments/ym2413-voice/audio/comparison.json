@@ -1,0 +1,3142 @@
+{
+  "check": {
+    "core_sha256": "bbe8eec031353d6b3a7716e5e2e97b1aa013a79b50745fa97dc4bc85d45d7541",
+    "pairs": 98,
+    "ticks": 16728,
+    "writes": 56369,
+    "samples": 8115488,
+    "max_lanes": 3,
+    "max_writes_per_tick": 9,
+    "files_by_hz": {
+      "60": 47,
+      "120": 51
+    },
+    "pcm_mismatches": 0,
+    "ok": true
+  },
+  "weight": 400,
+  "groups": {
+    "zh-one-60": {
+      "original": {
+        "irq_ppm": 160.79,
+        "nearby_ppm": 0.97,
+        "excess_ppm": 159.82,
+        "p95_step": 0.6126,
+        "rms_db": -10.8563,
+        "play_gain": 0.7342349
+      },
+      "takes": {
+        "level": "zh-one-level-60",
+        "refine": "zh-one-refine-60"
+      }
+    },
+    "zh-one-120": {
+      "original": {
+        "irq_ppm": 865.06,
+        "nearby_ppm": 2.78,
+        "excess_ppm": 862.27,
+        "p95_step": 0.792,
+        "rms_db": -13.5396,
+        "play_gain": 1.0
+      },
+      "takes": {
+        "level": "zh-one-level-120",
+        "refine": "zh-one-refine-120"
+      }
+    },
+    "zh-two-60": {
+      "original": {
+        "irq_ppm": 202.39,
+        "nearby_ppm": 3.97,
+        "excess_ppm": 198.42,
+        "p95_step": 0.5524,
+        "rms_db": -15.1458,
+        "play_gain": 0.7704332
+      },
+      "takes": {
+        "level": "zh-two-level-60",
+        "refine": "zh-two-refine-60"
+      }
+    },
+    "zh-two-120": {
+      "original": {
+        "irq_ppm": 1233.38,
+        "nearby_ppm": 8.87,
+        "excess_ppm": 1224.51,
+        "p95_step": 1.2424,
+        "rms_db": -17.4111,
+        "play_gain": 1.0
+      },
+      "takes": {
+        "level": "zh-two-level-120",
+        "refine": "zh-two-refine-120"
+      }
+    },
+    "zh-fit-60": {
+      "original": {
+        "irq_ppm": 155.63,
+        "nearby_ppm": 5.03,
+        "excess_ppm": 150.59,
+        "p95_step": 0.5801,
+        "rms_db": -16.2844,
+        "play_gain": 0.7576001
+      },
+      "takes": {
+        "level": "zh-fit-level-60",
+        "refine": "zh-fit-refine-60"
+      }
+    },
+    "zh-fit-120": {
+      "original": {
+        "irq_ppm": 1032.13,
+        "nearby_ppm": 13.16,
+        "excess_ppm": 1018.97,
+        "p95_step": 0.969,
+        "rms_db": -18.403,
+        "play_gain": 0.9668743
+      },
+      "takes": {
+        "level": "zh-fit-level-120",
+        "refine": "zh-fit-refine-120"
+      }
+    },
+    "en-fit-60": {
+      "original": {
+        "irq_ppm": 362.21,
+        "nearby_ppm": 3.2,
+        "excess_ppm": 359.0,
+        "p95_step": 0.8402,
+        "rms_db": -16.2179,
+        "play_gain": 0.8793059
+      },
+      "takes": {
+        "level": "en-fit-level-60",
+        "refine": "en-fit-refine-60"
+      }
+    },
+    "en-fit-120": {
+      "original": {
+        "irq_ppm": 764.57,
+        "nearby_ppm": 9.38,
+        "excess_ppm": 755.19,
+        "p95_step": 0.8392,
+        "rms_db": -15.8547,
+        "play_gain": 0.8432959
+      },
+      "takes": {
+        "level": "en-fit-level-120",
+        "refine": "en-fit-refine-120"
+      }
+    },
+    "zh-flat-60": {
+      "original": {
+        "irq_ppm": 176.9,
+        "nearby_ppm": 1.62,
+        "excess_ppm": 175.28,
+        "p95_step": 0.6149,
+        "rms_db": -16.0103,
+        "play_gain": 0.8731724
+      },
+      "takes": {
+        "level": "zh-flat-level-60"
+      }
+    },
+    "zh-flat-120": {
+      "original": {
+        "irq_ppm": 1128.85,
+        "nearby_ppm": 5.17,
+        "excess_ppm": 1123.68,
+        "p95_step": 1.021,
+        "rms_db": -16.8583,
+        "play_gain": 0.96272
+      },
+      "takes": {
+        "level": "zh-flat-level-120"
+      }
+    },
+    "zh-detail-60": {
+      "original": {
+        "irq_ppm": 255.13,
+        "nearby_ppm": 10.1,
+        "excess_ppm": 245.03,
+        "p95_step": 0.6575,
+        "rms_db": -16.744,
+        "play_gain": 0.8193793
+      },
+      "takes": {
+        "level": "zh-detail-level-60"
+      }
+    },
+    "zh-detail-120": {
+      "original": {
+        "irq_ppm": 1289.71,
+        "nearby_ppm": 22.1,
+        "excess_ppm": 1267.61,
+        "p95_step": 1.0651,
+        "rms_db": -17.2881,
+        "play_gain": 0.8723485
+      },
+      "takes": {
+        "level": "zh-detail-level-120"
+      }
+    },
+    "zh-lines-60": {
+      "original": {
+        "irq_ppm": 154.76,
+        "nearby_ppm": 15.28,
+        "excess_ppm": 139.48,
+        "p95_step": 0.5344,
+        "rms_db": -15.2878,
+        "play_gain": 0.9923503
+      },
+      "takes": {
+        "level": "zh-lines-level-60"
+      }
+    },
+    "zh-lines-120": {
+      "original": {
+        "irq_ppm": 143.14,
+        "nearby_ppm": 25.82,
+        "excess_ppm": 117.32,
+        "p95_step": 0.4122,
+        "rms_db": -13.7787,
+        "play_gain": 0.8340844
+      },
+      "takes": {
+        "level": "zh-lines-level-120",
+        "pace": "zh-lines-pace-120"
+      }
+    },
+    "zh-reed-60": {
+      "original": {
+        "irq_ppm": 580.11,
+        "nearby_ppm": 333.96,
+        "excess_ppm": 246.15,
+        "p95_step": 1.2011,
+        "rms_db": -15.8019,
+        "play_gain": 0.9811378
+      },
+      "takes": {
+        "level": "zh-reed-level-60"
+      }
+    },
+    "zh-reed-120": {
+      "original": {
+        "irq_ppm": 701.88,
+        "nearby_ppm": 664.92,
+        "excess_ppm": 36.96,
+        "p95_step": 0.9904,
+        "rms_db": -15.8055,
+        "play_gain": 0.9815445
+      },
+      "takes": {
+        "level": "zh-reed-level-120",
+        "pace": "zh-reed-pace-120"
+      }
+    },
+    "en-lines-60": {
+      "original": {
+        "irq_ppm": 97.18,
+        "nearby_ppm": 10.28,
+        "excess_ppm": 86.9,
+        "p95_step": 0.4523,
+        "rms_db": -14.3335,
+        "play_gain": 1.0
+      },
+      "takes": {
+        "level": "en-lines-level-60"
+      }
+    },
+    "en-lines-120": {
+      "original": {
+        "irq_ppm": 127.43,
+        "nearby_ppm": 18.64,
+        "excess_ppm": 108.79,
+        "p95_step": 0.3668,
+        "rms_db": -14.022,
+        "play_gain": 0.9647727
+      },
+      "takes": {
+        "level": "en-lines-level-120",
+        "pace": "en-lines-pace-120"
+      }
+    },
+    "en-reed-60": {
+      "original": {
+        "irq_ppm": 192.11,
+        "nearby_ppm": 64.13,
+        "excess_ppm": 127.98,
+        "p95_step": 0.5646,
+        "rms_db": -15.2599,
+        "play_gain": 0.9932075
+      },
+      "takes": {
+        "level": "en-reed-level-60"
+      }
+    },
+    "en-reed-120": {
+      "original": {
+        "irq_ppm": 217.43,
+        "nearby_ppm": 85.68,
+        "excess_ppm": 131.75,
+        "p95_step": 0.4833,
+        "rms_db": -14.7356,
+        "play_gain": 0.9350288
+      },
+      "takes": {
+        "level": "en-reed-level-120",
+        "pace": "en-reed-pace-120"
+      }
+    }
+  },
+  "items": {
+    "zh-one-level-60": {
+      "hz": 60,
+      "lanes": 1,
+      "frames": 107,
+      "samples": 78645,
+      "writes": 184,
+      "max_writes": 3,
+      "waits": {
+        "735": 107
+      },
+      "patches": [
+        4,
+        5,
+        6,
+        7,
+        9,
+        10
+      ],
+      "held_switches": 34,
+      "key_ons": 1,
+      "timing_ok": true,
+      "roundtrip_ok": true,
+      "raw_peak": 0.0882568359375,
+      "gain": 10.197510373443984,
+      "kind": "wave",
+      "language": "zh",
+      "variant": "one",
+      "baseline": "zh-one-60",
+      "method": "level",
+      "changed_levels": 24,
+      "max_steps": 2,
+      "prefix": 2940,
+      "correlation": 0.513,
+      "snr_db": 1.33,
+      "spectrum": 0.6392,
+      "envelope": 0.9813,
+      "segments": {
+        "vowels": {
+          "intervals_ms": [
+            [
+              "ni",
+              110,
+              260
+            ],
+            [
+              "hao",
+              460,
+              650
+            ],
+            [
+              "shi",
+              850,
+              1040
+            ],
+            [
+              "jie",
+              1250,
+              1470
+            ]
+          ],
+          "frames": 71,
+          "spectrum": 0.6912,
+          "level_error_db": -0.13,
+          "source_high_pct": 3.47,
+          "output_high_pct": 0.08,
+          "source_top3_pct": 45.03,
+          "output_top3_pct": 93.78
+        },
+        "fricatives": {
+          "intervals_ms": [
+            [
+              "hao /x/",
+              310,
+              410
+            ],
+            [
+              "shi /sh/",
+              710,
+              800
+            ]
+          ],
+          "frames": 17,
+          "spectrum": 0.3985,
+          "level_error_db": -4.17,
+          "source_high_pct": 27.32,
+          "output_high_pct": 13.96,
+          "source_top3_pct": 27.07,
+          "output_top3_pct": 90.94
+        }
+      },
+      "correlation_to_original": 0.99028,
+      "diagnostics": {
+        "irq_ppm": 62.28,
+        "nearby_ppm": 1.05,
+        "excess_ppm": 61.23,
+        "p95_step": 0.3654,
+        "rms_db": -10.752,
+        "play_gain": 0.7254709
+      }
+    },
+    "zh-one-level-120": {
+      "hz": 120,
+      "lanes": 1,
+      "frames": 211,
+      "samples": 77542,
+      "writes": 394,
+      "max_writes": 3,
+      "waits": {
+        "367": 106,
+        "368": 105
+      },
+      "patches": [
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10
+      ],
+      "held_switches": 82,
+      "key_ons": 1,
+      "timing_ok": true,
+      "roundtrip_ok": true,
+      "raw_peak": 0.0882568359375,
+      "gain": 10.197510373443984,
+      "kind": "wave",
+      "language": "zh",
+      "variant": "one",
+      "baseline": "zh-one-120",
+      "method": "level",
+      "changed_levels": 90,
+      "max_steps": 2,
+      "prefix": 2205,
+      "correlation": 0.528,
+      "snr_db": 1.42,
+      "spectrum": 0.7172,
+      "envelope": 0.9654,
+      "segments": {
+        "vowels": {
+          "intervals_ms": [
+            [
+              "ni",
+              110,
+              260
+            ],
+            [
+              "hao",
+              460,
+              650
+            ],
+            [
+              "shi",
+              850,
+              1040
+            ],
+            [
+              "jie",
+              1250,
+              1470
+            ]
+          ],
+          "frames": 71,
+          "spectrum": 0.7466,
+          "level_error_db": -0.18,
+          "source_high_pct": 3.47,
+          "output_high_pct": 0.06,
+          "source_top3_pct": 45.03,
+          "output_top3_pct": 86.69
+        },
+        "fricatives": {
+          "intervals_ms": [
+            [
+              "hao /x/",
+              310,
+              410
+            ],
+            [
+              "shi /sh/",
+              710,
+              800
+            ]
+          ],
+          "frames": 17,
+          "spectrum": 0.5442,
+          "level_error_db": -3.49,
+          "source_high_pct": 27.32,
+          "output_high_pct": 14.22,
+          "source_top3_pct": 27.07,
+          "output_top3_pct": 78.83
+        }
+      },
+      "correlation_to_original": 0.9673,
+      "diagnostics": {
+        "irq_ppm": 150.71,
+        "nearby_ppm": 3.46,
+        "excess_ppm": 147.25,
+        "p95_step": 0.3866,
+        "rms_db": -11.5507,
+        "play_gain": 0.795344
+      }
+    },
+    "zh-two-level-60": {
+      "hz": 60,
+      "lanes": 2,
+      "frames": 107,
+      "samples": 78645,
+      "writes": 425,
+      "max_writes": 6,
+      "waits": {
+        "735": 107
+      },
+      "patches": [
+        1,
+        4,
+        5,
+        6,
+        7,
+        9,
+        10
+      ],
+      "held_switches": 87,
+      "key_ons": 2,
+      "timing_ok": true,
+      "roundtrip_ok": true,
+      "raw_peak": 0.176361083984375,
+      "gain": 5.103166637826614,
+      "kind": "wave",
+      "language": "zh",
+      "variant": "two",
+      "baseline": "zh-two-60",
+      "method": "level",
+      "changed_levels": 52,
+      "max_steps": 2,
+      "prefix": 2940,
+      "correlation": 0.6351,
+      "snr_db": 2.24,
+      "spectrum": 0.7453,
+      "envelope": 0.9834,
+      "segments": {
+        "vowels": {
+          "intervals_ms": [
+            [
+              "ni",
+              110,
+              260
+            ],
+            [
+              "hao",
+              460,
+              650
+            ],
+            [
+              "shi",
+              850,
+              1040
+            ],
+            [
+              "jie",
+              1250,
+              1470
+            ]
+          ],
+          "frames": 71,
+          "spectrum": 0.7748,
+          "level_error_db": 0.05,
+          "source_high_pct": 3.47,
+          "output_high_pct": 0.41,
+          "source_top3_pct": 45.03,
+          "output_top3_pct": 81.66
+        },
+        "fricatives": {
+          "intervals_ms": [
+            [
+              "hao /x/",
+              310,
+              410
+            ],
+            [
+              "shi /sh/",
+              710,
+              800
+            ]
+          ],
+          "frames": 17,
+          "spectrum": 0.5314,
+          "level_error_db": -3.47,
+          "source_high_pct": 27.32,
+          "output_high_pct": 11.56,
+          "source_top3_pct": 27.07,
+          "output_top3_pct": 69.38
+        }
+      },
+      "correlation_to_original": 0.99001,
+      "diagnostics": {
+        "irq_ppm": 40.08,
+        "nearby_ppm": 4.44,
+        "excess_ppm": 35.64,
+        "p95_step": 0.2985,
+        "rms_db": -15.1069,
+        "play_gain": 0.7669905
+      }
+    },
+    "zh-two-level-120": {
+      "hz": 120,
+      "lanes": 2,
+      "frames": 211,
+      "samples": 77542,
+      "writes": 876,
+      "max_writes": 6,
+      "waits": {
+        "367": 106,
+        "368": 105
+      },
+      "patches": [
+        1,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10
+      ],
+      "held_switches": 207,
+      "key_ons": 2,
+      "timing_ok": true,
+      "roundtrip_ok": true,
+      "raw_peak": 0.212249755859375,
+      "gain": 4.240287562904386,
+      "kind": "wave",
+      "language": "zh",
+      "variant": "two",
+      "baseline": "zh-two-120",
+      "method": "level",
+      "changed_levels": 192,
+      "max_steps": 2,
+      "prefix": 2205,
+      "correlation": 0.6558,
+      "snr_db": 2.44,
+      "spectrum": 0.8178,
+      "envelope": 0.9875,
+      "segments": {
+        "vowels": {
+          "intervals_ms": [
+            [
+              "ni",
+              110,
+              260
+            ],
+            [
+              "hao",
+              460,
+              650
+            ],
+            [
+              "shi",
+              850,
+              1040
+            ],
+            [
+              "jie",
+              1250,
+              1470
+            ]
+          ],
+          "frames": 71,
+          "spectrum": 0.834,
+          "level_error_db": 0.01,
+          "source_high_pct": 3.47,
+          "output_high_pct": 0.37,
+          "source_top3_pct": 45.03,
+          "output_top3_pct": 71.51
+        },
+        "fricatives": {
+          "intervals_ms": [
+            [
+              "hao /x/",
+              310,
+              410
+            ],
+            [
+              "shi /sh/",
+              710,
+              800
+            ]
+          ],
+          "frames": 17,
+          "spectrum": 0.6911,
+          "level_error_db": -3.26,
+          "source_high_pct": 27.32,
+          "output_high_pct": 13.32,
+          "source_top3_pct": 27.07,
+          "output_top3_pct": 65.83
+        }
+      },
+      "correlation_to_original": 0.96377,
+      "diagnostics": {
+        "irq_ppm": 91.34,
+        "nearby_ppm": 11.29,
+        "excess_ppm": 80.04,
+        "p95_step": 0.3157,
+        "rms_db": -16.6484,
+        "play_gain": 0.9159357
+      }
+    },
+    "zh-fit-level-60": {
+      "hz": 60,
+      "lanes": 3,
+      "frames": 107,
+      "samples": 78645,
+      "writes": 639,
+      "max_writes": 9,
+      "waits": {
+        "735": 107
+      },
+      "patches": [
+        1,
+        4,
+        5,
+        6,
+        7,
+        9,
+        10
+      ],
+      "held_switches": 142,
+      "key_ons": 3,
+      "timing_ok": true,
+      "roundtrip_ok": true,
+      "raw_peak": 0.228271484375,
+      "gain": 3.942673796791444,
+      "kind": "wave",
+      "language": "zh",
+      "variant": "fit",
+      "baseline": "zh-fit-60",
+      "method": "level",
+      "changed_levels": 95,
+      "max_steps": 2,
+      "prefix": 2940,
+      "correlation": 0.7208,
+      "snr_db": 3.18,
+      "spectrum": 0.8245,
+      "envelope": 0.9918,
+      "segments": {
+        "vowels": {
+          "intervals_ms": [
+            [
+              "ni",
+              110,
+              260
+            ],
+            [
+              "hao",
+              460,
+              650
+            ],
+            [
+              "shi",
+              850,
+              1040
+            ],
+            [
+              "jie",
+              1250,
+              1470
+            ]
+          ],
+          "frames": 71,
+          "spectrum": 0.841,
+          "level_error_db": 0.05,
+          "source_high_pct": 3.47,
+          "output_high_pct": 0.23,
+          "source_top3_pct": 45.03,
+          "output_top3_pct": 73.26
+        },
+        "fricatives": {
+          "intervals_ms": [
+            [
+              "hao /x/",
+              310,
+              410
+            ],
+            [
+              "shi /sh/",
+              710,
+              800
+            ]
+          ],
+          "frames": 17,
+          "spectrum": 0.6306,
+          "level_error_db": -3.23,
+          "source_high_pct": 27.32,
+          "output_high_pct": 14.98,
+          "source_top3_pct": 27.07,
+          "output_top3_pct": 71.18
+        }
+      },
+      "correlation_to_original": 0.99159,
+      "diagnostics": {
+        "irq_ppm": 32.51,
+        "nearby_ppm": 5.36,
+        "excess_ppm": 27.15,
+        "p95_step": 0.2567,
+        "rms_db": -16.3248,
+        "play_gain": 0.761132
+      }
+    },
+    "zh-fit-level-120": {
+      "hz": 120,
+      "lanes": 3,
+      "frames": 211,
+      "samples": 77542,
+      "writes": 1345,
+      "max_writes": 9,
+      "waits": {
+        "367": 106,
+        "368": 105
+      },
+      "patches": [
+        1,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10
+      ],
+      "held_switches": 299,
+      "key_ons": 3,
+      "timing_ok": true,
+      "roundtrip_ok": true,
+      "raw_peak": 0.299957275390625,
+      "gain": 3.000427306948825,
+      "kind": "wave",
+      "language": "zh",
+      "variant": "fit",
+      "baseline": "zh-fit-120",
+      "method": "level",
+      "changed_levels": 294,
+      "max_steps": 2,
+      "prefix": 2205,
+      "correlation": 0.7369,
+      "snr_db": 3.4,
+      "spectrum": 0.8683,
+      "envelope": 0.9892,
+      "segments": {
+        "vowels": {
+          "intervals_ms": [
+            [
+              "ni",
+              110,
+              260
+            ],
+            [
+              "hao",
+              460,
+              650
+            ],
+            [
+              "shi",
+              850,
+              1040
+            ],
+            [
+              "jie",
+              1250,
+              1470
+            ]
+          ],
+          "frames": 71,
+          "spectrum": 0.875,
+          "level_error_db": 0.04,
+          "source_high_pct": 3.47,
+          "output_high_pct": 1.03,
+          "source_top3_pct": 45.03,
+          "output_top3_pct": 65.01
+        },
+        "fricatives": {
+          "intervals_ms": [
+            [
+              "hao /x/",
+              310,
+              410
+            ],
+            [
+              "shi /sh/",
+              710,
+              800
+            ]
+          ],
+          "frames": 17,
+          "spectrum": 0.7233,
+          "level_error_db": -1.98,
+          "source_high_pct": 27.32,
+          "output_high_pct": 9.9,
+          "source_top3_pct": 27.07,
+          "output_top3_pct": 58.86
+        }
+      },
+      "correlation_to_original": 0.97295,
+      "diagnostics": {
+        "irq_ppm": 81.68,
+        "nearby_ppm": 14.96,
+        "excess_ppm": 66.72,
+        "p95_step": 0.3045,
+        "rms_db": -18.6956,
+        "play_gain": 1.0
+      }
+    },
+    "en-fit-level-60": {
+      "hz": 60,
+      "lanes": 3,
+      "frames": 80,
+      "samples": 58800,
+      "writes": 431,
+      "max_writes": 9,
+      "waits": {
+        "735": 80
+      },
+      "patches": [
+        1,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10
+      ],
+      "held_switches": 85,
+      "key_ons": 3,
+      "timing_ok": true,
+      "roundtrip_ok": true,
+      "raw_peak": 0.1876220703125,
+      "gain": 4.796877033181523,
+      "kind": "wave",
+      "language": "en",
+      "variant": "fit",
+      "baseline": "en-fit-60",
+      "method": "level",
+      "changed_levels": 61,
+      "max_steps": 2,
+      "prefix": 2940,
+      "correlation": 0.7817,
+      "snr_db": 4.1,
+      "spectrum": 0.8379,
+      "envelope": 0.9927,
+      "segments": {
+        "vowels": {
+          "intervals_ms": [
+            [
+              "he",
+              100,
+              150
+            ],
+            [
+              "llo",
+              270,
+              440
+            ],
+            [
+              "world",
+              650,
+              840
+            ]
+          ],
+          "frames": 38,
+          "spectrum": 0.8417,
+          "level_error_db": -0.3,
+          "source_high_pct": 3.04,
+          "output_high_pct": 0.1,
+          "source_top3_pct": 45.53,
+          "output_top3_pct": 70.59
+        },
+        "fricatives": {
+          "intervals_ms": [
+            [
+              "hello /h/",
+              20,
+              60
+            ]
+          ],
+          "frames": 3,
+          "spectrum": 0.4269,
+          "level_error_db": -7.23,
+          "source_high_pct": 37.22,
+          "output_high_pct": 75.26,
+          "source_top3_pct": 16.64,
+          "output_top3_pct": 52.61
+        }
+      },
+      "correlation_to_original": 0.98615,
+      "diagnostics": {
+        "irq_ppm": 65.56,
+        "nearby_ppm": 3.52,
+        "excess_ppm": 62.04,
+        "p95_step": 0.4155,
+        "rms_db": -15.4303,
+        "play_gain": 0.8030822
+      }
+    },
+    "en-fit-level-120": {
+      "hz": 120,
+      "lanes": 3,
+      "frames": 157,
+      "samples": 57697,
+      "writes": 904,
+      "max_writes": 9,
+      "waits": {
+        "367": 79,
+        "368": 78
+      },
+      "patches": [
+        1,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10
+      ],
+      "held_switches": 191,
+      "key_ons": 3,
+      "timing_ok": true,
+      "roundtrip_ok": true,
+      "raw_peak": 0.203125,
+      "gain": 4.430769230769231,
+      "kind": "wave",
+      "language": "en",
+      "variant": "fit",
+      "baseline": "en-fit-120",
+      "method": "level",
+      "changed_levels": 152,
+      "max_steps": 2,
+      "prefix": 2205,
+      "correlation": 0.7613,
+      "snr_db": 3.76,
+      "spectrum": 0.8517,
+      "envelope": 0.9917,
+      "segments": {
+        "vowels": {
+          "intervals_ms": [
+            [
+              "he",
+              100,
+              150
+            ],
+            [
+              "llo",
+              270,
+              440
+            ],
+            [
+              "world",
+              650,
+              840
+            ]
+          ],
+          "frames": 38,
+          "spectrum": 0.8677,
+          "level_error_db": -0.23,
+          "source_high_pct": 3.04,
+          "output_high_pct": 0.53,
+          "source_top3_pct": 45.53,
+          "output_top3_pct": 68.69
+        },
+        "fricatives": {
+          "intervals_ms": [
+            [
+              "hello /h/",
+              20,
+              60
+            ]
+          ],
+          "frames": 3,
+          "spectrum": 0.493,
+          "level_error_db": -8.22,
+          "source_high_pct": 37.22,
+          "output_high_pct": 84.6,
+          "source_top3_pct": 16.64,
+          "output_top3_pct": 44.72
+        }
+      },
+      "correlation_to_original": 0.98045,
+      "diagnostics": {
+        "irq_ppm": 50.59,
+        "nearby_ppm": 10.35,
+        "excess_ppm": 40.24,
+        "p95_step": 0.25,
+        "rms_db": -16.1396,
+        "play_gain": 0.8714149
+      }
+    },
+    "zh-flat-level-60": {
+      "hz": 60,
+      "lanes": 3,
+      "frames": 107,
+      "samples": 78645,
+      "writes": 646,
+      "max_writes": 9,
+      "waits": {
+        "735": 107
+      },
+      "patches": [
+        1,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10
+      ],
+      "held_switches": 138,
+      "key_ons": 3,
+      "timing_ok": true,
+      "roundtrip_ok": true,
+      "raw_peak": 0.21240234375,
+      "gain": 4.237241379310345,
+      "kind": "wave",
+      "language": "zh",
+      "variant": "flat",
+      "baseline": "zh-flat-60",
+      "method": "level",
+      "changed_levels": 85,
+      "max_steps": 2,
+      "prefix": 2940,
+      "correlation": 0.7487,
+      "snr_db": 3.57,
+      "spectrum": 0.8284,
+      "envelope": 0.9943,
+      "segments": {
+        "vowels": {
+          "intervals_ms": [
+            [
+              "ni",
+              110,
+              260
+            ],
+            [
+              "hao",
+              460,
+              650
+            ],
+            [
+              "shi",
+              850,
+              1040
+            ],
+            [
+              "jie",
+              1250,
+              1470
+            ]
+          ],
+          "frames": 71,
+          "spectrum": 0.8392,
+          "level_error_db": -0.03,
+          "source_high_pct": 3.47,
+          "output_high_pct": 0.06,
+          "source_top3_pct": 45.03,
+          "output_top3_pct": 72.18
+        },
+        "fricatives": {
+          "intervals_ms": [
+            [
+              "hao /x/",
+              310,
+              410
+            ],
+            [
+              "shi /sh/",
+              710,
+              800
+            ]
+          ],
+          "frames": 17,
+          "spectrum": 0.6909,
+          "level_error_db": -2.74,
+          "source_high_pct": 27.32,
+          "output_high_pct": 1.84,
+          "source_top3_pct": 27.07,
+          "output_top3_pct": 63.01
+        }
+      },
+      "correlation_to_original": 0.99202,
+      "diagnostics": {
+        "irq_ppm": 34.25,
+        "nearby_ppm": 1.87,
+        "excess_ppm": 32.38,
+        "p95_step": 0.2553,
+        "rms_db": -15.5679,
+        "play_gain": 0.8298126
+      }
+    },
+    "zh-flat-level-120": {
+      "hz": 120,
+      "lanes": 3,
+      "frames": 211,
+      "samples": 77542,
+      "writes": 1307,
+      "max_writes": 9,
+      "waits": {
+        "367": 106,
+        "368": 105
+      },
+      "patches": [
+        1,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10
+      ],
+      "held_switches": 262,
+      "key_ons": 3,
+      "timing_ok": true,
+      "roundtrip_ok": true,
+      "raw_peak": 0.2646484375,
+      "gain": 3.400738007380074,
+      "kind": "wave",
+      "language": "zh",
+      "variant": "flat",
+      "baseline": "zh-flat-120",
+      "method": "level",
+      "changed_levels": 264,
+      "max_steps": 2,
+      "prefix": 2205,
+      "correlation": 0.765,
+      "snr_db": 3.82,
+      "spectrum": 0.8705,
+      "envelope": 0.9961,
+      "segments": {
+        "vowels": {
+          "intervals_ms": [
+            [
+              "ni",
+              110,
+              260
+            ],
+            [
+              "hao",
+              460,
+              650
+            ],
+            [
+              "shi",
+              850,
+              1040
+            ],
+            [
+              "jie",
+              1250,
+              1470
+            ]
+          ],
+          "frames": 71,
+          "spectrum": 0.8648,
+          "level_error_db": 0.01,
+          "source_high_pct": 3.47,
+          "output_high_pct": 0.1,
+          "source_top3_pct": 45.03,
+          "output_top3_pct": 65.96
+        },
+        "fricatives": {
+          "intervals_ms": [
+            [
+              "hao /x/",
+              310,
+              410
+            ],
+            [
+              "shi /sh/",
+              710,
+              800
+            ]
+          ],
+          "frames": 17,
+          "spectrum": 0.7624,
+          "level_error_db": -1.19,
+          "source_high_pct": 27.32,
+          "output_high_pct": 2.28,
+          "source_top3_pct": 27.07,
+          "output_top3_pct": 55.1
+        }
+      },
+      "correlation_to_original": 0.97705,
+      "diagnostics": {
+        "irq_ppm": 46.23,
+        "nearby_ppm": 5.33,
+        "excess_ppm": 40.9,
+        "p95_step": 0.2326,
+        "rms_db": -17.1883,
+        "play_gain": 1.0
+      }
+    },
+    "zh-detail-level-60": {
+      "hz": 60,
+      "lanes": 3,
+      "frames": 107,
+      "samples": 78645,
+      "writes": 656,
+      "max_writes": 9,
+      "waits": {
+        "735": 107
+      },
+      "patches": [
+        4,
+        5,
+        6,
+        7,
+        9,
+        10
+      ],
+      "held_switches": 156,
+      "key_ons": 3,
+      "timing_ok": true,
+      "roundtrip_ok": true,
+      "raw_peak": 0.3565673828125,
+      "gain": 2.524067100308114,
+      "kind": "wave",
+      "language": "zh",
+      "variant": "detail",
+      "baseline": "zh-detail-60",
+      "method": "level",
+      "changed_levels": 96,
+      "max_steps": 2,
+      "prefix": 2940,
+      "correlation": 0.6893,
+      "snr_db": 2.8,
+      "spectrum": 0.7774,
+      "envelope": 0.9931,
+      "segments": {
+        "vowels": {
+          "intervals_ms": [
+            [
+              "ni",
+              110,
+              260
+            ],
+            [
+              "hao",
+              460,
+              650
+            ],
+            [
+              "shi",
+              850,
+              1040
+            ],
+            [
+              "jie",
+              1250,
+              1470
+            ]
+          ],
+          "frames": 71,
+          "spectrum": 0.8118,
+          "level_error_db": -0.15,
+          "source_high_pct": 3.47,
+          "output_high_pct": 1.24,
+          "source_top3_pct": 45.03,
+          "output_top3_pct": 72.71
+        },
+        "fricatives": {
+          "intervals_ms": [
+            [
+              "hao /x/",
+              310,
+              410
+            ],
+            [
+              "shi /sh/",
+              710,
+              800
+            ]
+          ],
+          "frames": 17,
+          "spectrum": 0.6129,
+          "level_error_db": -1.24,
+          "source_high_pct": 27.32,
+          "output_high_pct": 26.17,
+          "source_top3_pct": 27.07,
+          "output_top3_pct": 66.13
+        }
+      },
+      "correlation_to_original": 0.98788,
+      "diagnostics": {
+        "irq_ppm": 45.06,
+        "nearby_ppm": 10.69,
+        "excess_ppm": 34.37,
+        "p95_step": 0.2888,
+        "rms_db": -17.7007,
+        "play_gain": 0.914787
+      }
+    },
+    "zh-detail-level-120": {
+      "hz": 120,
+      "lanes": 3,
+      "frames": 211,
+      "samples": 77542,
+      "writes": 1330,
+      "max_writes": 9,
+      "waits": {
+        "367": 106,
+        "368": 105
+      },
+      "patches": [
+        1,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10
+      ],
+      "held_switches": 323,
+      "key_ons": 3,
+      "timing_ok": true,
+      "roundtrip_ok": true,
+      "raw_peak": 0.3724365234375,
+      "gain": 2.416519174041298,
+      "kind": "wave",
+      "language": "zh",
+      "variant": "detail",
+      "baseline": "zh-detail-120",
+      "method": "level",
+      "changed_levels": 284,
+      "max_steps": 2,
+      "prefix": 2205,
+      "correlation": 0.7224,
+      "snr_db": 3.2,
+      "spectrum": 0.8565,
+      "envelope": 0.9925,
+      "segments": {
+        "vowels": {
+          "intervals_ms": [
+            [
+              "ni",
+              110,
+              260
+            ],
+            [
+              "hao",
+              460,
+              650
+            ],
+            [
+              "shi",
+              850,
+              1040
+            ],
+            [
+              "jie",
+              1250,
+              1470
+            ]
+          ],
+          "frames": 71,
+          "spectrum": 0.8541,
+          "level_error_db": -0.08,
+          "source_high_pct": 3.47,
+          "output_high_pct": 1.55,
+          "source_top3_pct": 45.03,
+          "output_top3_pct": 62.23
+        },
+        "fricatives": {
+          "intervals_ms": [
+            [
+              "hao /x/",
+              310,
+              410
+            ],
+            [
+              "shi /sh/",
+              710,
+              800
+            ]
+          ],
+          "frames": 17,
+          "spectrum": 0.7127,
+          "level_error_db": -0.62,
+          "source_high_pct": 27.32,
+          "output_high_pct": 16.93,
+          "source_top3_pct": 27.07,
+          "output_top3_pct": 58.0
+        }
+      },
+      "correlation_to_original": 0.97411,
+      "diagnostics": {
+        "irq_ppm": 76.83,
+        "nearby_ppm": 23.47,
+        "excess_ppm": 53.35,
+        "p95_step": 0.2861,
+        "rms_db": -18.4743,
+        "play_gain": 1.0
+      }
+    },
+    "zh-lines-level-60": {
+      "hz": 60,
+      "lanes": 3,
+      "frames": 120,
+      "samples": 88200,
+      "writes": 472,
+      "max_writes": 9,
+      "waits": {
+        "735": 120
+      },
+      "patches": [
+        4,
+        5,
+        7
+      ],
+      "held_switches": 6,
+      "key_ons": 3,
+      "timing_ok": true,
+      "roundtrip_ok": true,
+      "raw_peak": 0.171630859375,
+      "gain": 5.243812233285918,
+      "kind": "score",
+      "language": "zh",
+      "variant": "lines",
+      "baseline": "zh-lines-60",
+      "method": "level",
+      "changed_levels": 85,
+      "max_steps": 2,
+      "marks": [
+        {
+          "start": 7350,
+          "kind": "vowel"
+        },
+        {
+          "start": 17640,
+          "kind": "gap"
+        },
+        {
+          "start": 22050,
+          "kind": "breath"
+        },
+        {
+          "start": 28665,
+          "kind": "vowel"
+        },
+        {
+          "start": 42630,
+          "kind": "gap"
+        },
+        {
+          "start": 47775,
+          "kind": "breath"
+        },
+        {
+          "start": 53655,
+          "kind": "vowel"
+        },
+        {
+          "start": 61740,
+          "kind": "gap"
+        },
+        {
+          "start": 69090,
+          "kind": "breath"
+        },
+        {
+          "start": 73500,
+          "kind": "vowel"
+        }
+      ],
+      "diagnostics": {
+        "irq_ppm": 43.56,
+        "nearby_ppm": 14.84,
+        "excess_ppm": 28.72,
+        "p95_step": 0.2631,
+        "rms_db": -15.117,
+        "play_gain": 0.9730272
+      }
+    },
+    "zh-lines-level-120": {
+      "hz": 120,
+      "lanes": 3,
+      "frames": 239,
+      "samples": 87832,
+      "writes": 698,
+      "max_writes": 9,
+      "waits": {
+        "367": 120,
+        "368": 119
+      },
+      "patches": [
+        4,
+        5,
+        7
+      ],
+      "held_switches": 6,
+      "key_ons": 3,
+      "timing_ok": true,
+      "roundtrip_ok": true,
+      "raw_peak": 0.16680908203125,
+      "gain": 5.3953896816684965,
+      "kind": "score",
+      "language": "zh",
+      "variant": "lines",
+      "baseline": "zh-lines-120",
+      "method": "level",
+      "changed_levels": 155,
+      "max_steps": 2,
+      "marks": [
+        {
+          "start": 7350,
+          "kind": "vowel"
+        },
+        {
+          "start": 17640,
+          "kind": "gap"
+        },
+        {
+          "start": 21682,
+          "kind": "breath"
+        },
+        {
+          "start": 28665,
+          "kind": "vowel"
+        },
+        {
+          "start": 42262,
+          "kind": "gap"
+        },
+        {
+          "start": 47775,
+          "kind": "breath"
+        },
+        {
+          "start": 53655,
+          "kind": "vowel"
+        },
+        {
+          "start": 61740,
+          "kind": "gap"
+        },
+        {
+          "start": 68722,
+          "kind": "breath"
+        },
+        {
+          "start": 73867,
+          "kind": "vowel"
+        }
+      ],
+      "diagnostics": {
+        "irq_ppm": 39.81,
+        "nearby_ppm": 25.28,
+        "excess_ppm": 14.53,
+        "p95_step": 0.2199,
+        "rms_db": -13.8372,
+        "play_gain": 0.839721
+      }
+    },
+    "zh-reed-level-60": {
+      "hz": 60,
+      "lanes": 3,
+      "frames": 120,
+      "samples": 88200,
+      "writes": 471,
+      "max_writes": 9,
+      "waits": {
+        "735": 120
+      },
+      "patches": [
+        4,
+        5,
+        6,
+        7
+      ],
+      "held_switches": 7,
+      "key_ons": 9,
+      "timing_ok": true,
+      "roundtrip_ok": true,
+      "raw_peak": 0.20672607421875,
+      "gain": 4.353587245349868,
+      "kind": "score",
+      "language": "zh",
+      "variant": "reed",
+      "baseline": "zh-reed-60",
+      "method": "level",
+      "changed_levels": 115,
+      "max_steps": 2,
+      "marks": [
+        {
+          "start": 7350,
+          "kind": "vowel"
+        },
+        {
+          "start": 17640,
+          "kind": "gap"
+        },
+        {
+          "start": 22050,
+          "kind": "breath"
+        },
+        {
+          "start": 28665,
+          "kind": "vowel"
+        },
+        {
+          "start": 42630,
+          "kind": "gap"
+        },
+        {
+          "start": 47775,
+          "kind": "breath"
+        },
+        {
+          "start": 53655,
+          "kind": "vowel"
+        },
+        {
+          "start": 61740,
+          "kind": "gap"
+        },
+        {
+          "start": 69090,
+          "kind": "breath"
+        },
+        {
+          "start": 73500,
+          "kind": "vowel"
+        }
+      ],
+      "diagnostics": {
+        "irq_ppm": 130.74,
+        "nearby_ppm": 138.53,
+        "excess_ppm": -7.79,
+        "p95_step": 0.5529,
+        "rms_db": -15.9673,
+        "play_gain": 1.0
+      }
+    },
+    "zh-reed-level-120": {
+      "hz": 120,
+      "lanes": 3,
+      "frames": 239,
+      "samples": 87832,
+      "writes": 668,
+      "max_writes": 9,
+      "waits": {
+        "367": 120,
+        "368": 119
+      },
+      "patches": [
+        4,
+        5,
+        6,
+        7
+      ],
+      "held_switches": 7,
+      "key_ons": 9,
+      "timing_ok": true,
+      "roundtrip_ok": true,
+      "raw_peak": 0.186248779296875,
+      "gain": 4.832246436178928,
+      "kind": "score",
+      "language": "zh",
+      "variant": "reed",
+      "baseline": "zh-reed-120",
+      "method": "level",
+      "changed_levels": 232,
+      "max_steps": 2,
+      "marks": [
+        {
+          "start": 7350,
+          "kind": "vowel"
+        },
+        {
+          "start": 17640,
+          "kind": "gap"
+        },
+        {
+          "start": 21682,
+          "kind": "breath"
+        },
+        {
+          "start": 28665,
+          "kind": "vowel"
+        },
+        {
+          "start": 42262,
+          "kind": "gap"
+        },
+        {
+          "start": 47775,
+          "kind": "breath"
+        },
+        {
+          "start": 53655,
+          "kind": "vowel"
+        },
+        {
+          "start": 61740,
+          "kind": "gap"
+        },
+        {
+          "start": 68722,
+          "kind": "breath"
+        },
+        {
+          "start": 73867,
+          "kind": "vowel"
+        }
+      ],
+      "diagnostics": {
+        "irq_ppm": 142.58,
+        "nearby_ppm": 246.66,
+        "excess_ppm": -104.08,
+        "p95_step": 0.4238,
+        "rms_db": -14.4737,
+        "play_gain": 0.8420153
+      }
+    },
+    "en-lines-level-60": {
+      "hz": 60,
+      "lanes": 3,
+      "frames": 71,
+      "samples": 52185,
+      "writes": 279,
+      "max_writes": 9,
+      "waits": {
+        "735": 71
+      },
+      "patches": [
+        4,
+        5,
+        7
+      ],
+      "held_switches": 6,
+      "key_ons": 3,
+      "timing_ok": true,
+      "roundtrip_ok": true,
+      "raw_peak": 0.151763916015625,
+      "gain": 5.930263422481399,
+      "kind": "score",
+      "language": "en",
+      "variant": "lines",
+      "baseline": "en-lines-60",
+      "method": "level",
+      "changed_levels": 35,
+      "max_steps": 2,
+      "marks": [
+        {
+          "start": 7350,
+          "kind": "gap"
+        },
+        {
+          "start": 8085,
+          "kind": "breath"
+        },
+        {
+          "start": 11760,
+          "kind": "vowel"
+        },
+        {
+          "start": 42630,
+          "kind": "gap"
+        },
+        {
+          "start": 44835,
+          "kind": "vowel"
+        }
+      ],
+      "diagnostics": {
+        "irq_ppm": 36.32,
+        "nearby_ppm": 10.11,
+        "excess_ppm": 26.21,
+        "p95_step": 0.2763,
+        "rms_db": -13.91,
+        "play_gain": 0.9524123
+      }
+    },
+    "en-lines-level-120": {
+      "hz": 120,
+      "lanes": 3,
+      "frames": 142,
+      "samples": 52185,
+      "writes": 390,
+      "max_writes": 9,
+      "waits": {
+        "367": 71,
+        "368": 71
+      },
+      "patches": [
+        4,
+        5,
+        7
+      ],
+      "held_switches": 6,
+      "key_ons": 3,
+      "timing_ok": true,
+      "roundtrip_ok": true,
+      "raw_peak": 0.172119140625,
+      "gain": 5.228936170212766,
+      "kind": "score",
+      "language": "en",
+      "variant": "lines",
+      "baseline": "en-lines-120",
+      "method": "level",
+      "changed_levels": 81,
+      "max_steps": 2,
+      "marks": [
+        {
+          "start": 7350,
+          "kind": "gap"
+        },
+        {
+          "start": 8452,
+          "kind": "breath"
+        },
+        {
+          "start": 11760,
+          "kind": "vowel"
+        },
+        {
+          "start": 42630,
+          "kind": "gap"
+        },
+        {
+          "start": 45202,
+          "kind": "vowel"
+        }
+      ],
+      "diagnostics": {
+        "irq_ppm": 29.62,
+        "nearby_ppm": 18.39,
+        "excess_ppm": 11.23,
+        "p95_step": 0.1784,
+        "rms_db": -14.0831,
+        "play_gain": 0.9715832
+      }
+    },
+    "en-reed-level-60": {
+      "hz": 60,
+      "lanes": 3,
+      "frames": 71,
+      "samples": 52185,
+      "writes": 280,
+      "max_writes": 9,
+      "waits": {
+        "735": 71
+      },
+      "patches": [
+        4,
+        5,
+        6,
+        7
+      ],
+      "held_switches": 5,
+      "key_ons": 5,
+      "timing_ok": true,
+      "roundtrip_ok": true,
+      "raw_peak": 0.1854248046875,
+      "gain": 4.853719552337064,
+      "kind": "score",
+      "language": "en",
+      "variant": "reed",
+      "baseline": "en-reed-60",
+      "method": "level",
+      "changed_levels": 44,
+      "max_steps": 2,
+      "marks": [
+        {
+          "start": 7350,
+          "kind": "gap"
+        },
+        {
+          "start": 8085,
+          "kind": "breath"
+        },
+        {
+          "start": 11760,
+          "kind": "vowel"
+        },
+        {
+          "start": 42630,
+          "kind": "gap"
+        },
+        {
+          "start": 44835,
+          "kind": "vowel"
+        }
+      ],
+      "diagnostics": {
+        "irq_ppm": 40.33,
+        "nearby_ppm": 38.81,
+        "excess_ppm": 1.52,
+        "p95_step": 0.2869,
+        "rms_db": -15.3191,
+        "play_gain": 1.0
+      }
+    },
+    "en-reed-level-120": {
+      "hz": 120,
+      "lanes": 3,
+      "frames": 142,
+      "samples": 52185,
+      "writes": 376,
+      "max_writes": 9,
+      "waits": {
+        "367": 71,
+        "368": 71
+      },
+      "patches": [
+        4,
+        5,
+        6,
+        7
+      ],
+      "held_switches": 5,
+      "key_ons": 5,
+      "timing_ok": true,
+      "roundtrip_ok": true,
+      "raw_peak": 0.202484130859375,
+      "gain": 4.444792765636775,
+      "kind": "score",
+      "language": "en",
+      "variant": "reed",
+      "baseline": "en-reed-120",
+      "method": "level",
+      "changed_levels": 90,
+      "max_steps": 2,
+      "marks": [
+        {
+          "start": 7350,
+          "kind": "gap"
+        },
+        {
+          "start": 8452,
+          "kind": "breath"
+        },
+        {
+          "start": 11760,
+          "kind": "vowel"
+        },
+        {
+          "start": 42630,
+          "kind": "gap"
+        },
+        {
+          "start": 45202,
+          "kind": "vowel"
+        }
+      ],
+      "diagnostics": {
+        "irq_ppm": 41.36,
+        "nearby_ppm": 33.5,
+        "excess_ppm": 7.86,
+        "p95_step": 0.2138,
+        "rms_db": -14.8351,
+        "play_gain": 0.9458015
+      }
+    },
+    "zh-lines-pace-120": {
+      "hz": 120,
+      "lanes": 3,
+      "frames": 240,
+      "samples": 88200,
+      "writes": 477,
+      "max_writes": 9,
+      "waits": {
+        "367": 120,
+        "368": 120
+      },
+      "patches": [
+        4,
+        5,
+        7
+      ],
+      "held_switches": 6,
+      "key_ons": 3,
+      "timing_ok": true,
+      "roundtrip_ok": true,
+      "raw_peak": 0.178558349609375,
+      "gain": 5.0403691676636475,
+      "kind": "score",
+      "language": "zh",
+      "variant": "lines",
+      "baseline": "zh-lines-120",
+      "method": "pace",
+      "marks": [
+        {
+          "start": 7350,
+          "kind": "vowel"
+        },
+        {
+          "start": 17640,
+          "kind": "gap"
+        },
+        {
+          "start": 22050,
+          "kind": "breath"
+        },
+        {
+          "start": 28665,
+          "kind": "vowel"
+        },
+        {
+          "start": 42630,
+          "kind": "gap"
+        },
+        {
+          "start": 47775,
+          "kind": "breath"
+        },
+        {
+          "start": 53655,
+          "kind": "vowel"
+        },
+        {
+          "start": 61740,
+          "kind": "gap"
+        },
+        {
+          "start": 69090,
+          "kind": "breath"
+        },
+        {
+          "start": 73500,
+          "kind": "vowel"
+        }
+      ],
+      "diagnostics": {
+        "irq_ppm": 83.07,
+        "nearby_ppm": 30.57,
+        "excess_ppm": 52.5,
+        "p95_step": 0.3208,
+        "rms_db": -15.3545,
+        "play_gain": 1.0
+      }
+    },
+    "zh-reed-pace-120": {
+      "hz": 120,
+      "lanes": 3,
+      "frames": 240,
+      "samples": 88200,
+      "writes": 454,
+      "max_writes": 9,
+      "waits": {
+        "367": 120,
+        "368": 120
+      },
+      "patches": [
+        4,
+        5,
+        6,
+        7
+      ],
+      "held_switches": 7,
+      "key_ons": 9,
+      "timing_ok": true,
+      "roundtrip_ok": true,
+      "raw_peak": 0.20672607421875,
+      "gain": 4.353587245349868,
+      "kind": "score",
+      "language": "zh",
+      "variant": "reed",
+      "baseline": "zh-reed-120",
+      "method": "pace",
+      "marks": [
+        {
+          "start": 7350,
+          "kind": "vowel"
+        },
+        {
+          "start": 17640,
+          "kind": "gap"
+        },
+        {
+          "start": 22050,
+          "kind": "breath"
+        },
+        {
+          "start": 28665,
+          "kind": "vowel"
+        },
+        {
+          "start": 42630,
+          "kind": "gap"
+        },
+        {
+          "start": 47775,
+          "kind": "breath"
+        },
+        {
+          "start": 53655,
+          "kind": "vowel"
+        },
+        {
+          "start": 61740,
+          "kind": "gap"
+        },
+        {
+          "start": 69090,
+          "kind": "breath"
+        },
+        {
+          "start": 73500,
+          "kind": "vowel"
+        }
+      ],
+      "diagnostics": {
+        "irq_ppm": 748.17,
+        "nearby_ppm": 685.0,
+        "excess_ppm": 63.17,
+        "p95_step": 1.0047,
+        "rms_db": -15.8375,
+        "play_gain": 0.9851673
+      }
+    },
+    "en-lines-pace-120": {
+      "hz": 120,
+      "lanes": 3,
+      "frames": 142,
+      "samples": 52185,
+      "writes": 283,
+      "max_writes": 9,
+      "waits": {
+        "367": 71,
+        "368": 71
+      },
+      "patches": [
+        4,
+        5,
+        7
+      ],
+      "held_switches": 6,
+      "key_ons": 3,
+      "timing_ok": true,
+      "roundtrip_ok": true,
+      "raw_peak": 0.157135009765625,
+      "gain": 5.7275587492717035,
+      "kind": "score",
+      "language": "en",
+      "variant": "lines",
+      "baseline": "en-lines-120",
+      "method": "pace",
+      "marks": [
+        {
+          "start": 7350,
+          "kind": "gap"
+        },
+        {
+          "start": 8085,
+          "kind": "breath"
+        },
+        {
+          "start": 11760,
+          "kind": "vowel"
+        },
+        {
+          "start": 42630,
+          "kind": "gap"
+        },
+        {
+          "start": 44835,
+          "kind": "vowel"
+        }
+      ],
+      "diagnostics": {
+        "irq_ppm": 62.18,
+        "nearby_ppm": 20.17,
+        "excess_ppm": 42.01,
+        "p95_step": 0.2694,
+        "rms_db": -14.1225,
+        "play_gain": 0.9760004
+      }
+    },
+    "en-reed-pace-120": {
+      "hz": 120,
+      "lanes": 3,
+      "frames": 142,
+      "samples": 52185,
+      "writes": 275,
+      "max_writes": 9,
+      "waits": {
+        "367": 71,
+        "368": 71
+      },
+      "patches": [
+        4,
+        5,
+        6,
+        7
+      ],
+      "held_switches": 5,
+      "key_ons": 5,
+      "timing_ok": true,
+      "roundtrip_ok": true,
+      "raw_peak": 0.183685302734375,
+      "gain": 4.8996843329456725,
+      "kind": "score",
+      "language": "en",
+      "variant": "reed",
+      "baseline": "en-reed-120",
+      "method": "pace",
+      "marks": [
+        {
+          "start": 7350,
+          "kind": "gap"
+        },
+        {
+          "start": 8085,
+          "kind": "breath"
+        },
+        {
+          "start": 11760,
+          "kind": "vowel"
+        },
+        {
+          "start": 42630,
+          "kind": "gap"
+        },
+        {
+          "start": 44835,
+          "kind": "vowel"
+        }
+      ],
+      "diagnostics": {
+        "irq_ppm": 170.24,
+        "nearby_ppm": 134.47,
+        "excess_ppm": 35.77,
+        "p95_step": 0.5232,
+        "rms_db": -15.205,
+        "play_gain": 0.9869497
+      }
+    },
+    "zh-one-refine-60": {
+      "hz": 60,
+      "lanes": 1,
+      "frames": 107,
+      "samples": 78645,
+      "writes": 207,
+      "max_writes": 3,
+      "waits": {
+        "735": 107
+      },
+      "patches": [
+        4,
+        5,
+        6,
+        7,
+        9,
+        10
+      ],
+      "held_switches": 51,
+      "key_ons": 1,
+      "timing_ok": true,
+      "roundtrip_ok": true,
+      "raw_peak": 0.0882568359375,
+      "gain": 10.197510373443984,
+      "kind": "wave",
+      "language": "zh",
+      "variant": "one",
+      "baseline": "zh-one-60",
+      "method": "refine",
+      "prefix": 2940,
+      "trials": 9282,
+      "search_replay_ok": true,
+      "changed_levels": 28,
+      "max_steps": 2,
+      "correlation": 0.5084,
+      "snr_db": 1.3,
+      "spectrum": 0.6153,
+      "envelope": 0.973,
+      "segments": {
+        "vowels": {
+          "intervals_ms": [
+            [
+              "ni",
+              110,
+              260
+            ],
+            [
+              "hao",
+              460,
+              650
+            ],
+            [
+              "shi",
+              850,
+              1040
+            ],
+            [
+              "jie",
+              1250,
+              1470
+            ]
+          ],
+          "frames": 71,
+          "spectrum": 0.6751,
+          "level_error_db": -0.16,
+          "source_high_pct": 3.47,
+          "output_high_pct": 0.53,
+          "source_top3_pct": 45.03,
+          "output_top3_pct": 94.96
+        },
+        "fricatives": {
+          "intervals_ms": [
+            [
+              "hao /x/",
+              310,
+              410
+            ],
+            [
+              "shi /sh/",
+              710,
+              800
+            ]
+          ],
+          "frames": 17,
+          "spectrum": 0.4066,
+          "level_error_db": -3.52,
+          "source_high_pct": 27.32,
+          "output_high_pct": 12.27,
+          "source_top3_pct": 27.07,
+          "output_top3_pct": 91.94
+        }
+      },
+      "correlation_to_original": 0.7952,
+      "diagnostics": {
+        "irq_ppm": 55.07,
+        "nearby_ppm": 2.1,
+        "excess_ppm": 52.97,
+        "p95_step": 0.3702,
+        "rms_db": -11.4257,
+        "play_gain": 0.78398
+      }
+    },
+    "zh-one-refine-120": {
+      "hz": 120,
+      "lanes": 1,
+      "frames": 211,
+      "samples": 77542,
+      "writes": 397,
+      "max_writes": 3,
+      "waits": {
+        "367": 106,
+        "368": 105
+      },
+      "patches": [
+        1,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10
+      ],
+      "held_switches": 106,
+      "key_ons": 1,
+      "timing_ok": true,
+      "roundtrip_ok": true,
+      "raw_peak": 0.0882568359375,
+      "gain": 10.197510373443984,
+      "kind": "wave",
+      "language": "zh",
+      "variant": "one",
+      "baseline": "zh-one-120",
+      "method": "refine",
+      "prefix": 2205,
+      "trials": 18304,
+      "search_replay_ok": true,
+      "changed_levels": 85,
+      "max_steps": 2,
+      "correlation": 0.5359,
+      "snr_db": 1.47,
+      "spectrum": 0.7098,
+      "envelope": 0.9684,
+      "segments": {
+        "vowels": {
+          "intervals_ms": [
+            [
+              "ni",
+              110,
+              260
+            ],
+            [
+              "hao",
+              460,
+              650
+            ],
+            [
+              "shi",
+              850,
+              1040
+            ],
+            [
+              "jie",
+              1250,
+              1470
+            ]
+          ],
+          "frames": 71,
+          "spectrum": 0.7318,
+          "level_error_db": -0.1,
+          "source_high_pct": 3.47,
+          "output_high_pct": 0.06,
+          "source_top3_pct": 45.03,
+          "output_top3_pct": 87.29
+        },
+        "fricatives": {
+          "intervals_ms": [
+            [
+              "hao /x/",
+              310,
+              410
+            ],
+            [
+              "shi /sh/",
+              710,
+              800
+            ]
+          ],
+          "frames": 17,
+          "spectrum": 0.545,
+          "level_error_db": -2.23,
+          "source_high_pct": 27.32,
+          "output_high_pct": 4.49,
+          "source_top3_pct": 27.07,
+          "output_top3_pct": 80.7
+        }
+      },
+      "correlation_to_original": 0.74375,
+      "diagnostics": {
+        "irq_ppm": 96.13,
+        "nearby_ppm": 3.87,
+        "excess_ppm": 92.26,
+        "p95_step": 0.3609,
+        "rms_db": -11.4183,
+        "play_gain": 0.7833124
+      }
+    },
+    "zh-two-refine-60": {
+      "hz": 60,
+      "lanes": 2,
+      "frames": 107,
+      "samples": 78645,
+      "writes": 415,
+      "max_writes": 6,
+      "waits": {
+        "735": 107
+      },
+      "patches": [
+        1,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10
+      ],
+      "held_switches": 84,
+      "key_ons": 2,
+      "timing_ok": true,
+      "roundtrip_ok": true,
+      "raw_peak": 0.175811767578125,
+      "gain": 5.119111265405312,
+      "kind": "wave",
+      "language": "zh",
+      "variant": "two",
+      "baseline": "zh-two-60",
+      "method": "refine",
+      "prefix": 2940,
+      "trials": 9614,
+      "search_replay_ok": true,
+      "changed_levels": 49,
+      "max_steps": 2,
+      "correlation": 0.6595,
+      "snr_db": 2.48,
+      "spectrum": 0.7508,
+      "envelope": 0.9853,
+      "segments": {
+        "vowels": {
+          "intervals_ms": [
+            [
+              "ni",
+              110,
+              260
+            ],
+            [
+              "hao",
+              460,
+              650
+            ],
+            [
+              "shi",
+              850,
+              1040
+            ],
+            [
+              "jie",
+              1250,
+              1470
+            ]
+          ],
+          "frames": 71,
+          "spectrum": 0.7902,
+          "level_error_db": -0.06,
+          "source_high_pct": 3.47,
+          "output_high_pct": 0.19,
+          "source_top3_pct": 45.03,
+          "output_top3_pct": 80.36
+        },
+        "fricatives": {
+          "intervals_ms": [
+            [
+              "hao /x/",
+              310,
+              410
+            ],
+            [
+              "shi /sh/",
+              710,
+              800
+            ]
+          ],
+          "frames": 17,
+          "spectrum": 0.549,
+          "level_error_db": -3.28,
+          "source_high_pct": 27.32,
+          "output_high_pct": 9.5,
+          "source_top3_pct": 27.07,
+          "output_top3_pct": 68.32
+        }
+      },
+      "correlation_to_original": 0.7824,
+      "diagnostics": {
+        "irq_ppm": 49.76,
+        "nearby_ppm": 3.62,
+        "excess_ppm": 46.15,
+        "p95_step": 0.3424,
+        "rms_db": -15.1258,
+        "play_gain": 0.7686613
+      }
+    },
+    "zh-two-refine-120": {
+      "hz": 120,
+      "lanes": 2,
+      "frames": 211,
+      "samples": 77542,
+      "writes": 848,
+      "max_writes": 6,
+      "waits": {
+        "367": 106,
+        "368": 105
+      },
+      "patches": [
+        1,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10
+      ],
+      "held_switches": 174,
+      "key_ons": 2,
+      "timing_ok": true,
+      "roundtrip_ok": true,
+      "raw_peak": 0.18572998046875,
+      "gain": 4.845744331252054,
+      "kind": "wave",
+      "language": "zh",
+      "variant": "two",
+      "baseline": "zh-two-120",
+      "method": "refine",
+      "prefix": 2205,
+      "trials": 19061,
+      "search_replay_ok": true,
+      "changed_levels": 165,
+      "max_steps": 2,
+      "correlation": 0.6733,
+      "snr_db": 2.62,
+      "spectrum": 0.8223,
+      "envelope": 0.985,
+      "segments": {
+        "vowels": {
+          "intervals_ms": [
+            [
+              "ni",
+              110,
+              260
+            ],
+            [
+              "hao",
+              460,
+              650
+            ],
+            [
+              "shi",
+              850,
+              1040
+            ],
+            [
+              "jie",
+              1250,
+              1470
+            ]
+          ],
+          "frames": 71,
+          "spectrum": 0.8289,
+          "level_error_db": -0.11,
+          "source_high_pct": 3.47,
+          "output_high_pct": 0.41,
+          "source_top3_pct": 45.03,
+          "output_top3_pct": 73.33
+        },
+        "fricatives": {
+          "intervals_ms": [
+            [
+              "hao /x/",
+              310,
+              410
+            ],
+            [
+              "shi /sh/",
+              710,
+              800
+            ]
+          ],
+          "frames": 17,
+          "spectrum": 0.6662,
+          "level_error_db": -2.06,
+          "source_high_pct": 27.32,
+          "output_high_pct": 10.81,
+          "source_top3_pct": 27.07,
+          "output_top3_pct": 64.13
+        }
+      },
+      "correlation_to_original": 0.7408,
+      "diagnostics": {
+        "irq_ppm": 87.17,
+        "nearby_ppm": 10.14,
+        "excess_ppm": 77.03,
+        "p95_step": 0.3035,
+        "rms_db": -15.8743,
+        "play_gain": 0.8378379
+      }
+    },
+    "zh-fit-refine-60": {
+      "hz": 60,
+      "lanes": 3,
+      "frames": 107,
+      "samples": 78645,
+      "writes": 670,
+      "max_writes": 9,
+      "waits": {
+        "735": 107
+      },
+      "patches": [
+        4,
+        5,
+        6,
+        7,
+        9,
+        10
+      ],
+      "held_switches": 152,
+      "key_ons": 3,
+      "timing_ok": true,
+      "roundtrip_ok": true,
+      "raw_peak": 0.210693359375,
+      "gain": 4.271610660486674,
+      "kind": "wave",
+      "language": "zh",
+      "variant": "fit",
+      "baseline": "zh-fit-60",
+      "method": "refine",
+      "prefix": 2940,
+      "trials": 9883,
+      "search_replay_ok": true,
+      "changed_levels": 79,
+      "max_steps": 2,
+      "correlation": 0.7335,
+      "snr_db": 3.35,
+      "spectrum": 0.812,
+      "envelope": 0.994,
+      "segments": {
+        "vowels": {
+          "intervals_ms": [
+            [
+              "ni",
+              110,
+              260
+            ],
+            [
+              "hao",
+              460,
+              650
+            ],
+            [
+              "shi",
+              850,
+              1040
+            ],
+            [
+              "jie",
+              1250,
+              1470
+            ]
+          ],
+          "frames": 71,
+          "spectrum": 0.8384,
+          "level_error_db": 0.01,
+          "source_high_pct": 3.47,
+          "output_high_pct": 0.43,
+          "source_top3_pct": 45.03,
+          "output_top3_pct": 73.89
+        },
+        "fricatives": {
+          "intervals_ms": [
+            [
+              "hao /x/",
+              310,
+              410
+            ],
+            [
+              "shi /sh/",
+              710,
+              800
+            ]
+          ],
+          "frames": 17,
+          "spectrum": 0.641,
+          "level_error_db": -3.32,
+          "source_high_pct": 27.32,
+          "output_high_pct": 15.37,
+          "source_top3_pct": 27.07,
+          "output_top3_pct": 66.22
+        }
+      },
+      "correlation_to_original": 0.82281,
+      "diagnostics": {
+        "irq_ppm": 29.6,
+        "nearby_ppm": 5.3,
+        "excess_ppm": 24.3,
+        "p95_step": 0.2658,
+        "rms_db": -15.6157,
+        "play_gain": 0.7014634
+      }
+    },
+    "zh-fit-refine-120": {
+      "hz": 120,
+      "lanes": 3,
+      "frames": 211,
+      "samples": 77542,
+      "writes": 1317,
+      "max_writes": 9,
+      "waits": {
+        "367": 106,
+        "368": 105
+      },
+      "patches": [
+        1,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10
+      ],
+      "held_switches": 272,
+      "key_ons": 3,
+      "timing_ok": true,
+      "roundtrip_ok": true,
+      "raw_peak": 0.2376708984375,
+      "gain": 3.786748844375963,
+      "kind": "wave",
+      "language": "zh",
+      "variant": "fit",
+      "baseline": "zh-fit-120",
+      "method": "refine",
+      "prefix": 2205,
+      "trials": 19794,
+      "search_replay_ok": true,
+      "changed_levels": 218,
+      "max_steps": 2,
+      "correlation": 0.7675,
+      "snr_db": 3.86,
+      "spectrum": 0.8734,
+      "envelope": 0.9923,
+      "segments": {
+        "vowels": {
+          "intervals_ms": [
+            [
+              "ni",
+              110,
+              260
+            ],
+            [
+              "hao",
+              460,
+              650
+            ],
+            [
+              "shi",
+              850,
+              1040
+            ],
+            [
+              "jie",
+              1250,
+              1470
+            ]
+          ],
+          "frames": 71,
+          "spectrum": 0.8777,
+          "level_error_db": -0.01,
+          "source_high_pct": 3.47,
+          "output_high_pct": 0.55,
+          "source_top3_pct": 45.03,
+          "output_top3_pct": 65.1
+        },
+        "fricatives": {
+          "intervals_ms": [
+            [
+              "hao /x/",
+              310,
+              410
+            ],
+            [
+              "shi /sh/",
+              710,
+              800
+            ]
+          ],
+          "frames": 17,
+          "spectrum": 0.7195,
+          "level_error_db": -2.38,
+          "source_high_pct": 27.32,
+          "output_high_pct": 14.17,
+          "source_top3_pct": 27.07,
+          "output_top3_pct": 55.68
+        }
+      },
+      "correlation_to_original": 0.78428,
+      "diagnostics": {
+        "irq_ppm": 45.87,
+        "nearby_ppm": 13.43,
+        "excess_ppm": 32.44,
+        "p95_step": 0.2146,
+        "rms_db": -16.4913,
+        "play_gain": 0.7758629
+      }
+    },
+    "en-fit-refine-60": {
+      "hz": 60,
+      "lanes": 3,
+      "frames": 80,
+      "samples": 58800,
+      "writes": 450,
+      "max_writes": 9,
+      "waits": {
+        "735": 80
+      },
+      "patches": [
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10
+      ],
+      "held_switches": 95,
+      "key_ons": 3,
+      "timing_ok": true,
+      "roundtrip_ok": true,
+      "raw_peak": 0.23431396484375,
+      "gain": 3.8410002604845013,
+      "kind": "wave",
+      "language": "en",
+      "variant": "fit",
+      "baseline": "en-fit-60",
+      "method": "refine",
+      "prefix": 2940,
+      "trials": 7210,
+      "search_replay_ok": true,
+      "changed_levels": 55,
+      "max_steps": 2,
+      "correlation": 0.7818,
+      "snr_db": 4.1,
+      "spectrum": 0.8457,
+      "envelope": 0.9913,
+      "segments": {
+        "vowels": {
+          "intervals_ms": [
+            [
+              "he",
+              100,
+              150
+            ],
+            [
+              "llo",
+              270,
+              440
+            ],
+            [
+              "world",
+              650,
+              840
+            ]
+          ],
+          "frames": 38,
+          "spectrum": 0.8385,
+          "level_error_db": -0.34,
+          "source_high_pct": 3.04,
+          "output_high_pct": 0.09,
+          "source_top3_pct": 45.53,
+          "output_top3_pct": 69.38
+        },
+        "fricatives": {
+          "intervals_ms": [
+            [
+              "hello /h/",
+              20,
+              60
+            ]
+          ],
+          "frames": 3,
+          "spectrum": 0.4558,
+          "level_error_db": -6.5,
+          "source_high_pct": 37.22,
+          "output_high_pct": 78.99,
+          "source_top3_pct": 16.64,
+          "output_top3_pct": 49.08
+        }
+      },
+      "correlation_to_original": 0.90961,
+      "diagnostics": {
+        "irq_ppm": 56.42,
+        "nearby_ppm": 3.41,
+        "excess_ppm": 53.01,
+        "p95_step": 0.3332,
+        "rms_db": -17.3351,
+        "play_gain": 1.0
+      }
+    },
+    "en-fit-refine-120": {
+      "hz": 120,
+      "lanes": 3,
+      "frames": 157,
+      "samples": 57697,
+      "writes": 906,
+      "max_writes": 9,
+      "waits": {
+        "367": 79,
+        "368": 78
+      },
+      "patches": [
+        1,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10
+      ],
+      "held_switches": 208,
+      "key_ons": 3,
+      "timing_ok": true,
+      "roundtrip_ok": true,
+      "raw_peak": 0.240203857421875,
+      "gain": 3.7468174310761024,
+      "kind": "wave",
+      "language": "en",
+      "variant": "fit",
+      "baseline": "en-fit-120",
+      "method": "refine",
+      "prefix": 2205,
+      "trials": 13908,
+      "search_replay_ok": true,
+      "changed_levels": 114,
+      "max_steps": 2,
+      "correlation": 0.7935,
+      "snr_db": 4.31,
+      "spectrum": 0.87,
+      "envelope": 0.9929,
+      "segments": {
+        "vowels": {
+          "intervals_ms": [
+            [
+              "he",
+              100,
+              150
+            ],
+            [
+              "llo",
+              270,
+              440
+            ],
+            [
+              "world",
+              650,
+              840
+            ]
+          ],
+          "frames": 38,
+          "spectrum": 0.8804,
+          "level_error_db": -0.18,
+          "source_high_pct": 3.04,
+          "output_high_pct": 0.08,
+          "source_top3_pct": 45.53,
+          "output_top3_pct": 64.14
+        },
+        "fricatives": {
+          "intervals_ms": [
+            [
+              "hello /h/",
+              20,
+              60
+            ]
+          ],
+          "frames": 3,
+          "spectrum": 0.6166,
+          "level_error_db": -7.39,
+          "source_high_pct": 37.22,
+          "output_high_pct": 56.68,
+          "source_top3_pct": 16.64,
+          "output_top3_pct": 38.44
+        }
+      },
+      "correlation_to_original": 0.81796,
+      "diagnostics": {
+        "irq_ppm": 34.52,
+        "nearby_ppm": 8.09,
+        "excess_ppm": 26.43,
+        "p95_step": 0.1974,
+        "rms_db": -17.2354,
+        "play_gain": 0.9885872
+      }
+    }
+  }
+}

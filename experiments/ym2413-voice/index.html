@@ -54,6 +54,12 @@
           <select id="solo" aria-label="混音或单通道独听" title="选择混音或独听单个通道" hidden></select>
           <span id="channelInfo" class="mono"></span>
         </div>
+        <div id="comparison" hidden>
+          <div class="switch" id="versions" role="group" aria-label="换帧对照"></div>
+          <button id="pair" title="按顺序播放同一中断频率下的原版和所选修正版">A/B 连播</button>
+          <label title="各版本按发声段的均方根电平匹配，只改变试听音量"><input type="checkbox" id="matched" checked> 匹配电平</label>
+          <span id="edgeStat" title="换帧处相对附近采样点的额外二阶差分能量，按整段交流能量归一化。仅用于定位尖峰，不能代替试听。"></span>
+        </div>
         <div class="monitors">
         <div class="plot">
           <div class="freq" aria-hidden="true"><span>6k</span><span>4k</span><span>2k</span><span>0</span></div>
@@ -78,6 +84,7 @@
       <div class="caption">
         <span id="description"></span><span class="scale" title="以当前音频的最大谱峰为 0 dB，颜色越亮，频率成分越强"><i></i>−60 至 0 dB</span>
       </div>
+      <details id="edgeInfo" class="panel" hidden><summary>咔咔声来自哪里？查看换帧对照和回放校验</summary><div></div></details>
       <section class="paths panel" id="paths"></section>
       <div id="analysis" class="panels"></div>
       <audio id="player" preload="auto"></audio>

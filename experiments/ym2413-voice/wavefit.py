@@ -54,7 +54,7 @@ def release(frame, hz):
     return [[(5, f, 15, False) for _, f, _, _ in frame]] * (hz//10)
 
 
-def analyze(x, hz, weight=5):
+def analyze(x, hz, weight=5, window_ms=None):
     """Multi-resolution peak proposals. Volume and phase are fitted later."""
     nfft = 4096
     f = np.fft.rfftfreq(nfft, 1/SR)
@@ -65,7 +65,8 @@ def analyze(x, hz, weight=5):
         if np.max(np.abs(x[a:b]), initial=0) < .003:
             result.append([])
             continue
-        pad = (b-a)//3
+        pad = ((b-a)//3 if window_ms is None else
+               max(0,round((window_ms*SR/1000-(b-a))/2)))
         y = x[max(0, a-pad):b+pad]
         mag = abs(np.fft.rfft(y*np.hanning(len(y)), nfft))
         idx = find_peaks(mag)[0]
@@ -119,13 +120,16 @@ def groups(x, hz, peaks):
     return out
 
 
-def fit(x, hz=120, lanes=3, mode='fit', start='short'):
+def fit(x, hz=120, lanes=3, mode='fit', start='short', tuning=None):
     if hz not in (60,120) or lanes not in (1,2,3):
         raise ValueError('Use 1–3 voices at 60 or 120 Hz')
     if not np.max(abs(x)):
         raise ValueError('Source is silent')
     prefix = prepare(hz, lanes, start)
-    peaks = analyze(x, hz, {'flat':0,'detail':8}.get(mode,5))
+    tuning = dict(tuning or {})
+    if mode=='smooth':
+        tuning.setdefault('edge',300)
+    peaks = analyze(x, hz, {'flat':0,'detail':8}.get(mode,5),tuning.get('window_ms'))
     roots=None
     if mode in ('harmonic','sine'):
         roots=groups(x,hz,peaks)
@@ -137,7 +141,8 @@ def fit(x, hz=120, lanes=3, mode='fit', start='short'):
                 row[0]=(7,514,15,True)
                 if lanes==3:
                     row[1]=(5,514+hz/3,15,True)
-    params = json.dumps(dict(hz=hz, channels=lanes, prefix=prefix, proposals=peaks, mode=mode,roots=roots)).encode()
+    params = json.dumps(dict(hz=hz, channels=lanes, prefix=prefix, proposals=peaks,
+                             mode=mode,roots=roots,tuning=tuning)).encode()
     n = (len(peaks)+len(prefix))*SR//hz-len(prefix)*SR//hz
     target = np.pad(x*.38, (0, n-len(x))).astype('<f4')
     buf = struct.pack('<I',len(params)) + params + target.tobytes()
@@ -171,9 +176,9 @@ def metrics(x, y):
                 spectrum=round(float(sim(sx,sy)),4), envelope=round(float(sim(env(sx),env(sy))),4))
 
 
-def encode(path, base, hz=120, lanes=3, mode='fit', start='short'):
+def encode(path, base, hz=120, lanes=3, mode='fit', start='short', tuning=None):
     x = load(path)
-    frames, info = fit(x,hz,lanes,mode,start)
+    frames, info = fit(x,hz,lanes,mode,start,tuning)
     audit = replay.export(base,hz,frames)
     y = load(str(base)+'.wav')[info['prefix']:]
     return dict(audit, **info, **metrics(x,y))
@@ -185,7 +190,7 @@ if __name__ == '__main__':
     ap.add_argument('output', type=Path, help='Output stem without extension')
     ap.add_argument('--hz', type=int, choices=[60,120], default=120)
     ap.add_argument('--lanes', type=int, choices=[1,2,3], default=3)
-    ap.add_argument('--mode', choices=['fit','flat','single','detail','harmonic','sine'], default='fit')
+    ap.add_argument('--mode', choices=['fit','flat','single','detail','harmonic','sine','smooth'], default='fit')
     ap.add_argument('--start', choices=['short','deep','cold'], default='short')
     args = ap.parse_args()
     if any(Path(str(args.output)+ext).exists() for ext in ('.wav','.vgm','.vgz')):

@@ -1,0 +1,308 @@
+{
+  "control": "Each original 60 Hz register state held for two 120 Hz ticks. No write on odd ticks. Byte comparisons use libvgm event streams and mono PCM16. The VGM files differ.",
+  "levels": "RMS relative to the corresponding whole-file WAV peak. Body excludes preparation and release. For wave fits the active mask uses 10 ms source power above -30 dB relative to the strongest bin. Score clips exclude marked gaps from either rate. Both rates use the same body duration and mask. RMS is not perceptual loudness.",
+  "rates": "Counts across all lanes per body second, held gates only. Level steps are ~3 dB. Pitch jumps omit transitions with either attenuation at 15. Pitch uses nominal carrier (ROM 06 x2, 13 x0.5), raw pitch uses F-number and block. Neither estimates heard fundamental.",
+  "tests": {
+    "zh-one": {
+      "same_trace": true,
+      "same_pcm16": true,
+      "samples": 78645,
+      "trace_sha256": "f341a87972e24553cd1c9006c93a8b9c446bc17e5b47123a0f102f1e08edfe93",
+      "pcm_sha256": "a8334ea957a8dafb1d1ad1bf4fb660063c9f166a9555f53ba76b6b1088b94ad1",
+      "doubled_waits": {
+        "367": 107,
+        "368": 107
+      },
+      "body_samples": 70634,
+      "active_samples": 60858,
+      "original_60": {
+        "body_rms_db_peak": -9.941,
+        "active_rms_db_peak": -9.303,
+        "level_per_s": 38.085,
+        "level_3steps_per_s": 7.492,
+        "patch_per_s": 19.979,
+        "pitch_7st_per_s": 3.122,
+        "pitch_12st_per_s": 1.873,
+        "raw_pitch_7st_per_s": 11.238
+      },
+      "original_120": {
+        "body_rms_db_peak": -12.624,
+        "active_rms_db_peak": -11.98,
+        "level_per_s": 83.662,
+        "level_3steps_per_s": 21.852,
+        "patch_per_s": 49.948,
+        "pitch_7st_per_s": 18.106,
+        "pitch_12st_per_s": 11.238,
+        "raw_pitch_7st_per_s": 38.085
+      },
+      "delta_120_minus_60": {
+        "body_rms_db_peak": -2.683,
+        "active_rms_db_peak": -2.677,
+        "level_per_s": 45.577,
+        "level_3steps_per_s": 14.36,
+        "patch_per_s": 29.969,
+        "pitch_7st_per_s": 14.984,
+        "pitch_12st_per_s": 9.365,
+        "raw_pitch_7st_per_s": 26.847
+      }
+    },
+    "zh-two": {
+      "same_trace": true,
+      "same_pcm16": true,
+      "samples": 78645,
+      "trace_sha256": "316d69a7a532407facc4cdcc4f65390d07c494ab276f27400af5538e290942b3",
+      "pcm_sha256": "12277a304841e83ebf4d13f5542b4c8b42975a68f20d5411d57d7cf86f3ae017",
+      "doubled_waits": {
+        "367": 107,
+        "368": 107
+      },
+      "body_samples": 70634,
+      "active_samples": 60858,
+      "original_60": {
+        "body_rms_db_peak": -14.23,
+        "active_rms_db_peak": -13.591,
+        "level_per_s": 74.921,
+        "level_3steps_per_s": 17.482,
+        "patch_per_s": 51.196,
+        "pitch_7st_per_s": 18.106,
+        "pitch_12st_per_s": 14.984,
+        "raw_pitch_7st_per_s": 36.836
+      },
+      "original_120": {
+        "body_rms_db_peak": -16.495,
+        "active_rms_db_peak": -15.853,
+        "level_per_s": 179.187,
+        "level_3steps_per_s": 67.429,
+        "patch_per_s": 126.742,
+        "pitch_7st_per_s": 54.318,
+        "pitch_12st_per_s": 38.709,
+        "raw_pitch_7st_per_s": 87.408
+      },
+      "delta_120_minus_60": {
+        "body_rms_db_peak": -2.265,
+        "active_rms_db_peak": -2.262,
+        "level_per_s": 104.266,
+        "level_3steps_per_s": 49.947,
+        "patch_per_s": 75.546,
+        "pitch_7st_per_s": 36.212,
+        "pitch_12st_per_s": 23.725,
+        "raw_pitch_7st_per_s": 50.572
+      }
+    },
+    "zh-fit": {
+      "same_trace": true,
+      "same_pcm16": true,
+      "samples": 78645,
+      "trace_sha256": "b35f9bbec508442c4a60fa66d633ba00191eca90db7bd2e1a1a856580bac9833",
+      "pcm_sha256": "3e7cf6fb560029bb3fa1b4ededce882554b55ee7eaa3dfa850edb47570617858",
+      "doubled_waits": {
+        "367": 107,
+        "368": 107
+      },
+      "body_samples": 70634,
+      "active_samples": 60858,
+      "original_60": {
+        "body_rms_db_peak": -15.369,
+        "active_rms_db_peak": -14.728,
+        "level_per_s": 123.62,
+        "level_3steps_per_s": 27.471,
+        "patch_per_s": 83.662,
+        "pitch_7st_per_s": 36.836,
+        "pitch_12st_per_s": 27.471,
+        "raw_pitch_7st_per_s": 57.44
+      },
+      "original_120": {
+        "body_rms_db_peak": -17.487,
+        "active_rms_db_peak": -16.844,
+        "level_per_s": 272.839,
+        "level_3steps_per_s": 106.139,
+        "patch_per_s": 182.933,
+        "pitch_7st_per_s": 112.382,
+        "pitch_12st_per_s": 89.906,
+        "raw_pitch_7st_per_s": 159.208
+      },
+      "delta_120_minus_60": {
+        "body_rms_db_peak": -2.118,
+        "active_rms_db_peak": -2.116,
+        "level_per_s": 149.219,
+        "level_3steps_per_s": 78.668,
+        "patch_per_s": 99.271,
+        "pitch_7st_per_s": 75.546,
+        "pitch_12st_per_s": 62.435,
+        "raw_pitch_7st_per_s": 101.768
+      }
+    },
+    "zh-fixed": {
+      "same_trace": true,
+      "same_pcm16": true,
+      "samples": 80850,
+      "trace_sha256": "33c93379bcecbf54288211102286e1391916c6adf0866ce76236e7afb7930f53",
+      "pcm_sha256": "7a573141efe158c061b88873d418e2538f5ecc8b4c4b29dac723263928ff3043",
+      "doubled_waits": {
+        "367": 110,
+        "368": 110
+      },
+      "body_samples": 70634,
+      "active_samples": 60858,
+      "original_60": {
+        "body_rms_db_peak": -12.369,
+        "active_rms_db_peak": -11.729,
+        "level_per_s": 123.62,
+        "level_3steps_per_s": 39.334,
+        "patch_per_s": 0.0,
+        "pitch_7st_per_s": 32.466,
+        "pitch_12st_per_s": 21.852,
+        "raw_pitch_7st_per_s": 32.466
+      },
+      "original_120": {
+        "body_rms_db_peak": -12.174,
+        "active_rms_db_peak": -11.53,
+        "level_per_s": 263.474,
+        "level_3steps_per_s": 111.758,
+        "patch_per_s": 0.0,
+        "pitch_7st_per_s": 113.631,
+        "pitch_12st_per_s": 76.794,
+        "raw_pitch_7st_per_s": 113.631
+      },
+      "delta_120_minus_60": {
+        "body_rms_db_peak": 0.195,
+        "active_rms_db_peak": 0.199,
+        "level_per_s": 139.854,
+        "level_3steps_per_s": 72.424,
+        "patch_per_s": 0.0,
+        "pitch_7st_per_s": 81.165,
+        "pitch_12st_per_s": 54.942,
+        "raw_pitch_7st_per_s": 81.165
+      }
+    },
+    "zh-lines": {
+      "same_trace": true,
+      "same_pcm16": true,
+      "samples": 88200,
+      "trace_sha256": "793cbe7462ee0302738ea09e79e641c04eec04744b0f12a2f080024cabfd2139",
+      "pcm_sha256": "531197ffeaa4f22aaae1eef939568d377b53cff1a7c3b66c8ff30d0d40acdb79",
+      "doubled_waits": {
+        "367": 120,
+        "368": 120
+      },
+      "body_samples": 76072,
+      "active_samples": 58799,
+      "original_60": {
+        "body_rms_db_peak": -14.358,
+        "active_rms_db_peak": -13.247,
+        "level_per_s": 82.319,
+        "level_3steps_per_s": 21.449,
+        "patch_per_s": 0.0,
+        "pitch_7st_per_s": 11.015,
+        "pitch_12st_per_s": 2.899,
+        "raw_pitch_7st_per_s": 11.015
+      },
+      "original_120": {
+        "body_rms_db_peak": -12.863,
+        "active_rms_db_peak": -11.748,
+        "level_per_s": 117.102,
+        "level_3steps_per_s": 27.247,
+        "patch_per_s": 0.0,
+        "pitch_7st_per_s": 23.189,
+        "pitch_12st_per_s": 2.319,
+        "raw_pitch_7st_per_s": 23.189
+      },
+      "delta_120_minus_60": {
+        "body_rms_db_peak": 1.495,
+        "active_rms_db_peak": 1.499,
+        "level_per_s": 34.783,
+        "level_3steps_per_s": 5.798,
+        "patch_per_s": 0.0,
+        "pitch_7st_per_s": 12.174,
+        "pitch_12st_per_s": -0.58,
+        "raw_pitch_7st_per_s": 12.174
+      }
+    },
+    "zh-reed": {
+      "same_trace": true,
+      "same_pcm16": true,
+      "samples": 88200,
+      "trace_sha256": "308b8c219aa6b2cc4a23dae2bbc762fc52e9fcdc0ef5bc0351eb18f8910cdc13",
+      "pcm_sha256": "d406eb5de229fd9b9fe63a2f266fc263152b1f9bea4092d47516fe2160da7a2a",
+      "doubled_waits": {
+        "367": 120,
+        "368": 120
+      },
+      "body_samples": 76072,
+      "active_samples": 58799,
+      "original_60": {
+        "body_rms_db_peak": -14.853,
+        "active_rms_db_peak": -13.741,
+        "level_per_s": 67.827,
+        "level_3steps_per_s": 14.493,
+        "patch_per_s": 1.739,
+        "pitch_7st_per_s": 9.855,
+        "pitch_12st_per_s": 1.159,
+        "raw_pitch_7st_per_s": 9.855
+      },
+      "original_120": {
+        "body_rms_db_peak": -14.871,
+        "active_rms_db_peak": -13.754,
+        "level_per_s": 89.856,
+        "level_3steps_per_s": 17.971,
+        "patch_per_s": 1.739,
+        "pitch_7st_per_s": 15.652,
+        "pitch_12st_per_s": 2.319,
+        "raw_pitch_7st_per_s": 15.652
+      },
+      "delta_120_minus_60": {
+        "body_rms_db_peak": -0.018,
+        "active_rms_db_peak": -0.013,
+        "level_per_s": 22.029,
+        "level_3steps_per_s": 3.478,
+        "patch_per_s": 0.0,
+        "pitch_7st_per_s": 5.797,
+        "pitch_12st_per_s": 1.16,
+        "raw_pitch_7st_per_s": 5.797
+      }
+    },
+    "en-fit": {
+      "same_trace": true,
+      "same_pcm16": true,
+      "samples": 58800,
+      "trace_sha256": "a2c6d8112b34221981275c5549372734a1675586efa9f539634999f85dbd5e27",
+      "pcm_sha256": "df2d2d3bb597e08f1cb41f1b90ae990fe78d67fe376c199db590fee1b3321aa1",
+      "doubled_waits": {
+        "367": 80,
+        "368": 80
+      },
+      "body_samples": 51036,
+      "active_samples": 43218,
+      "original_60": {
+        "body_rms_db_peak": -15.302,
+        "active_rms_db_peak": -14.582,
+        "level_per_s": 110.604,
+        "level_3steps_per_s": 21.602,
+        "patch_per_s": 68.264,
+        "pitch_7st_per_s": 35.428,
+        "pitch_12st_per_s": 28.515,
+        "raw_pitch_7st_per_s": 49.253
+      },
+      "original_120": {
+        "body_rms_db_peak": -14.939,
+        "active_rms_db_peak": -14.219,
+        "level_per_s": 244.539,
+        "level_3steps_per_s": 69.128,
+        "patch_per_s": 159.858,
+        "pitch_7st_per_s": 102.827,
+        "pitch_12st_per_s": 76.905,
+        "raw_pitch_7st_per_s": 143.44
+      },
+      "delta_120_minus_60": {
+        "body_rms_db_peak": 0.363,
+        "active_rms_db_peak": 0.363,
+        "level_per_s": 133.935,
+        "level_3steps_per_s": 47.526,
+        "patch_per_s": 91.594,
+        "pitch_7st_per_s": 67.399,
+        "pitch_12st_per_s": 48.39,
+        "raw_pitch_7st_per_s": 94.187
+      }
+    }
+  }
+}

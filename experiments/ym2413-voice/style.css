@@ -57,6 +57,21 @@ h1 { font-size:clamp(25px,2.3vw,33px); font-weight:670; line-height:1.22; letter
 #solo { color:#142d30; font-size:13px; background-color:#e2efe6 }
 .decktop { flex-wrap:wrap }
 #channelInfo { margin-left:auto; font-size:13px; color:#a6c7bf }
+#comparison {display:flex;align-items:center;gap:8px 15px;flex-wrap:wrap;margin:0 24px 16px;font-size:13px;color:#d2e7de}
+#comparison button {font-size:13px}
+#comparison input {vertical-align:middle;accent-color:#60d0b1}
+#pair {border:1px solid #547478;padding:6px 11px}
+#pair:hover,#pair[aria-pressed=true] {background:#285357;color:white}
+#edgeStat {margin-left:auto;color:#ffc390;font-weight:600}
+#edgeInfo {margin-bottom:14px;padding:13px 20px;font-size:14px}
+#edgeInfo th:not(:first-child),#edgeInfo td {padding-left:8px}
+#edgeInfo tr.current {font-weight:700;color:var(--green);background:#e8f5ee}
+#edgeInfo .reportLinks {display:flex;gap:17px;flex-wrap:wrap;color:var(--green);margin-top:12px}
+@media(max-width:650px) {
+  #comparison {margin:0 12px 14px;gap:8px 10px}
+  #edgeStat {margin:0}
+  #edgeInfo {overflow:auto;padding:12px}
+}
 .plot { position:relative; padding:0 27px 0 48px }
 .graph { height:clamp(184px,21vw,245px); position:relative; background:#0c181e; outline:1px solid #446064 }
 .graph:focus-within { outline:2px solid var(--accent) }

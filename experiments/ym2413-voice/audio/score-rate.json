@@ -1,0 +1,996 @@
+{
+  "method": "Original scores checked against VGM and VGZ. Counterfactuals rendered with the same Studio core. The original 60 Hz plan is the reference for correlation, spectrum and envelope. They use the common clip length, including the prelude. Phase can dominate sample correlation. Wavefit.metrics uses 40 ms Hann windows for the magnitude and envelope cosines.",
+  "common_grid": "All tick boundaries on the 120 Hz grid, including positions without writes. Units follow continuity.evaluate. Excess curvature can be signed and can include legitimate transients. No recognition or listening score.",
+  "regions": "Pitch jumps above 70 Hz count lane input changes within continuous vowel or breath regions. The threshold is descriptive. The reed oscillator uses an instrument-specific multiplier.",
+  "conditions": "held120 repeats every original 60 Hz frame. native_prep_only uses only the native 120 Hz lead-in. native_with_half_breath_redraws keeps native 120 Hz timing while holding alternate random breath draws. midpoint_all tries every half-level. midpoint_selected chooses a subset using the rendered phase. All intermediate writes use the 120 Hz grid.",
+  "scores": {
+    "zh-lines": {
+      "original60": {
+        "samples": 88200,
+        "writes": 443,
+        "odd_writes": 0,
+        "odd_non_level_registers": 0,
+        "regions": {
+          "vowel": {
+            "ticks": 58,
+            "writes": 241,
+            "jumps_over_70_hz": 27
+          },
+          "breath": {
+            "ticks": 23,
+            "writes": 156,
+            "jumps_over_70_hz": 55
+          }
+        },
+        "same_samples_as_60": true,
+        "rms_dbfs_at_normalized_peak": -15.908,
+        "corr_to_60": 1.0,
+        "spectrum_to_60": 1.0,
+        "envelope_to_60": 1.0,
+        "own_grid": {
+          "irq_ppm": 167.25,
+          "nearby_ppm": 15.34,
+          "excess_ppm": 151.91,
+          "p95_step": 0.5837
+        },
+        "common_grid": {
+          "irq_ppm": 175.48,
+          "nearby_ppm": 30.59,
+          "excess_ppm": 144.88,
+          "p95_step": 0.4243
+        }
+      },
+      "original120": {
+        "samples": 87832,
+        "writes": 643,
+        "odd_writes": 296,
+        "odd_non_level_registers": 199,
+        "regions": {
+          "vowel": {
+            "ticks": 113,
+            "writes": 271,
+            "jumps_over_70_hz": 33
+          },
+          "breath": {
+            "ticks": 49,
+            "writes": 326,
+            "jumps_over_70_hz": 128
+          }
+        },
+        "same_samples_as_60": false,
+        "rms_dbfs_at_normalized_peak": -14.402,
+        "corr_to_60": -0.016367,
+        "spectrum_to_60": 0.9588,
+        "envelope_to_60": 0.9972,
+        "own_grid": {
+          "irq_ppm": 177.04,
+          "nearby_ppm": 25.88,
+          "excess_ppm": 151.16,
+          "p95_step": 0.4336
+        },
+        "common_grid": {
+          "irq_ppm": 177.04,
+          "nearby_ppm": 25.88,
+          "excess_ppm": 151.16,
+          "p95_step": 0.4336
+        }
+      },
+      "held120": {
+        "samples": 88200,
+        "writes": 443,
+        "odd_writes": 0,
+        "odd_non_level_registers": 0,
+        "regions": {
+          "vowel": {
+            "ticks": 116,
+            "writes": 241,
+            "jumps_over_70_hz": 27
+          },
+          "breath": {
+            "ticks": 46,
+            "writes": 156,
+            "jumps_over_70_hz": 55
+          }
+        },
+        "same_samples_as_60": true,
+        "rms_dbfs_at_normalized_peak": -15.908,
+        "corr_to_60": 1.0,
+        "spectrum_to_60": 1.0,
+        "envelope_to_60": 1.0,
+        "own_grid": {
+          "irq_ppm": 175.48,
+          "nearby_ppm": 30.59,
+          "excess_ppm": 144.88,
+          "p95_step": 0.4243
+        },
+        "common_grid": {
+          "irq_ppm": 175.48,
+          "nearby_ppm": 30.59,
+          "excess_ppm": 144.88,
+          "p95_step": 0.4243
+        }
+      },
+      "native_prep_only": {
+        "samples": 88200,
+        "writes": 443,
+        "odd_writes": 3,
+        "odd_non_level_registers": 3,
+        "regions": {
+          "vowel": {
+            "ticks": 116,
+            "writes": 241,
+            "jumps_over_70_hz": 27
+          },
+          "breath": {
+            "ticks": 46,
+            "writes": 156,
+            "jumps_over_70_hz": 55
+          }
+        },
+        "same_samples_as_60": false,
+        "rms_dbfs_at_normalized_peak": -14.668,
+        "corr_to_60": -0.179774,
+        "spectrum_to_60": 0.9997,
+        "envelope_to_60": 1.0,
+        "own_grid": {
+          "irq_ppm": 168.02,
+          "nearby_ppm": 27.94,
+          "excess_ppm": 140.08,
+          "p95_step": 0.3693
+        },
+        "common_grid": {
+          "irq_ppm": 168.02,
+          "nearby_ppm": 27.94,
+          "excess_ppm": 140.08,
+          "p95_step": 0.3693
+        }
+      },
+      "native_with_half_breath_redraws": {
+        "samples": 87832,
+        "writes": 489,
+        "odd_writes": 248,
+        "odd_non_level_registers": 168,
+        "regions": {
+          "vowel": {
+            "ticks": 113,
+            "writes": 271,
+            "jumps_over_70_hz": 33
+          },
+          "breath": {
+            "ticks": 49,
+            "writes": 172,
+            "jumps_over_70_hz": 62
+          }
+        },
+        "same_samples_as_60": false,
+        "rms_dbfs_at_normalized_peak": -14.545,
+        "corr_to_60": -0.267023,
+        "spectrum_to_60": 0.9583,
+        "envelope_to_60": 0.9972,
+        "own_grid": {
+          "irq_ppm": 199.65,
+          "nearby_ppm": 25.81,
+          "excess_ppm": 173.84,
+          "p95_step": 0.406
+        },
+        "common_grid": {
+          "irq_ppm": 199.65,
+          "nearby_ppm": 25.81,
+          "excess_ppm": 173.84,
+          "p95_step": 0.406
+        }
+      },
+      "midpoint_all": {
+        "samples": 88200,
+        "writes": 502,
+        "odd_writes": 103,
+        "odd_non_level_registers": 0,
+        "regions": {
+          "vowel": {
+            "ticks": 116,
+            "writes": 259,
+            "jumps_over_70_hz": 27
+          },
+          "breath": {
+            "ticks": 46,
+            "writes": 185,
+            "jumps_over_70_hz": 55
+          }
+        },
+        "same_samples_as_60": false,
+        "rms_dbfs_at_normalized_peak": -15.969,
+        "corr_to_60": 0.992758,
+        "spectrum_to_60": 0.9955,
+        "envelope_to_60": 0.9977,
+        "own_grid": {
+          "irq_ppm": 122.28,
+          "nearby_ppm": 31.13,
+          "excess_ppm": 91.15,
+          "p95_step": 0.3843
+        },
+        "common_grid": {
+          "irq_ppm": 122.28,
+          "nearby_ppm": 31.13,
+          "excess_ppm": 91.15,
+          "p95_step": 0.3843
+        }
+      },
+      "midpoint_selected": {
+        "samples": 88200,
+        "writes": 477,
+        "odd_writes": 52,
+        "odd_non_level_registers": 0,
+        "regions": {
+          "vowel": {
+            "ticks": 116,
+            "writes": 255,
+            "jumps_over_70_hz": 27
+          },
+          "breath": {
+            "ticks": 46,
+            "writes": 170,
+            "jumps_over_70_hz": 55
+          }
+        },
+        "same_samples_as_60": false,
+        "rms_dbfs_at_normalized_peak": -15.974,
+        "corr_to_60": 0.996017,
+        "spectrum_to_60": 0.9976,
+        "envelope_to_60": 0.9988,
+        "own_grid": {
+          "irq_ppm": 94.56,
+          "nearby_ppm": 30.63,
+          "excess_ppm": 63.94,
+          "p95_step": 0.3387
+        },
+        "common_grid": {
+          "irq_ppm": 94.56,
+          "nearby_ppm": 30.63,
+          "excess_ppm": 63.94,
+          "p95_step": 0.3387
+        }
+      }
+    },
+    "zh-reed": {
+      "original60": {
+        "samples": 88200,
+        "writes": 430,
+        "odd_writes": 0,
+        "odd_non_level_registers": 0,
+        "regions": {
+          "vowel": {
+            "ticks": 58,
+            "writes": 246,
+            "jumps_over_70_hz": 18
+          },
+          "breath": {
+            "ticks": 23,
+            "writes": 140,
+            "jumps_over_70_hz": 55
+          }
+        },
+        "same_samples_as_60": true,
+        "rms_dbfs_at_normalized_peak": -16.42,
+        "corr_to_60": 1.0,
+        "spectrum_to_60": 1.0,
+        "envelope_to_60": 1.0,
+        "own_grid": {
+          "irq_ppm": 588.18,
+          "nearby_ppm": 333.75,
+          "excess_ppm": 254.43,
+          "p95_step": 1.2249
+        },
+        "common_grid": {
+          "irq_ppm": 846.26,
+          "nearby_ppm": 687.91,
+          "excess_ppm": 158.34,
+          "p95_step": 1.0813
+        }
+      },
+      "original120": {
+        "samples": 87832,
+        "writes": 590,
+        "odd_writes": 272,
+        "odd_non_level_registers": 191,
+        "regions": {
+          "vowel": {
+            "ticks": 113,
+            "writes": 277,
+            "jumps_over_70_hz": 20
+          },
+          "breath": {
+            "ticks": 49,
+            "writes": 269,
+            "jumps_over_70_hz": 130
+          }
+        },
+        "same_samples_as_60": false,
+        "rms_dbfs_at_normalized_peak": -16.427,
+        "corr_to_60": 0.124091,
+        "spectrum_to_60": 0.9596,
+        "envelope_to_60": 0.9947,
+        "own_grid": {
+          "irq_ppm": 726.42,
+          "nearby_ppm": 664.5,
+          "excess_ppm": 61.92,
+          "p95_step": 1.0603
+        },
+        "common_grid": {
+          "irq_ppm": 726.42,
+          "nearby_ppm": 664.5,
+          "excess_ppm": 61.92,
+          "p95_step": 1.0603
+        }
+      },
+      "held120": {
+        "samples": 88200,
+        "writes": 430,
+        "odd_writes": 0,
+        "odd_non_level_registers": 0,
+        "regions": {
+          "vowel": {
+            "ticks": 116,
+            "writes": 246,
+            "jumps_over_70_hz": 18
+          },
+          "breath": {
+            "ticks": 46,
+            "writes": 140,
+            "jumps_over_70_hz": 55
+          }
+        },
+        "same_samples_as_60": true,
+        "rms_dbfs_at_normalized_peak": -16.42,
+        "corr_to_60": 1.0,
+        "spectrum_to_60": 1.0,
+        "envelope_to_60": 1.0,
+        "own_grid": {
+          "irq_ppm": 846.26,
+          "nearby_ppm": 687.91,
+          "excess_ppm": 158.34,
+          "p95_step": 1.0813
+        },
+        "common_grid": {
+          "irq_ppm": 846.26,
+          "nearby_ppm": 687.91,
+          "excess_ppm": 158.34,
+          "p95_step": 1.0813
+        }
+      },
+      "native_prep_only": {
+        "samples": 88200,
+        "writes": 430,
+        "odd_writes": 2,
+        "odd_non_level_registers": 2,
+        "regions": {
+          "vowel": {
+            "ticks": 116,
+            "writes": 246,
+            "jumps_over_70_hz": 18
+          },
+          "breath": {
+            "ticks": 46,
+            "writes": 140,
+            "jumps_over_70_hz": 55
+          }
+        },
+        "same_samples_as_60": false,
+        "rms_dbfs_at_normalized_peak": -16.331,
+        "corr_to_60": 0.053066,
+        "spectrum_to_60": 0.9912,
+        "envelope_to_60": 0.9983,
+        "own_grid": {
+          "irq_ppm": 747.57,
+          "nearby_ppm": 598.32,
+          "excess_ppm": 149.25,
+          "p95_step": 1.035
+        },
+        "common_grid": {
+          "irq_ppm": 747.57,
+          "nearby_ppm": 598.32,
+          "excess_ppm": 149.25,
+          "p95_step": 1.035
+        }
+      },
+      "native_with_half_breath_redraws": {
+        "samples": 87832,
+        "writes": 476,
+        "odd_writes": 232,
+        "odd_non_level_registers": 162,
+        "regions": {
+          "vowel": {
+            "ticks": 113,
+            "writes": 278,
+            "jumps_over_70_hz": 20
+          },
+          "breath": {
+            "ticks": 49,
+            "writes": 154,
+            "jumps_over_70_hz": 65
+          }
+        },
+        "same_samples_as_60": false,
+        "rms_dbfs_at_normalized_peak": -16.209,
+        "corr_to_60": 0.039084,
+        "spectrum_to_60": 0.9604,
+        "envelope_to_60": 0.9955,
+        "own_grid": {
+          "irq_ppm": 799.36,
+          "nearby_ppm": 618.29,
+          "excess_ppm": 181.07,
+          "p95_step": 1.0823
+        },
+        "common_grid": {
+          "irq_ppm": 799.36,
+          "nearby_ppm": 618.29,
+          "excess_ppm": 181.07,
+          "p95_step": 1.0823
+        }
+      },
+      "midpoint_all": {
+        "samples": 88200,
+        "writes": 476,
+        "odd_writes": 85,
+        "odd_non_level_registers": 0,
+        "regions": {
+          "vowel": {
+            "ticks": 116,
+            "writes": 260,
+            "jumps_over_70_hz": 18
+          },
+          "breath": {
+            "ticks": 46,
+            "writes": 164,
+            "jumps_over_70_hz": 55
+          }
+        },
+        "same_samples_as_60": false,
+        "rms_dbfs_at_normalized_peak": -16.485,
+        "corr_to_60": 0.993236,
+        "spectrum_to_60": 0.9959,
+        "envelope_to_60": 0.9983,
+        "own_grid": {
+          "irq_ppm": 786.03,
+          "nearby_ppm": 688.63,
+          "excess_ppm": 97.39,
+          "p95_step": 1.0614
+        },
+        "common_grid": {
+          "irq_ppm": 786.03,
+          "nearby_ppm": 688.63,
+          "excess_ppm": 97.39,
+          "p95_step": 1.0614
+        }
+      },
+      "midpoint_selected": {
+        "samples": 88200,
+        "writes": 454,
+        "odd_writes": 43,
+        "odd_non_level_registers": 0,
+        "regions": {
+          "vowel": {
+            "ticks": 116,
+            "writes": 251,
+            "jumps_over_70_hz": 18
+          },
+          "breath": {
+            "ticks": 46,
+            "writes": 154,
+            "jumps_over_70_hz": 55
+          }
+        },
+        "same_samples_as_60": false,
+        "rms_dbfs_at_normalized_peak": -16.455,
+        "corr_to_60": 0.996735,
+        "spectrum_to_60": 0.998,
+        "envelope_to_60": 0.9993,
+        "own_grid": {
+          "irq_ppm": 755.34,
+          "nearby_ppm": 684.44,
+          "excess_ppm": 70.89,
+          "p95_step": 1.0327
+        },
+        "common_grid": {
+          "irq_ppm": 755.34,
+          "nearby_ppm": 684.44,
+          "excess_ppm": 70.89,
+          "p95_step": 1.0327
+        }
+      }
+    },
+    "en-lines": {
+      "original60": {
+        "samples": 52185,
+        "writes": 269,
+        "odd_writes": 0,
+        "odd_non_level_registers": 0,
+        "regions": {
+          "vowel": {
+            "ticks": 46,
+            "writes": 201,
+            "jumps_over_70_hz": 25
+          },
+          "breath": {
+            "ticks": 5,
+            "writes": 33,
+            "jumps_over_70_hz": 12
+          }
+        },
+        "same_samples_as_60": true,
+        "rms_dbfs_at_normalized_peak": -15.44,
+        "corr_to_60": 1.0,
+        "spectrum_to_60": 1.0,
+        "envelope_to_60": 1.0,
+        "own_grid": {
+          "irq_ppm": 97.92,
+          "nearby_ppm": 10.3,
+          "excess_ppm": 87.63,
+          "p95_step": 0.4818
+        },
+        "common_grid": {
+          "irq_ppm": 107.63,
+          "nearby_ppm": 20.42,
+          "excess_ppm": 87.22,
+          "p95_step": 0.3857
+        }
+      },
+      "original120": {
+        "samples": 52185,
+        "writes": 348,
+        "odd_writes": 165,
+        "odd_non_level_registers": 110,
+        "regions": {
+          "vowel": {
+            "ticks": 91,
+            "writes": 252,
+            "jumps_over_70_hz": 28
+          },
+          "breath": {
+            "ticks": 9,
+            "writes": 61,
+            "jumps_over_70_hz": 23
+          }
+        },
+        "same_samples_as_60": false,
+        "rms_dbfs_at_normalized_peak": -15.129,
+        "corr_to_60": -0.169189,
+        "spectrum_to_60": 0.9756,
+        "envelope_to_60": 0.9968,
+        "own_grid": {
+          "irq_ppm": 129.72,
+          "nearby_ppm": 18.66,
+          "excess_ppm": 111.06,
+          "p95_step": 0.306
+        },
+        "common_grid": {
+          "irq_ppm": 129.72,
+          "nearby_ppm": 18.66,
+          "excess_ppm": 111.06,
+          "p95_step": 0.306
+        }
+      },
+      "held120": {
+        "samples": 52185,
+        "writes": 269,
+        "odd_writes": 0,
+        "odd_non_level_registers": 0,
+        "regions": {
+          "vowel": {
+            "ticks": 92,
+            "writes": 201,
+            "jumps_over_70_hz": 25
+          },
+          "breath": {
+            "ticks": 10,
+            "writes": 33,
+            "jumps_over_70_hz": 12
+          }
+        },
+        "same_samples_as_60": true,
+        "rms_dbfs_at_normalized_peak": -15.44,
+        "corr_to_60": 1.0,
+        "spectrum_to_60": 1.0,
+        "envelope_to_60": 1.0,
+        "own_grid": {
+          "irq_ppm": 107.63,
+          "nearby_ppm": 20.42,
+          "excess_ppm": 87.22,
+          "p95_step": 0.3857
+        },
+        "common_grid": {
+          "irq_ppm": 107.63,
+          "nearby_ppm": 20.42,
+          "excess_ppm": 87.22,
+          "p95_step": 0.3857
+        }
+      },
+      "native_prep_only": {
+        "samples": 52185,
+        "writes": 269,
+        "odd_writes": 3,
+        "odd_non_level_registers": 3,
+        "regions": {
+          "vowel": {
+            "ticks": 92,
+            "writes": 201,
+            "jumps_over_70_hz": 25
+          },
+          "breath": {
+            "ticks": 10,
+            "writes": 33,
+            "jumps_over_70_hz": 12
+          }
+        },
+        "same_samples_as_60": false,
+        "rms_dbfs_at_normalized_peak": -15.251,
+        "corr_to_60": -0.1761,
+        "spectrum_to_60": 0.9989,
+        "envelope_to_60": 0.9998,
+        "own_grid": {
+          "irq_ppm": 131.66,
+          "nearby_ppm": 18.52,
+          "excess_ppm": 113.14,
+          "p95_step": 0.3747
+        },
+        "common_grid": {
+          "irq_ppm": 131.66,
+          "nearby_ppm": 18.52,
+          "excess_ppm": 113.14,
+          "p95_step": 0.3747
+        }
+      },
+      "native_with_half_breath_redraws": {
+        "samples": 52185,
+        "writes": 327,
+        "odd_writes": 169,
+        "odd_non_level_registers": 113,
+        "regions": {
+          "vowel": {
+            "ticks": 91,
+            "writes": 252,
+            "jumps_over_70_hz": 28
+          },
+          "breath": {
+            "ticks": 9,
+            "writes": 40,
+            "jumps_over_70_hz": 10
+          }
+        },
+        "same_samples_as_60": false,
+        "rms_dbfs_at_normalized_peak": -15.622,
+        "corr_to_60": 0.145696,
+        "spectrum_to_60": 0.9741,
+        "envelope_to_60": 0.9962,
+        "own_grid": {
+          "irq_ppm": 172.07,
+          "nearby_ppm": 18.5,
+          "excess_ppm": 153.58,
+          "p95_step": 0.4075
+        },
+        "common_grid": {
+          "irq_ppm": 172.07,
+          "nearby_ppm": 18.5,
+          "excess_ppm": 153.58,
+          "p95_step": 0.4075
+        }
+      },
+      "midpoint_all": {
+        "samples": 52185,
+        "writes": 297,
+        "odd_writes": 57,
+        "odd_non_level_registers": 0,
+        "regions": {
+          "vowel": {
+            "ticks": 92,
+            "writes": 217,
+            "jumps_over_70_hz": 25
+          },
+          "breath": {
+            "ticks": 10,
+            "writes": 39,
+            "jumps_over_70_hz": 12
+          }
+        },
+        "same_samples_as_60": false,
+        "rms_dbfs_at_normalized_peak": -15.32,
+        "corr_to_60": 0.989961,
+        "spectrum_to_60": 0.9941,
+        "envelope_to_60": 0.9977,
+        "own_grid": {
+          "irq_ppm": 154.04,
+          "nearby_ppm": 20.97,
+          "excess_ppm": 133.07,
+          "p95_step": 0.4518
+        },
+        "common_grid": {
+          "irq_ppm": 154.04,
+          "nearby_ppm": 20.97,
+          "excess_ppm": 133.07,
+          "p95_step": 0.4518
+        }
+      },
+      "midpoint_selected": {
+        "samples": 52185,
+        "writes": 283,
+        "odd_writes": 27,
+        "odd_non_level_registers": 0,
+        "regions": {
+          "vowel": {
+            "ticks": 92,
+            "writes": 208,
+            "jumps_over_70_hz": 25
+          },
+          "breath": {
+            "ticks": 10,
+            "writes": 37,
+            "jumps_over_70_hz": 12
+          }
+        },
+        "same_samples_as_60": false,
+        "rms_dbfs_at_normalized_peak": -15.229,
+        "corr_to_60": 0.995924,
+        "spectrum_to_60": 0.9975,
+        "envelope_to_60": 0.9992,
+        "own_grid": {
+          "irq_ppm": 62.94,
+          "nearby_ppm": 20.2,
+          "excess_ppm": 42.75,
+          "p95_step": 0.2967
+        },
+        "common_grid": {
+          "irq_ppm": 62.94,
+          "nearby_ppm": 20.2,
+          "excess_ppm": 42.75,
+          "p95_step": 0.2967
+        }
+      }
+    },
+    "en-reed": {
+      "original60": {
+        "samples": 52185,
+        "writes": 264,
+        "odd_writes": 0,
+        "odd_non_level_registers": 0,
+        "regions": {
+          "vowel": {
+            "ticks": 46,
+            "writes": 198,
+            "jumps_over_70_hz": 18
+          },
+          "breath": {
+            "ticks": 5,
+            "writes": 34,
+            "jumps_over_70_hz": 11
+          }
+        },
+        "same_samples_as_60": true,
+        "rms_dbfs_at_normalized_peak": -16.368,
+        "corr_to_60": 1.0,
+        "spectrum_to_60": 1.0,
+        "envelope_to_60": 1.0,
+        "own_grid": {
+          "irq_ppm": 196.49,
+          "nearby_ppm": 64.13,
+          "excess_ppm": 132.36,
+          "p95_step": 0.61
+        },
+        "common_grid": {
+          "irq_ppm": 247.05,
+          "nearby_ppm": 133.53,
+          "excess_ppm": 113.53,
+          "p95_step": 0.5869
+        }
+      },
+      "original120": {
+        "samples": 52185,
+        "writes": 336,
+        "odd_writes": 164,
+        "odd_non_level_registers": 109,
+        "regions": {
+          "vowel": {
+            "ticks": 91,
+            "writes": 251,
+            "jumps_over_70_hz": 18
+          },
+          "breath": {
+            "ticks": 9,
+            "writes": 53,
+            "jumps_over_70_hz": 22
+          }
+        },
+        "same_samples_as_60": false,
+        "rms_dbfs_at_normalized_peak": -15.843,
+        "corr_to_60": 0.081104,
+        "spectrum_to_60": 0.9725,
+        "envelope_to_60": 0.9943,
+        "own_grid": {
+          "irq_ppm": 223.48,
+          "nearby_ppm": 85.67,
+          "excess_ppm": 137.81,
+          "p95_step": 0.5279
+        },
+        "common_grid": {
+          "irq_ppm": 223.48,
+          "nearby_ppm": 85.67,
+          "excess_ppm": 137.81,
+          "p95_step": 0.5279
+        }
+      },
+      "held120": {
+        "samples": 52185,
+        "writes": 264,
+        "odd_writes": 0,
+        "odd_non_level_registers": 0,
+        "regions": {
+          "vowel": {
+            "ticks": 92,
+            "writes": 198,
+            "jumps_over_70_hz": 18
+          },
+          "breath": {
+            "ticks": 10,
+            "writes": 34,
+            "jumps_over_70_hz": 11
+          }
+        },
+        "same_samples_as_60": true,
+        "rms_dbfs_at_normalized_peak": -16.368,
+        "corr_to_60": 1.0,
+        "spectrum_to_60": 1.0,
+        "envelope_to_60": 1.0,
+        "own_grid": {
+          "irq_ppm": 247.05,
+          "nearby_ppm": 133.53,
+          "excess_ppm": 113.53,
+          "p95_step": 0.5869
+        },
+        "common_grid": {
+          "irq_ppm": 247.05,
+          "nearby_ppm": 133.53,
+          "excess_ppm": 113.53,
+          "p95_step": 0.5869
+        }
+      },
+      "native_prep_only": {
+        "samples": 52185,
+        "writes": 264,
+        "odd_writes": 2,
+        "odd_non_level_registers": 2,
+        "regions": {
+          "vowel": {
+            "ticks": 92,
+            "writes": 198,
+            "jumps_over_70_hz": 18
+          },
+          "breath": {
+            "ticks": 10,
+            "writes": 34,
+            "jumps_over_70_hz": 11
+          }
+        },
+        "same_samples_as_60": false,
+        "rms_dbfs_at_normalized_peak": -15.385,
+        "corr_to_60": 0.028345,
+        "spectrum_to_60": 0.985,
+        "envelope_to_60": 0.9946,
+        "own_grid": {
+          "irq_ppm": 225.8,
+          "nearby_ppm": 107.01,
+          "excess_ppm": 118.79,
+          "p95_step": 0.4551
+        },
+        "common_grid": {
+          "irq_ppm": 225.8,
+          "nearby_ppm": 107.01,
+          "excess_ppm": 118.79,
+          "p95_step": 0.4551
+        }
+      },
+      "native_with_half_breath_redraws": {
+        "samples": 52185,
+        "writes": 317,
+        "odd_writes": 164,
+        "odd_non_level_registers": 110,
+        "regions": {
+          "vowel": {
+            "ticks": 91,
+            "writes": 251,
+            "jumps_over_70_hz": 18
+          },
+          "breath": {
+            "ticks": 9,
+            "writes": 34,
+            "jumps_over_70_hz": 12
+          }
+        },
+        "same_samples_as_60": false,
+        "rms_dbfs_at_normalized_peak": -16.457,
+        "corr_to_60": -0.110987,
+        "spectrum_to_60": 0.9723,
+        "envelope_to_60": 0.9942,
+        "own_grid": {
+          "irq_ppm": 248.04,
+          "nearby_ppm": 85.98,
+          "excess_ppm": 162.06,
+          "p95_step": 0.4727
+        },
+        "common_grid": {
+          "irq_ppm": 248.04,
+          "nearby_ppm": 85.98,
+          "excess_ppm": 162.06,
+          "p95_step": 0.4727
+        }
+      },
+      "midpoint_all": {
+        "samples": 52185,
+        "writes": 287,
+        "odd_writes": 50,
+        "odd_non_level_registers": 0,
+        "regions": {
+          "vowel": {
+            "ticks": 92,
+            "writes": 211,
+            "jumps_over_70_hz": 18
+          },
+          "breath": {
+            "ticks": 10,
+            "writes": 40,
+            "jumps_over_70_hz": 11
+          }
+        },
+        "same_samples_as_60": false,
+        "rms_dbfs_at_normalized_peak": -16.343,
+        "corr_to_60": 0.990359,
+        "spectrum_to_60": 0.9942,
+        "envelope_to_60": 0.9979,
+        "own_grid": {
+          "irq_ppm": 231.8,
+          "nearby_ppm": 135.52,
+          "excess_ppm": 96.28,
+          "p95_step": 0.6173
+        },
+        "common_grid": {
+          "irq_ppm": 231.8,
+          "nearby_ppm": 135.52,
+          "excess_ppm": 96.28,
+          "p95_step": 0.6173
+        }
+      },
+      "midpoint_selected": {
+        "samples": 52185,
+        "writes": 275,
+        "odd_writes": 17,
+        "odd_non_level_registers": 0,
+        "regions": {
+          "vowel": {
+            "ticks": 92,
+            "writes": 205,
+            "jumps_over_70_hz": 18
+          },
+          "breath": {
+            "ticks": 10,
+            "writes": 35,
+            "jumps_over_70_hz": 11
+          }
+        },
+        "same_samples_as_60": false,
+        "rms_dbfs_at_normalized_peak": -16.313,
+        "corr_to_60": 0.996235,
+        "spectrum_to_60": 0.9977,
+        "envelope_to_60": 0.9993,
+        "own_grid": {
+          "irq_ppm": 174.67,
+          "nearby_ppm": 134.45,
+          "excess_ppm": 40.23,
+          "p95_step": 0.4616
+        },
+        "common_grid": {
+          "irq_ppm": 174.67,
+          "nearby_ppm": 134.45,
+          "excess_ppm": 40.23,
+          "p95_step": 0.4616
+        }
+      }
+    }
+  }
+}
